@@ -1,3 +1,10 @@
+# Carryover - 2026-11-28 (CWR Ep 9 / SHOW 13 prep - DESKTOP, Quick Close)
+
+## This session shipped (2026-11-28)
+- **CWR Ep 9 = SHOW 13 (Berky), late.** Prod data only, no migration/code. Hand tracklist -> `COMEWITHRADIO/Episode 9/EP9_tracklist.txt`; SHOW 13 synced to the 30 played tracks (17 unplayed logged passed@13), chips counted from the new drop date **Sun 11/29** (was 11/26); name/mix_by/drop_date/runtime + DRAFT desc_public/desc_sc written. Cues, 320k MP3 and a DRAFT MP4 (generic cover) rendered; **Ep 9 cover art not found anywhere**: final render waits on it. Everything left is in `Episode 9/EP9_checklist.md` (cover, #20 song check, uploads, SC/YT links + go-live, social post). Financial views 401 (checked).
+
+---
+
 # Carryover - 2026-11-20 (DI committee recap + meeting -> DI #4/#5, tip correction - DESKTOP, Standard Close)
 
 **Closed 2026-11-20 on the DESKTOP.** All on `master`, pushed. Migrations only (no site/dashboard
