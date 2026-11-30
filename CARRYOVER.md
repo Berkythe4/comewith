@@ -1,3 +1,10 @@
+# Carryover - 2026-11-30 (Radio data audit for SHOW 14+ - DESKTOP, Quick Close)
+
+## This session shipped (2026-11-30)
+- **Radio listings + scans refreshed for 12/10 on.** RA/TM re-pulled 120 days, DICE 12/10->2/28 in two slices (Jan 108 -> 196 shows; DICE had stopped at 12/31 because the first pull ran before the 12/10 start was set). 737 window artists re-read from SoundCloud (+4,031 songs; 90 artists had stale lists) and 45 new links via sc-match (+2,097 songs). **SHOW 14: 6 tracks with pre-12/10 shows removed** (Bonobo, Maceo Plex x4, Sander van Doorn; none has a later show) -> 23 tracks. **Fix (live):** Scan now re-reads cache rows >14 days old or failed (it skipped any artist ever scanned); `sc-enrich` v28 never overwrites a good row with a failed read. Open: ~51 RA-supplied SoundCloud links are dead (e.g. `soundcloud.com/tracks`) and need correcting by hand; Eli -> journalofadoll and DRS -> oucifpascotto are sc-match links worth eyeballing; 200-song storage cap trims Tiga/A-Trak's oldest uploads. Financial views 401 (checked).
+
+---
+
 # Carryover - 2026-11-28 (CWR Ep 9 / SHOW 13 prep - DESKTOP, Quick Close)
 
 ## This session shipped (2026-11-28)
