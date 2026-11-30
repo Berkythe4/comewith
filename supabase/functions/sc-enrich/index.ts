@@ -144,14 +144,26 @@ Deno.serve(async (req) => {
       }
     }
 
+    // A failed READ is not an empty profile. The dashboard now re-reads rows older
+    // than 14 days, so a SoundCloud hiccup mid-scan would otherwise replace a good
+    // song list with `ok: false, songs: []`. Keep the good row; report the failure.
+    let kept = 0;
+    const failedUrls = rows.filter((r) => r.ok === false).map((r) => r.soundcloud);
+    if (failedUrls.length) {
+      const { data: good } = await admin.from("sc_artist_cache").select("soundcloud").in("soundcloud", failedUrls).eq("ok", true);
+      const keep = new Set((good || []).map((g: any) => g.soundcloud));
+      kept = keep.size;
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i].ok === false && keep.has(rows[i].soundcloud)) rows.splice(i, 1);
+    }
     if (rows.length) {
       const { error } = await admin.from("sc_artist_cache").upsert(rows, { onConflict: "soundcloud" });
       if (error) { console.error("sc-enrich upsert:", error.message); return err(500, "Could not save results."); }
     }
     return new Response(JSON.stringify({
-      success: true, scanned: rows.length,
+      success: true, scanned: rows.length + kept,
       producers: rows.filter((r) => r.is_producer).length,
-      failed: rows.filter((r) => r.ok === false).length,
+      failed: rows.filter((r) => r.ok === false).length + kept,
+      failed_kept_previous: kept,
     }), { headers: JH });
   } catch (e) {
     console.error("sc-enrich:", e instanceof Error ? e.message : String(e));

@@ -21301,7 +21301,7 @@ async function raToggleSongs(scUrl) {
     try {
       const { data, error } = await sb.functions.invoke('sc-enrich', { body: { urls: [key], maxMinutes: raState.maxMin } });
       if (error) throw error;
-      const { data: rows } = await sb.from('sc_artist_cache').select('soundcloud,username,is_producer,song_count,set_count,songs,ok,sc_track_count').eq('soundcloud', key);
+      const { data: rows } = await sb.from('sc_artist_cache').select('soundcloud,username,is_producer,song_count,set_count,songs,ok,sc_track_count,scanned_at').eq('soundcloud', key);
       if (rows && rows[0]) raState.cache[key] = rows[0];
     } catch (_) { raState.cache[key] = { ok: false, songs: [] }; }
   }
@@ -21430,15 +21430,22 @@ async function raRescan() {
   renderRaMarket();
   raScan();
 }
+// A scan used to read only artists with NO cache row, so a profile read once kept
+// that song list forever and never showed anything released after it (2026-11-30:
+// 72 of the 12/10 window's artists were 30+ days old, new uploads missing). A row
+// older than RA_SCAN_MAX_AGE_DAYS, or one whose read failed, is read again.
+const RA_SCAN_MAX_AGE_DAYS = 14;
+const raScanDue = (c) => !c || c.ok === false || !c.scanned_at
+  || (Date.now() - Date.parse(c.scanned_at)) > RA_SCAN_MAX_AGE_DAYS * 86400000;
 async function raScan() {
-  const todo = raWindowScannable().filter(a => !raState.cache[a.key]).map(a => a.key);
-  if (!todo.length) { toast('All artists in this window are already scanned', 'ok'); return; }
+  const todo = raWindowScannable().filter(a => raScanDue(raState.cache[a.key])).map(a => a.key);
+  if (!todo.length) { toast(`All artists in this window were read from SoundCloud in the last ${RA_SCAN_MAX_AGE_DAYS} days`, 'ok'); return; }
   raState.scanning = true; raState.scanCancel = false; raState.scanDone = 0; raState.scanTotal = todo.length; renderRaMarket();
   for (let i = 0; i < todo.length && !raState.scanCancel; i += 20) {
     const batch = todo.slice(i, i + 20);
     try {
       await sb.functions.invoke('sc-enrich', { body: { urls: batch, maxMinutes: raState.maxMin } });
-      const { data: rows } = await sb.from('sc_artist_cache').select('soundcloud,username,followers,is_producer,song_count,set_count,songs,ok,sc_track_count').in('soundcloud', batch);
+      const { data: rows } = await sb.from('sc_artist_cache').select('soundcloud,username,followers,is_producer,song_count,set_count,songs,ok,sc_track_count,scanned_at').in('soundcloud', batch);
       (rows || []).forEach(r => { raState.cache[raKey(r.soundcloud)] = r; });
     } catch (_) { /* skip batch, keep going */ }
     raState.scanDone = Math.min(i + 20, todo.length); renderRaMarket();
