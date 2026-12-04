@@ -13,7 +13,7 @@ Block Planner shipped and deployed 2026-12-04 (commit ac3bd2f): `planner.html` p
 **Why:** Keith plans his week by dropping tasks into recurring Google Calendar time blocks (Dec 4 2026 – Mar 31 2027) identified by `planner_key:` in the description.
 
 **How to apply:**
-- Google is NOT connected as of the close: sync is a documented no-op until Keith creates the service account and runs `scripts/set_google_sa_secret.py` (docs/planner/GOOGLE_SETUP.md). Don't read "no blocks" as a bug before that.
+- Google auth = Keith's SIGN-IN (migration 260, Internal OAuth app in GCP project comewith-planner, refresh token in vault, block-planner-oauth fn). Service-account keys are blocked by the org's Secure-by-Default policy (tried 2026-12-04, gave up). Until Keith finishes the guide (artifact V2NQgo1wGmhRBHB57iuJ68) and presses Connect Google, sync is a documented no-op - don't read "no blocks" as a bug.
 - Consulting calendar id = c_067b1bc199bc02eb4dfca31c63bfa61463e7e63e7a06434a0b1e072be67c1c14@group.calendar.google.com.
 - JSD Ops adapter is deliberately stubbed: JSD Ops (Supabase vjbuvxiwtrdwxheprmhi, separate org) only has core.run_task production steps. Don't wire it without JSD's say-so.
 - Roadmap seed (docs/planner/SEED_DRYRUN.md) awaits Keith's 4 answers. Biggest open one: which actor is "Juicy" (candidates "Juice", "JSD Drip"), so never assign a guess.
