@@ -30,9 +30,9 @@
   --border: rgba(237,228,211,0.12); --border-strong: rgba(237,228,211,0.26);
   --amber: #E9B949; --amber-bg: #36290F; --bad: #FF6B6B; --bad-bg: #3A1418; --ok: #9BD64A;
 }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; font-size: 17px; }
 body {
-  background-color: var(--bg); color: var(--ink); font-family: 'Inconsolata', monospace; font-size: 14px; min-height: 100vh;
+  background-color: var(--bg); color: var(--ink); font-family: 'Inconsolata', monospace; font-size: 16px; min-height: 100vh;
   /* halftone dot texture, as on the site */
   background-image: radial-gradient(rgba(232,74,134,0.09) 1px, transparent 1.3px);
   background-size: 7px 7px;
@@ -78,16 +78,24 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .banner .grow { flex: 1 1 200px; }
 
 /* layout: stacked in the narrow pop-out, side by side when wide */
-.layout { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 10px 12px 40px; }
-@media (min-width: 900px) { .layout { grid-template-columns: 360px 1fr; align-items: start; } .tasks-pane { position: sticky; top: 64px; max-height: calc(100vh - 80px); } }
+/* The app fills the window: header and banners on top, then Tasks and Blocks
+   split the rest exactly in half (stacked in the pop-out, side by side when
+   wide), each scrolling on its own. */
+#app:not(.hidden) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.top, .banners { flex: none; }
+.banners { max-height: 28vh; overflow-y: auto; }
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 10px 12px 12px; }
+.layout.tp-collapsed { grid-template-rows: auto minmax(0, 1fr); }
+@media (min-width: 900px) { .layout, .layout.tp-collapsed { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); } }
+.layout > .pane { min-height: 0; display: flex; flex-direction: column; }
+#blocks { flex: 1; min-height: 0; overflow-y: auto; }
+.legend { flex: none; padding-top: 6px; }
 .pane { background: rgba(30,19,38,0.92); border: 1px solid var(--border); border-radius: 4px; }
 .pane-h { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .pane-h h2 { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: 0.07em; font-size: 1.2rem; }
 
 /* tasks pane */
-.tasks-pane { display: flex; flex-direction: column; max-height: 42vh; }
 .tasks-pane.collapsed .tp-body { display: none; }
-.tasks-pane.collapsed { max-height: none; }
 .tp-body { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .tabs { display: flex; gap: 2px; }
 .tabs button { background: none; border: none; border-bottom: 2px solid transparent; padding: 4px 8px; font-family: 'Bebas Neue', sans-serif; font-size: 1.05rem; letter-spacing: 0.07em; color: var(--mid); }
@@ -116,7 +124,10 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .flag { border: 1px dashed var(--amber); color: var(--amber); padding: 10px; margin: 10px; font-size: 0.85rem; border-radius: 3px; }
 
 /* blocks: week grid */
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+.week { display: grid; grid-template-columns: repeat(var(--cols, 7), minmax(0, 1fr)); gap: 6px; padding: 8px; }
+.tnotes { color: var(--mid); font-size: 0.85rem; margin-top: 2px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.trow .edit { margin-top: 8px; }
+.seg { display: inline-flex; gap: 2px; }
 .day-h { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.06em; font-size: 1rem; color: var(--mid); padding: 0 2px 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .day-h.today { color: var(--red); }
 .daycol { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -195,8 +206,8 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
         <button class="btn tiny" data-wk="0" title="Jump to this week (T)">Today</button>
       </div>
       <span class="spacer"></span>
-      <button class="btn tiny" data-view="week" title="Mon–Sun columns">Week</button>
-      <button class="btn tiny" data-view="list" title="Compact list for a narrow window">List</button>
+      <span class="seg"><button class="btn tiny" data-span="5day" title="Today and the next 4 days">5 days</button><button class="btn tiny" data-span="week" title="Monday to Sunday">Week</button></span>
+      <span class="seg"><button class="btn tiny" data-view="grid" title="Days as columns">Grid</button><button class="btn tiny" data-view="list" title="Days as a list - best in the narrow pop-out">List</button></span>
       <button class="btn tiny" id="syncBtn" title="Sync from Google Calendar now">↻</button>
       <span class="sync" id="syncLbl"></span>
     </div>
@@ -218,7 +229,7 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
           <select id="fDue" title="Due"><option value="">due: any</option><option value="overdue">overdue</option><option value="week">due ≤ 7 days</option><option value="none">no due date</option></select>
           <select id="fOwner" title="Owner (assignee)"><option value="">owner</option></select>
           <label><input type="checkbox" id="fHideDone" checked /> hide done</label>
-          <label><input type="checkbox" id="fUnplanned" /> not in a block</label>
+          <label title="Tasks you've already put in a block are hidden"><input type="checkbox" id="fUnplanned" /> hide tasks already in a block</label>
         </div>
         <div class="bulk hidden" id="bulkBar"><span id="bulkN"></span><span class="spacer"></span>
           <button class="btn tiny red" id="bulkAdd">Add to block…</button><button class="btn tiny ghost" id="bulkClear">clear</button></div>
@@ -292,13 +303,15 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}')
 const S = {
   status: null, blocks: [], links: [], cals: {},
   tasks: { comewith: [], jsdops: [] }, avail: {}, loadedSrc: {},
-  tab: 'comewith', week: P.mondayOf(today()),
-  view: saved.view || (window.innerWidth >= 760 ? 'week' : 'list'),
-  f: { q: '', project: '', priority: '', due: '', owner: '', hideDone: true, unplanned: false },
+  tab: 'comewith', anchor: today(), span: saved.span || '5day',
+  view: saved.view === 'week' ? 'grid' : (saved.view || (window.innerWidth >= 760 ? 'grid' : 'list')),
+  f: { q: '', project: '', priority: '', due: '', owner: '', hideDone: true, unplanned: saved.unplanned !== false },
+  tEdit: null,      // task-list row being edited (task key)
   sel: new Set(), open: null, editing: null, dismissed: new Set(saved.dismissed || []),
   syncing: false, collapsed: !!saved.collapsed,
 };
-const persist = () => localStorage.setItem(LS, JSON.stringify({ view: S.view, collapsed: S.collapsed, dismissed: [...S.dismissed].slice(-200) }));
+const persist = () => { try { localStorage.setItem(LS, JSON.stringify({ view: S.view, span: S.span, unplanned: S.f.unplanned, collapsed: S.collapsed, dismissed: [...S.dismissed].slice(-200) })); } catch { /* private window */ } };
+const shownDays = () => P.visibleDays(S.anchor, S.span);
 const tasksByKey = () => { const m = new Map(); for (const src of Object.keys(S.tasks)) for (const t of S.tasks[src]) m.set(P.taskKey(t.source, t.id), t); return m; };
 const blockById = (id) => S.blocks.find(b => b.gcal_event_id === id);
 const calColor = (b) => S.cals[b.calendar_id]?.color || '#E84A86';
@@ -438,7 +451,7 @@ function saveTask(source, id, patch) {
   const t = tasksByKey().get(P.taskKey(source, id));
   const prev = t ? { ...t } : null;
   return mutate({
-    apply: () => { if (t) { if ('title' in patch) t.title = patch.title; if ('notes' in patch) t.notes = patch.notes; if ('due' in patch) t.due = patch.due || null; if ('priority' in patch) t.priority = patch.priority || null; } S.editing = null; },
+    apply: () => { if (t) { if ('title' in patch) t.title = patch.title; if ('notes' in patch) t.notes = patch.notes; if ('due' in patch) t.due = patch.due || null; if ('priority' in patch) t.priority = patch.priority || null; } S.editing = null; S.tEdit = null; },
     revert: () => { if (t && prev) Object.assign(t, prev); },
     call: () => api('update_task', { source, task_id: id, patch }),
     ok: 'Saved to the task',
@@ -455,9 +468,11 @@ function setEstimate(link, minutes) {
 function render() { renderTop(); renderBanners(); renderTasks(); renderBlocks(); if (S.open) renderSheet(); }
 
 function renderTop() {
-  const days = P.weekDays(S.week);
-  $('wkLbl').textContent = `${fmtDay(days[0], { month: 'short', day: 'numeric' })} – ${fmtDay(days[6], { month: days[0].slice(5, 7) === days[6].slice(5, 7) ? undefined : 'short', day: 'numeric' })}`;
+  const days = shownDays();
+  const lastDay = days[days.length - 1];
+  $('wkLbl').textContent = `${fmtDay(days[0], { month: 'short', day: 'numeric' })} – ${fmtDay(lastDay, { month: days[0].slice(5, 7) === lastDay.slice(5, 7) ? undefined : 'short', day: 'numeric' })}`;
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+  document.querySelectorAll('[data-span]').forEach(b => b.classList.toggle('on', b.dataset.span === S.span));
   renderSync();
 }
 function renderSync() {
@@ -513,13 +528,48 @@ function taskRow(t, idx) {
     t.context ? `<span>· ${esc(t.context)}</span>` : '',
     inB.length ? `<span class="chip inblk" title="${esc(inB.map(b => b.title + ' ' + fmtBlockWhen(b)).join('\n'))}">in ${inB.length === 1 ? esc(inB[0].title) + ' ' + esc(fmtDay(P.etDate(inB[0].start_at), { month: 'numeric', day: 'numeric' })) : inB.length + ' blocks'}</span>` : '',
   ].join('');
-  return `<div class="trow${t.done ? ' done' : ''}${S.sel.has(k) ? ' sel' : ''}" draggable="true" data-tkey="${esc(k)}">
+  return `<div class="trow${t.done ? ' done' : ''}${S.sel.has(k) ? ' sel' : ''}" draggable="${S.tEdit === k ? 'false' : 'true'}" data-tkey="${esc(k)}">
     <input type="checkbox" data-selk="${esc(k)}" ${S.sel.has(k) ? 'checked' : ''} aria-label="select ${esc(t.title)}" />
-    <div class="tmain"><div class="tt">${esc(t.title)}</div><div class="meta">${chips}</div></div>
-    <button class="btn tiny" data-pick="${esc(k)}" title="Add to a block (keyboard friendly)">+ block</button></div>`;
+    <div class="tmain"><div class="tt">${esc(t.title)}</div>${t.notes ? `<div class="tnotes">${esc(t.notes)}</div>` : ''}<div class="meta">${chips}</div>
+      ${S.tEdit === k ? taskEditor(t, k) : ''}</div>
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <button class="btn tiny" data-pick="${esc(k)}" title="Add to a block (keyboard friendly)">+ block</button>
+      ${S.avail[t.source]?.available !== false ? `<button class="btn tiny ghost" data-tedit="${esc(k)}" title="Edit title, details, due date, priority">edit</button>` : ''}</div></div>`;
+}
+// Inline editor on a task-list row. Saves to the task's own table (via the
+// adapter), and the checklist of every block holding it is rewritten.
+function taskEditor(t, k) {
+  return `<div class="edit" data-tform="${esc(k)}">
+    <input data-tf="title" value="${esc(t.title)}" aria-label="title" />
+    <textarea data-tf="notes" aria-label="details" placeholder="details / notes">${esc(t.notes || '')}</textarea>
+    <div class="two"><label class="small muted" style="display:grid;gap:2px">due<input type="date" data-tf="due" value="${esc(t.due || '')}" aria-label="due date" /></label>
+      <label class="small muted" style="display:grid;gap:2px">priority<select data-tf="priority" aria-label="priority">${['', 'high', 'medium', 'low'].map(p => `<option value="${p}" ${(t.priority || '') === p ? 'selected' : ''}>${p || 'none'}</option>`).join('')}</select></label></div>
+    <div style="display:flex;gap:6px"><button class="btn tiny red" data-tsave="${esc(k)}">Save</button><button class="btn tiny" data-tcancel>Cancel</button>
+      ${t.due ? `<button class="btn tiny ghost" data-tcleardue="${esc(k)}" title="Remove the due date">clear due</button>` : ''}</div></div>`;
+}
+function readEditor(form, t) {
+  const v = (k) => form.querySelector(`[data-tf=${k}]`).value;
+  const patch = {};
+  if (v('title').trim() !== (t.title || '')) patch.title = v('title').trim();
+  if (v('notes') !== (t.notes || '')) patch.notes = v('notes');
+  if (v('due') !== (t.due || '')) patch.due = v('due') || null;
+  if (v('priority') !== (t.priority || '')) patch.priority = v('priority') || null;
+  return patch;
+}
+// Say what the filters removed, and name the "already in a block" share on its
+// own so a short list never reads as "that's all there is".
+function hiddenNote(list, idx, hidden) {
+  if (!hidden) return '';
+  const planned = S.f.unplanned ? P.filterTasks(list, { ...S.f, unplanned: false }, idx, today()).filter(t => (idx.get(P.taskKey(t.source, t.id)) || []).length).length : 0;
+  const other = hidden - planned;
+  const bits = [];
+  if (planned) bits.push(`${planned} already in a block <button class="btn tiny ghost" data-showplanned>show</button>`);
+  if (other) bits.push(`${other} hidden by the other filters`);
+  return `<div class="empty small">${bits.join(' · ')}</div>`;
 }
 function renderTasks() {
   $('tasksPane').classList.toggle('collapsed', S.collapsed);
+  document.querySelector('.layout').classList.toggle('tp-collapsed', S.collapsed);
   $('tpToggle').textContent = S.collapsed ? '▸' : '▾';
   const tabs = [['comewith', 'Come With'], ['jsdops', 'JSD']];
   $('srcTabs').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'active' : ''}" data-src="${k}">${l}${S.avail[k] && !S.avail[k].available ? ' ⚑' : ''}</button>`).join('');
@@ -542,8 +592,8 @@ function renderTasks() {
     const shown = P.sortTasks(P.filterTasks(list, S.f, idx, today()));
     const hidden = list.length - shown.length;
     $('tlist').innerHTML = shown.length
-      ? shown.map(t => taskRow(t, idx)).join('') + (hidden ? `<div class="empty small">${hidden} hidden by the filters</div>` : '')
-      : `<div class="empty">No tasks match${hidden ? ` (${hidden} hidden by the filters)` : ''}.</div>`;
+      ? shown.map(t => taskRow(t, idx)).join('') + hiddenNote(list, idx, hidden)
+      : `<div class="empty">No tasks match.</div>` + hiddenNote(list, idx, hidden);
   }
   $('bulkBar').classList.toggle('hidden', !S.sel.size);
   $('bulkN').textContent = `${S.sel.size} selected`;
@@ -573,13 +623,13 @@ function blockCard(b, tk, compact) {
 }
 function renderBlocks() {
   const tk = tasksByKey();
-  const days = P.weekDays(S.week);
+  const days = shownDays();
   const byDay = P.groupByDay(S.blocks.filter(b => !b.deleted_in_gcal || S.links.some(l => l.block_gcal_event_id === b.gcal_event_id)));
   const t = today();
   if (!S.blocks.length) {
     $('blocks').innerHTML = `<div class="empty">No blocks synced yet.${S.status && !S.status.google_configured ? ' Blocks arrive once Google Calendar is connected (see the banner).' : ' Press ↻ to sync.'}</div>`;
-  } else if (S.view === 'week') {
-    $('blocks').innerHTML = `<div class="week">${days.map(ds => `<div class="daycol"><div class="day-h${ds === t ? ' today' : ''}">${esc(fmtDay(ds, { weekday: 'short', day: 'numeric' }))}</div>${(byDay[ds] || []).map(b => blockCard(b, tk, true)).join('') || '<div class="muted small">—</div>'}</div>`).join('')}</div>`;
+  } else if (S.view === 'grid') {
+    $('blocks').innerHTML = `<div class="week" style="--cols:${days.length}">${days.map(ds => `<div class="daycol"><div class="day-h${ds === t ? ' today' : ''}">${esc(fmtDay(ds, { weekday: 'short', day: 'numeric' }))}</div>${(byDay[ds] || []).map(b => blockCard(b, tk, true)).join('') || '<div class="muted small">—</div>'}</div>`).join('')}</div>`;
   } else {
     // empty days collapse to one muted line so a narrow pop-out shows blocks, not headings
     $('blocks').innerHTML = days.map(ds => (byDay[ds] || []).length
@@ -695,7 +745,8 @@ document.addEventListener('click', (e) => {
   const t = e.target;
   const q = (sel) => t.closest(sel);
   let el;
-  if ((el = q('[data-wk]'))) { const n = Number(el.dataset.wk); S.week = n === 0 ? P.mondayOf(today()) : P.addDays(S.week, 7 * n); render(); return; }
+  if ((el = q('[data-wk]'))) { const n = Number(el.dataset.wk); S.anchor = n === 0 ? today() : P.stepAnchor(S.anchor, S.span, n); render(); return; }
+  if ((el = q('[data-span]'))) { S.span = el.dataset.span; persist(); render(); return; }
   if ((el = q('[data-view]'))) { S.view = el.dataset.view; persist(); render(); return; }
   if (q('#syncBtn')) { runSync(false); return; }
   if (q('[data-gerr-x]')) { S.gError = null; renderBanners(); return; }
@@ -723,6 +774,17 @@ document.addEventListener('click', (e) => {
   }
   if ((el = q('[data-edit]'))) { S.editing = S.editing === el.dataset.edit ? null : el.dataset.edit; renderSheet(); setTimeout(() => document.querySelector('[data-editform] [data-ef=title]')?.focus(), 0); return; }
   if (q('[data-ecancel]')) { S.editing = null; renderSheet(); return; }
+  if (q('[data-showplanned]')) { S.f.unplanned = false; $('fUnplanned').checked = false; persist(); renderTasks(); return; }
+  if ((el = q('[data-tedit]'))) { S.tEdit = S.tEdit === el.dataset.tedit ? null : el.dataset.tedit; renderTasks(); setTimeout(() => document.querySelector('[data-tform] [data-tf=title]')?.focus(), 0); return; }
+  if (q('[data-tcancel]')) { S.tEdit = null; renderTasks(); return; }
+  if ((el = q('[data-tcleardue]')) || (el = q('[data-tsave]'))) {
+    const k = el.dataset.tsave || el.dataset.tcleardue;
+    const t = tasksByKey().get(k); const f = document.querySelector(`[data-tform="${CSS.escape(k)}"]`);
+    if (!t || !f) return;
+    const patch = el.dataset.tcleardue ? { due: null } : readEditor(f, t);
+    if (!Object.keys(patch).length) { S.tEdit = null; renderTasks(); return; }
+    saveTask(t.source, t.id, patch); return;
+  }
   if ((el = q('[data-esave]'))) {
     const l = S.links.find(x => x.id === el.dataset.esave); const f = document.querySelector(`[data-editform="${CSS.escape(el.dataset.esave)}"]`);
     if (!l || !f) return;
@@ -746,7 +808,7 @@ document.addEventListener('change', (e) => {
   const fmap = { fProject: 'project', fPriority: 'priority', fDue: 'due', fOwner: 'owner' };
   if (fmap[t.id]) { S.f[fmap[t.id]] = t.value; renderTasks(); return; }
   if (t.id === 'fHideDone') { S.f.hideDone = t.checked; renderTasks(); return; }
-  if (t.id === 'fUnplanned') { S.f.unplanned = t.checked; renderTasks(); return; }
+  if (t.id === 'fUnplanned') { S.f.unplanned = t.checked; persist(); renderTasks(); return; }
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'fQ') { S.f.q = e.target.value; renderTasks(); }
@@ -765,9 +827,9 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.blk) { e.preventDefault(); openSheet(e.target.dataset.blk); return; }
   if (S.open) return;
   if (e.key === '/') { e.preventDefault(); S.collapsed = false; renderTasks(); $('fQ').focus(); }
-  else if (e.key === 'ArrowLeft') { S.week = P.addDays(S.week, -7); render(); }
-  else if (e.key === 'ArrowRight') { S.week = P.addDays(S.week, 7); render(); }
-  else if (e.key === 't' || e.key === 'T') { S.week = P.mondayOf(today()); render(); }
+  else if (e.key === 'ArrowLeft') { S.anchor = P.stepAnchor(S.anchor, S.span, -1); render(); }
+  else if (e.key === 'ArrowRight') { S.anchor = P.stepAnchor(S.anchor, S.span, 1); render(); }
+  else if (e.key === 't' || e.key === 'T') { S.anchor = today(); render(); }
 });
 
 // ---- drag & drop: tasks -> blocks, and reorder inside a block ----------------------
@@ -856,10 +918,11 @@ async function boot() {
   (S.status.calendars || []).forEach(c => { S.cals[c.calendar_id] = c; });
   Object.entries(S.status.adapters || {}).forEach(([k, v]) => { S.avail[k] = v; });
   $('fHideDone').checked = S.f.hideDone;
+  $('fUnplanned').checked = S.f.unplanned;
   render();
   await Promise.all([loadBlocks().catch(e => toast('Blocks: ' + e.message, 'err')), loadTasks('comewith').catch(e => toast('Tasks: ' + e.message, 'err'))]);
   const deep = params.get('block');
-  if (deep && blockById(deep)) { S.week = P.mondayOf(P.etDate(blockById(deep).start_at)); openSheet(deep); }
+  if (deep && blockById(deep)) { S.anchor = P.etDate(blockById(deep).start_at); openSheet(deep); }
   render();
   runSync(true); // sync on open (quiet); the page already shows the last synced state
 }

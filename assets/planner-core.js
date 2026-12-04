@@ -133,3 +133,15 @@ export function moveItem(list, from, to) {
   out.splice(Math.max(0, Math.min(to, out.length)), 0, x);
   return out;
 }
+
+// ---- visible range -------------------------------------------------------------
+// 'week' = Mon-Sun of the anchor's week; '5day' = the anchor and the 4 days after.
+export const SPANS = { '5day': 5, week: 7 };
+export function visibleDays(anchor, span) {
+  if (span === 'week') return weekDays(mondayOf(anchor));
+  return Array.from({ length: SPANS['5day'] }, (_, i) => addDays(anchor, i));
+}
+// One press of ‹ / ›: a week jumps whole weeks, 5 days jumps 5 days.
+export function stepAnchor(anchor, span, dir) {
+  return span === 'week' ? addDays(mondayOf(anchor), 7 * dir) : addDays(anchor, 5 * dir);
+}

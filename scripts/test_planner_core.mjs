@@ -89,3 +89,12 @@ test('reorder helper', () => {
   assert.deepEqual(P.moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
   assert.deepEqual(P.moveItem(['a'], 5, 0), ['a']);
 });
+
+test('visible range: 5 days from the anchor, or the Mon-Sun week; arrows step by the span', () => {
+  assert.deepEqual(P.visibleDays('2026-12-04', '5day'), ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']);
+  assert.deepEqual(P.visibleDays('2026-12-04', 'week')[0], '2026-11-30');
+  assert.equal(P.visibleDays('2026-12-04', 'week').length, 7);
+  assert.equal(P.stepAnchor('2026-12-04', '5day', 1), '2026-12-09');
+  assert.equal(P.stepAnchor('2026-12-04', '5day', -1), '2026-11-29');
+  assert.equal(P.stepAnchor('2026-12-04', 'week', 1), '2026-12-07');
+});

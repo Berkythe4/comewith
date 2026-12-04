@@ -132,7 +132,7 @@ async function newPage(width, height, query = '') {
     await r.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
   });
   const page = await ctx.newPage();
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on("pageerror", (e) => { errors.push(e.message); console.log("PAGEERROR", e.message); });
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404|status of 400/.test(m.text())) errors.push(m.text()); }); // 400 = the simulated failure
   await page.goto('http://localhost:8711/planner' + query);
   await page.waitForSelector('.blk[data-blk]');
@@ -154,7 +154,22 @@ try {
   check(ctxClickable === 0, 'context events are not assignable (no drop target / no sheet)');
   check(await page.locator('text=ended with 1 open task').count() === 1, 'carryover prompt shows for the ended CW Admin block');
   check(await page.locator('text=was deleted in Google Calendar and still holds 1 task').count() === 1, 'deleted-in-GCal block with tasks is flagged, tasks kept');
-  check(await page.locator('.trow').count() === 7, 'task list: 7 open tasks (done hidden by default)');
+  check(await page.locator('.trow').count() === 3, 'tasks already in a block are hidden by default (3 of 7 open shown)');
+  check(await page.locator('.tlist >> text=4 already in a block').count() === 1, 'the list says how many are hidden for being in a block');
+  // the two panes split the window in half, both on screen
+  const th = (await page.locator('#tasksPane').boundingBox()), bh = (await page.locator('#blocksPane').boundingBox());
+  check(Math.abs(th.height - bh.height) < 4 && bh.y + bh.height <= 860 + 1, `pop-out: tasks and blocks each take half (${Math.round(th.height)} / ${Math.round(bh.height)} px)`);
+  await page.click('[data-showplanned]');
+  check(await page.locator('.trow').count() === 7, '"show" brings the planned ones back (7 open)');
+  // edit a due date + details straight from the task list
+  await page.click('.trow:has-text("Email Kim") [data-tedit]');
+  await page.fill('[data-tform] [data-tf=due]', '2026-12-20');
+  await page.fill('[data-tform] [data-tf=notes]', 'Ask about the March minimum');
+  await page.click('[data-tform] [data-tsave]');
+  await settle(page);
+  const ed = last('update_task');
+  check(ed && ed.task_id === 't6' && ed.patch.due === '2026-12-20' && ed.patch.notes === 'Ask about the March minimum' && !('title' in ed.patch), 'task list: edit writes the due date + details to the task (only changed fields)');
+  check(await page.locator('.trow:has-text("Email Kim") >> text=due Dec 20').count() === 1, 'the new due date shows on the row');
   check(await page.locator('.trow:has-text("Planner tests") .chip.inblk').count() === 1, 'task shows which block it is already in');
 
   // keyboard picker assign
@@ -252,8 +267,15 @@ try {
 
   // ===== wide window: week grid + drag & drop =====================================
   const wide = await newPage(1300, 900);
-  check((await wide.getAttribute('[data-view=week]', 'class')).includes('on'), 'wide window defaults to the Mon–Sun week view');
-  check(await wide.locator('.week .daycol').count() === 7, 'week view has 7 day columns');
+  check((await wide.getAttribute('[data-view=grid]', 'class')).includes('on'), 'wide window defaults to the grid view');
+  check(await wide.locator('.week .daycol').count() === 5, '5 days (today + 4) is the default span');
+  check(await wide.locator('.day-h.today').count() === 1, 'today is the first visible day');
+  const tw = (await wide.locator('#tasksPane').boundingBox()), bw = (await wide.locator('#blocksPane').boundingBox());
+  check(Math.abs(tw.width - bw.width) < 4, `wide: tasks and blocks side by side, half each (${Math.round(tw.width)} / ${Math.round(bw.width)} px)`);
+  await wide.click('[data-span=week]');
+  check(await wide.locator('.week .daycol').count() === 7, 'Week shows Mon–Sun (7 columns)');
+  await wide.click('[data-span="5day"]');
+  await wide.click('[data-showplanned]').catch(() => {});
   const target = state.blocks.find(b => b.gcal_event_id === 'flex_1');
   // make sure the flex block's week is shown
   const inView = await wide.locator('.blk[data-blk="flex_1"]').count();
