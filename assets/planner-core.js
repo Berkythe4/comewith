@@ -108,7 +108,9 @@ export function filterTasks(tasks, f, index, today) {
     if (f.hideDone && t.done) return false;
     if (f.project && t.project !== f.project) return false;
     if (f.priority === 'none' ? t.priority : (f.priority && t.priority !== f.priority)) return false;
-    if (f.owner === 'unassigned' ? t.owners.length : (f.owner && !t.owners.includes(f.owner))) return false;
+    // owners: any number of names, plus 'unassigned'; a task passes if it matches ANY of them.
+    const owners = f.owners && f.owners.length ? f.owners : (f.owner ? [f.owner] : []);
+    if (owners.length && !owners.some(o => (o === 'unassigned' ? !t.owners.length : t.owners.includes(o)))) return false;
     if (f.due === 'overdue' && !(t.due && t.due < today && !t.done)) return false;
     if (f.due === 'week' && !(t.due && t.due <= weekEnd)) return false;
     if (f.due === 'none' && t.due) return false;

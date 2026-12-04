@@ -77,6 +77,9 @@ test('task filters', () => {
   assert.deepEqual(ids({ priority: 'none' }), ['2']);
   assert.deepEqual(ids({ owner: 'unassigned' }), ['2']);
   assert.deepEqual(ids({ owner: 'Keith' }), ['1']);
+  assert.deepEqual(ids({ owners: ['Keith', 'Martin'] }), ['1', '3']);
+  assert.deepEqual(ids({ owners: ['Keith', 'unassigned'] }), ['1', '2']);
+  assert.deepEqual(ids({ owners: [] }), ['1', '2', '3']);
   assert.deepEqual(ids({ due: 'overdue' }), ['1']);
   assert.deepEqual(ids({ due: 'week' }), ['1', '3']);
   assert.deepEqual(ids({ unplanned: true }), ['1', '3']);

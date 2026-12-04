@@ -161,6 +161,27 @@ try {
   check(Math.abs(th.height - bh.height) < 4 && bh.y + bh.height <= 860 + 1, `pop-out: tasks and blocks each take half (${Math.round(th.height)} / ${Math.round(bh.height)} px)`);
   await page.click('[data-showplanned]');
   check(await page.locator('.trow').count() === 7, '"show" brings the planned ones back (7 open)');
+  // owner filter is a multi-select
+  await page.click('#fOwnerSum');
+  await page.check('#fOwnerPop [data-owner="Keith"]');
+  await page.check('#fOwnerPop [data-owner="Juice"]');
+  check(await page.isVisible('#fOwnerPop') && (await page.textContent('#fOwnerSum')).includes('2 owners'), 'owner dropdown stays open while ticking; says "2 owners"');
+  const shownTitles = await page.locator('.trow .tt').allTextContents();
+  check(shownTitles.length === 3 && shownTitles.every(x => /Book Signal|Pick 30 tracks|JSD Sew/.test(x)), `two owners ticked -> only their tasks (${shownTitles.join(', ')})`);
+  await page.click('[data-ownerclear]');
+  await page.click('#blocksPane .pane-h h2');
+  check(await page.locator('.trow').count() === 7 && !(await page.isVisible('#fOwnerPop')), 'clear restores all; clicking elsewhere closes the dropdown');
+  // complete straight from the task list
+  await page.click('.trow:has-text("Fix nav") [data-tdone]');
+  await settle(page);
+  const dn = last('complete');
+  check(dn && dn.task_id === 't3' && dn.done === true && !dn.link_id, 'task list: ✓ done completes the source task');
+  check(await page.locator('.trow:has-text("Fix nav")').count() === 0, 'a done task leaves the list (hide done is on)');
+  await page.uncheck('#fHideDone');
+  await page.click('.trow:has-text("Fix nav") [data-tdone]');
+  await settle(page);
+  check(last('complete').done === false, '↺ reopen re-opens it');
+  await page.check('#fHideDone');
   // edit a due date + details straight from the task list
   await page.click('.trow:has-text("Email Kim") [data-tedit]');
   await page.fill('[data-tform] [data-tf=due]', '2026-12-20');

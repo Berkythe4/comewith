@@ -104,6 +104,14 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .filters input[type=search] { flex: 1 1 140px; }
 .filters select { flex: 0 1 auto; font-size: 0.82rem; padding: 4px 5px; }
 .filters label { font-size: 0.8rem; display: flex; gap: 4px; align-items: center; color: var(--mid); }
+/* multi-select owner filter: a dropdown of tick boxes */
+.dd { position: relative; }
+.dd summary { list-style: none; cursor: pointer; font-size: 0.82rem; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface); white-space: nowrap; }
+.dd summary::-webkit-details-marker { display: none; }
+.dd[open] summary, .dd.active summary { border-color: var(--red); }
+.dd-pop { position: absolute; z-index: 25; top: calc(100% + 3px); left: 0; min-width: 190px; max-height: 260px; overflow-y: auto; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 3px; padding: 6px 8px; display: grid; gap: 2px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+.dd-pop label { color: var(--ink); font-size: 0.85rem; padding: 3px 0; cursor: pointer; }
+.dd-pop .dd-clear { justify-self: start; margin-top: 4px; }
 .bulk { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 0.85rem; }
 .tlist { overflow-y: auto; flex: 1; min-height: 60px; }
 .trow { display: flex; gap: 7px; align-items: flex-start; padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: grab; }
@@ -228,7 +236,7 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
           <select id="fProject" title="Project"><option value="">project</option></select>
           <select id="fPriority" title="Priority"><option value="">priority</option><option value="high">high</option><option value="medium">medium</option><option value="low">low</option><option value="none">none</option></select>
           <select id="fDue" title="Due"><option value="">due: any</option><option value="overdue">overdue</option><option value="week">due ≤ 7 days</option><option value="none">no due date</option></select>
-          <select id="fOwner" title="Owner (assignee)"><option value="">owner</option></select>
+          <details class="dd" id="fOwnerDD" title="Owner (assignee) - tick any number"><summary id="fOwnerSum">owner ▾</summary><div class="dd-pop" id="fOwnerPop"></div></details>
           <label><input type="checkbox" id="fHideDone" checked /> hide done</label>
           <label title="Tasks you've already put in a block are hidden"><input type="checkbox" id="fUnplanned" /> hide tasks already in a block</label>
         </div>
@@ -308,7 +316,7 @@ const S = {
   // Top-to-bottom list is the default (Keith, 2026-12-04: the grid is too compact).
   // 'view2' so an older remembered 'grid' does not override that once.
   view: saved.view2 || 'list',
-  f: { q: '', project: '', priority: '', due: '', owner: '', hideDone: true, unplanned: saved.unplanned !== false },
+  f: { q: '', project: '', priority: '', due: '', owners: [], hideDone: true, unplanned: saved.unplanned !== false },
   tEdit: null,      // task-list row being edited (task key)
   sel: new Set(), open: null, editing: null, dismissed: new Set(saved.dismissed || []),
   syncing: false, collapsed: !!saved.collapsed,
@@ -450,6 +458,17 @@ function setDone(link, done) {
     ok: done ? 'Done ✓ (source task marked done)' : 'Re-opened',
   });
 }
+// Complete (or re-open) straight from the task list. Same server call as the
+// tick box inside a block, so the source task and every block checklist change.
+function setTaskDone(t, done) {
+  const prev = { done: t.done, status: t.status };
+  return mutate({
+    apply: () => { t.done = done; t.status = done ? 'done' : 'todo'; },
+    revert: () => Object.assign(t, prev),
+    call: () => api('complete', { source: t.source, task_id: t.id, done }),
+    ok: done ? `Done ✓ ${t.title}` : `Re-opened ${t.title}`,
+  });
+}
 function saveTask(source, id, patch) {
   const t = tasksByKey().get(P.taskKey(source, id));
   const prev = t ? { ...t } : null;
@@ -537,6 +556,7 @@ function taskRow(t, idx) {
       ${S.tEdit === k ? taskEditor(t, k) : ''}</div>
     <div style="display:flex;flex-direction:column;gap:4px">
       <button class="btn tiny" data-pick="${esc(k)}" title="Add to a block (keyboard friendly)">+ block</button>
+      <button class="btn tiny${t.done ? ' on' : ''}" data-tdone="${esc(k)}" title="${t.done ? 'Re-open this task' : 'Mark this task done (in the dashboard and on every block checklist)'}">${t.done ? '↺ reopen' : '✓ done'}</button>
       ${S.avail[t.source]?.available !== false ? `<button class="btn tiny ghost" data-tedit="${esc(k)}" title="Edit title, details, due date, priority">edit</button>` : ''}</div></div>`;
 }
 // Inline editor on a task-list row. Saves to the task's own table (via the
@@ -570,6 +590,17 @@ function hiddenNote(list, idx, hidden) {
   if (other) bits.push(`${other} hidden by the other filters`);
   return `<div class="empty small">${bits.join(' · ')}</div>`;
 }
+// Owner multi-select. Rebuilt in place so the dropdown stays open while ticking;
+// a name selected earlier stays listed even if no task in this tab has it.
+function renderOwnerFilter(names) {
+  const opts = [...new Set([...names, ...S.f.owners.filter(o => o !== 'unassigned')])].sort();
+  const box = (v, label) => `<label><input type="checkbox" data-owner="${esc(v)}" ${S.f.owners.includes(v) ? 'checked' : ''} /> ${esc(label)}</label>`;
+  $('fOwnerPop').innerHTML = opts.map(o => box(o, o)).join('') + box('unassigned', 'unassigned')
+    + (S.f.owners.length ? '<button class="btn tiny ghost dd-clear" data-ownerclear>clear</button>' : '');
+  const n = S.f.owners.length;
+  $('fOwnerSum').textContent = n === 0 ? 'owner ▾' : n === 1 ? `${S.f.owners[0]} ▾` : `${n} owners ▾`;
+  $('fOwnerDD').classList.toggle('active', n > 0);
+}
 function renderTasks() {
   $('tasksPane').classList.toggle('collapsed', S.collapsed);
   document.querySelector('.layout').classList.toggle('tp-collapsed', S.collapsed);
@@ -580,11 +611,11 @@ function renderTasks() {
   // filter options from the data actually loaded
   const fill = (sel, vals, label) => {
     const cur = sel.value;
-    sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + (sel.id === 'fOwner' ? '<option value="unassigned">unassigned</option>' : '');
+    sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
   };
   fill($('fProject'), [...new Set(list.map(t => t.project))].sort(), 'project');
-  fill($('fOwner'), [...new Set(list.flatMap(t => t.owners))].sort(), 'owner');
+  renderOwnerFilter([...new Set(list.flatMap(t => t.owners))].sort());
   const av = S.avail[S.tab];
   if (av && !av.available) {
     $('tlist').innerHTML = `<div class="flag">⚑ <b>Stubbed.</b> ${esc(av.reason || 'This source is not connected.')}<br><span class="muted small">The planner is built against a task adapter; JSD tasks appear here once JSD Ops has a task list to read.</span></div>`;
@@ -778,6 +809,10 @@ document.addEventListener('click', (e) => {
   }
   if ((el = q('[data-edit]'))) { S.editing = S.editing === el.dataset.edit ? null : el.dataset.edit; renderSheet(); setTimeout(() => document.querySelector('[data-editform] [data-ef=title]')?.focus(), 0); return; }
   if (q('[data-ecancel]')) { S.editing = null; renderSheet(); return; }
+  if ((el = q('[data-tdone]'))) { const t = tasksByKey().get(el.dataset.tdone); if (t) setTaskDone(t, !t.done); return; }
+  if (q('[data-ownerclear]')) { S.f.owners = []; renderTasks(); return; }
+  // clicking anywhere outside the owner dropdown closes it
+  if (!q('#fOwnerDD')) $('fOwnerDD')?.removeAttribute('open');
   if (q('[data-showplanned]')) { S.f.unplanned = false; $('fUnplanned').checked = false; persist(); renderTasks(); return; }
   if ((el = q('[data-tedit]'))) { S.tEdit = S.tEdit === el.dataset.tedit ? null : el.dataset.tedit; renderTasks(); setTimeout(() => document.querySelector('[data-tform] [data-tf=title]')?.focus(), 0); return; }
   if (q('[data-tcancel]')) { S.tEdit = null; renderTasks(); return; }
@@ -809,7 +844,12 @@ document.addEventListener('change', (e) => {
   if (t.dataset.selk) { t.checked ? S.sel.add(t.dataset.selk) : S.sel.delete(t.dataset.selk); renderTasks(); return; }
   if (t.dataset.done) { const l = S.links.find(x => x.id === t.dataset.done); if (l) setDone(l, t.checked); return; }
   if (t.dataset.est !== undefined && t.dataset.est) { const l = S.links.find(x => x.id === t.dataset.est); const v = t.value === '' ? null : Math.round(Number(t.value)); if (l && (v === null || (v >= 1 && v <= 1440))) setEstimate(l, v); else toast('Estimate must be 1–1440 minutes', 'err'); return; }
-  const fmap = { fProject: 'project', fPriority: 'priority', fDue: 'due', fOwner: 'owner' };
+  if (t.dataset.owner !== undefined && t.closest('#fOwnerPop')) {
+    const v = t.dataset.owner;
+    S.f.owners = t.checked ? [...new Set([...S.f.owners, v])] : S.f.owners.filter(o => o !== v);
+    renderTasks(); return;
+  }
+  const fmap = { fProject: 'project', fPriority: 'priority', fDue: 'due' };
   if (fmap[t.id]) { S.f[fmap[t.id]] = t.value; renderTasks(); return; }
   if (t.id === 'fHideDone') { S.f.hideDone = t.checked; renderTasks(); return; }
   if (t.id === 'fUnplanned') { S.f.unplanned = t.checked; persist(); renderTasks(); return; }
