@@ -2053,10 +2053,10 @@ into his recurring Google Calendar time blocks from a pop-out; completion and ed
 `tasks`, the block's Google description becomes a checklist, and the dashboard calendar shows
 blocks as a layer (LEARNINGS §131-132). Docs: `docs/planner/`.
 
-**Waiting on Keith.** Google service-account setup (one-time, `docs/planner/GOOGLE_SETUP.md`);
-the roadmap seed's four questions (`docs/planner/SEED_DRYRUN.md`).
+**Done same day.** Roadmap seed (259, 22 tasks, Juice = Juicy). Google connected by Keith's sign-in
+(260, Internal OAuth; service-account keys are blocked by the org policy). UI reworked after first use:
+5-day List default, 50/50 split, edit/done from the task list and the block sub-bullets, owner multi-select.
 
 **Backlog.** JSD Ops task adapter once JSD Ops has a task list; FFBJ adapter when its tool
 exists (no migration needed - `task_source` is free text); Juicy as a second planner owner
 (`owner_user_id` is already on every row).
-

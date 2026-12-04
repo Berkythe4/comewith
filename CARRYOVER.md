@@ -8,7 +8,7 @@ edge function `block-planner` v2). Branch `feature/block-planner` = the same com
   in-transaction RLS/FK assertions; recorded in `applied_migrations`).
 - **Prod invariants:** all five financial views 401; anon sweep clean (the 4 new planner
   tables answer 401); post_apply 0 FAIL; live dashboard + /planner load with 0 uncaught errors.
-- **LEARNINGS latest: §133** (§131-133 this session). Roles unchanged.
+- **LEARNINGS latest: §134** (§131-134 this session). Roles unchanged.
 - Working tree still carries the other machines' uncommitted files. **Never `git commit -a`.**
 
 ## Follow-up (same day, 2026-12-04)
@@ -33,16 +33,26 @@ edge function `block-planner` v2). Branch `feature/block-planner` = the same com
   Migrations now top out at **260**. If Keith ran the Cloud Shell `disable-enforce`, the guide's
   "Tidy up" has the command to restore it.
 
+## Google is CONNECTED (end of day 2026-12-04)
+- Keith pressed Connect Google: `planner_state.google_account = berky@comewith.org`, sync **ok**, all 4
+  calendars complete (Keith 71 blocks, Come With 24, Consulting 20, DI 5 = 120 blocks, all 15
+  planner keys). Verified in Google: the Flex block's description carries the checklist, the
+  planner_key line is intact, `useDefaultReminders` stays false (his 10-min default was NOT added).
+- The client_secret JSON Keith dropped in the repo root was used and DELETED (never committed).
+
+## Planner UI changes after first use (Keith's feedback, all live)
+- Tasks already in a block are hidden by default ("N already in a block · show").
+- Edit title / details / due date / priority from the task list; ✓ done / ↺ reopen on every task;
+  ☐/☑ on each sub-bullet under a block toggles done without opening the block.
+- Tasks and Blocks split the window 50/50 (stacked in the pop-out, side by side when wide); bigger text.
+- Range: **5 days** (today + 4) default, Week beside it; layout: **List** default (top to bottom, every
+  task as a sub-bullet), Grid optional. Owner filter is a multi-select (+ unassigned).
+
 ## Tomorrow's default
-1. **Keith: connect Google** - `docs/planner/GOOGLE_SETUP.md` (follow the guide artifact linked below: service account,
-   domain-wide delegation, then `set_google_sa_secret.py ... --subject berky@comewith.org` in a SEPARATE terminal). Until then the planner works but sync/write-back are a documented
-   no-op ("Google Calendar not connected"); every block write is stored as pending and goes out
-   on the first sync after.
-2. After connecting: open 🧱 Plan ↗, check blocks appear for 5 weeks on all 4 calendars, add a
-   task to a block and look at that instance's description in Google (☐ Task — CW).
-3. **Roadmap seed: answer the 4 questions in `docs/planner/SEED_DRYRUN.md`** (who "Juicy" is -
-   actor "Juice"? "JSD Drip"? new; month target = month-end due_date; new pillars jsd/ffbj; the 2
-   flagged near-duplicates). Nothing was written.
+1. Nothing blocking. Use the planner; feedback goes straight into `planner.html` / `assets/planner-core.js`
+   (run `node scripts/e2e_planner_ui.mjs` after any change - see LEARNINGS §134).
+2. Optional tidy in Google Cloud (guide "Tidy up"): delete the unused `block-planner` service account;
+   if Keith ran the Cloud Shell `disable-enforce`, restore the key-creation block.
 
 ## This session shipped (2026-12-04)
 - **Block Planner** (`/planner`, pop-out 520x860) from the dashboard header (🧱 Plan ↗, shown only

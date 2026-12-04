@@ -3335,3 +3335,15 @@ service-role-only functions, and a callback that refuses any account but the own
 that cannot authenticate must surface as FAILED, never as "ok, no blocks" - that bug existed until
 v4 (a thrown calendar read never reached `report.errors`).
 
+## Section 134 — A syntax check is not a page check: run the UI e2e (2026-12-04)
+
+Two "OK"s today proved nothing. (1) `node --check` passed a `planner.html` that threw on load: the
+header label read `days[6]` after the range became 5 days. Only `scripts/e2e_planner_ui.mjs` (the real
+page in headless Edge against a fake backend) caught it. (2) A one-line extract-then-check printed
+"OK" against a STALE `.mjs` because the extraction step had failed on a Git-Bash path, and the check
+ran on the previous file. So: delete the extract before re-creating it, pass paths as arguments,
+and for any page with an e2e harness, the harness - not the parser - is the gate. Same day, the
+heredoc-escape trap (CLAUDE.md) bit three times more: `\n` in dashboard JS became a real newline,
+`\t` in a Windows path in a doc became a tab, and the sentence recording those two was itself
+mangled the same way when first written. Write anything with backslashes through the editor tools.
+
