@@ -267,7 +267,9 @@ try {
 
   // ===== wide window: week grid + drag & drop =====================================
   const wide = await newPage(1300, 900);
-  check((await wide.getAttribute('[data-view=grid]', 'class')).includes('on'), 'wide window defaults to the grid view');
+  check((await wide.getAttribute('[data-view=list]', 'class')).includes('on'), 'list (top to bottom) is the default, wide windows too');
+  check(await wide.locator('.lday .blk[data-blk="dev_1"] li').count() === 3, 'list view shows every task in a block as a sub-bullet');
+  await wide.click('[data-view=grid]');
   check(await wide.locator('.week .daycol').count() === 5, '5 days (today + 4) is the default span');
   check(await wide.locator('.day-h.today').count() === 1, 'today is the first visible day');
   const tw = (await wide.locator('#tasksPane').boundingBox()), bw = (await wide.locator('#blocksPane').boundingBox());

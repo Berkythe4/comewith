@@ -151,6 +151,7 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .lday h3.today { color: var(--red); }
 .lday .blk { margin-bottom: 5px; }
 .lday .blk .bt { white-space: normal; }
+.lday .blk li { white-space: normal; padding: 1px 0; }
 .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.72rem; color: var(--mid); padding: 0 10px 8px; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: middle; }
 
@@ -304,13 +305,15 @@ const S = {
   status: null, blocks: [], links: [], cals: {},
   tasks: { comewith: [], jsdops: [] }, avail: {}, loadedSrc: {},
   tab: 'comewith', anchor: today(), span: saved.span || '5day',
-  view: saved.view === 'week' ? 'grid' : (saved.view || (window.innerWidth >= 760 ? 'grid' : 'list')),
+  // Top-to-bottom list is the default (Keith, 2026-12-04: the grid is too compact).
+  // 'view2' so an older remembered 'grid' does not override that once.
+  view: saved.view2 || 'list',
   f: { q: '', project: '', priority: '', due: '', owner: '', hideDone: true, unplanned: saved.unplanned !== false },
   tEdit: null,      // task-list row being edited (task key)
   sel: new Set(), open: null, editing: null, dismissed: new Set(saved.dismissed || []),
   syncing: false, collapsed: !!saved.collapsed,
 };
-const persist = () => { try { localStorage.setItem(LS, JSON.stringify({ view: S.view, span: S.span, unplanned: S.f.unplanned, collapsed: S.collapsed, dismissed: [...S.dismissed].slice(-200) })); } catch { /* private window */ } };
+const persist = () => { try { localStorage.setItem(LS, JSON.stringify({ view2: S.view, span: S.span, unplanned: S.f.unplanned, collapsed: S.collapsed, dismissed: [...S.dismissed].slice(-200) })); } catch { /* private window */ } };
 const shownDays = () => P.visibleDays(S.anchor, S.span);
 const tasksByKey = () => { const m = new Map(); for (const src of Object.keys(S.tasks)) for (const t of S.tasks[src]) m.set(P.taskKey(t.source, t.id), t); return m; };
 const blockById = (id) => S.blocks.find(b => b.gcal_event_id === id);
@@ -609,10 +612,11 @@ function blockCard(b, tk, compact) {
   }
   const load = P.blockLoad(b, links);
   const open = links.filter(l => !P.linkDone(l, tk)).length;
-  const items = links.slice(0, compact ? 3 : 8).map(l => {
+  // List view shows EVERY task as a sub-bullet; only the grid trims to 3.
+  const items = (compact ? links.slice(0, 3) : links).map(l => {
     const t = tk.get(P.taskKey(l.task_source, l.task_id)); const d = P.linkDone(l, tk);
     return `<li class="${d ? 'd' : ''}">${d ? '☑' : '☐'} ${esc(t?.title || l.task_title_cache || 'task')}</li>`;
-  }).join('') + (links.length > (compact ? 3 : 8) ? `<li class="muted">+${links.length - (compact ? 3 : 8)} more</li>` : '');
+  }).join('') + (compact && links.length > 3 ? `<li class="muted">+${links.length - 3} more</li>` : '');
   const flags = [b.deleted_in_gcal ? '<span style="color:var(--bad)">deleted in Google</span>' : '', b.write_error && !b.write_error.startsWith('pending') ? '<span style="color:var(--bad)" title="' + esc(b.write_error) + '">⚠ Google</span>' : '', b.moved_from_start_at ? '<span title="moved in Google Calendar">moved</span>' : ''].filter(Boolean).join(' ');
   return `<div class="blk${b.deleted_in_gcal ? ' gone' : ''}${past ? ' past' : ''}" style="--c:${calColor(b)}" data-blk="${esc(b.gcal_event_id)}" tabindex="0" role="button" aria-label="${esc(b.title)} ${esc(fmtBlockWhen(b))}, ${links.length} tasks">
     <div class="bt">${esc(b.title)}</div>
