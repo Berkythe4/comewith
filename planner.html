@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Block Planner · Come With</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inconsolata:wght@400;500;700&display=swap" rel="stylesheet" />
+<!--
+  Block Planner — pop-out (window.open(..., 'cw-planner', 'width=520,height=860')).
+  Opened from the dashboard (Plan ↗) and from JSD Ops. Admin-only, owner-only.
+
+  * Blocks are Keith's recurring Google Calendar events carrying `planner_key:`.
+    They are synced into planner_blocks by the block-planner edge function; this
+    page reads that table and never talks to Google itself.
+  * Tasks stay where they live (public.tasks for Come With; JSD Ops is stubbed
+    until it has a task list). Every write goes through the edge function so
+    the source table AND the block's Google description change together.
+  * After a change the opener is told via postMessage, only to allowlisted
+    origins (assets/planner-core.js), and messages are only accepted from them.
+  * All rules are in assets/planner-core.js (node scripts/test_planner_core.mjs).
+-->
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --ink: #EDE4D3; --bg: #140A17; --surface: #1E1326; --surface-2: #281A33; --top: #0D0710;
+  --red: #E84A86; --red-dk: #D13A72; --lime: #A7E02E; --mid: #AB9FB0; --dim: #7c6f80;
+  --border: rgba(237,228,211,0.12); --border-strong: rgba(237,228,211,0.26);
+  --amber: #E9B949; --amber-bg: #36290F; --bad: #FF6B6B; --bad-bg: #3A1418; --ok: #9BD64A;
+}
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background-color: var(--bg); color: var(--ink); font-family: 'Inconsolata', monospace; font-size: 14px; min-height: 100vh;
+  /* halftone dot texture, as on the site */
+  background-image: radial-gradient(rgba(232,74,134,0.09) 1px, transparent 1.3px);
+  background-size: 7px 7px;
+}
+a { color: var(--lime); }
+button { font: inherit; color: inherit; cursor: pointer; }
+input, select, textarea {
+  font-family: 'Inconsolata', monospace; font-size: 0.92rem; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--border-strong); padding: 6px 8px; min-width: 0; border-radius: 3px;
+}
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: none; border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
+.h { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.06em; font-weight: 400; }
+.hidden { display: none !important; }
+.muted { color: var(--mid); }
+.small { font-size: 0.8rem; }
+
+/* top bar */
+.top { position: sticky; top: 0; z-index: 30; background: var(--top); border-bottom: 2px solid var(--red); }
+.top-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
+.brand { font-family: 'Bebas Neue', sans-serif; font-size: 1.5rem; letter-spacing: 0.08em; white-space: nowrap; line-height: 1; }
+.brand span { color: var(--red); }
+.wk { display: flex; align-items: center; gap: 4px; }
+.wk strong { font-family: 'Bebas Neue', sans-serif; font-size: 1.15rem; letter-spacing: 0.05em; min-width: 108px; text-align: center; font-weight: 400; }
+.btn { background: var(--surface); border: 1px solid var(--border-strong); padding: 5px 9px; border-radius: 3px; white-space: nowrap; }
+.btn:hover { border-color: var(--red); }
+.btn.red { background: var(--red); border-color: var(--red); color: #140A17; font-weight: 700; }
+.btn.red:hover { background: var(--red-dk); }
+.btn.ghost { background: none; }
+.btn.on { border-color: var(--red); color: var(--red); }
+.btn.tiny { padding: 2px 6px; font-size: 0.78rem; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.spacer { flex: 1; }
+.sync { font-size: 0.75rem; color: var(--mid); white-space: nowrap; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); margin-right: 4px; vertical-align: middle; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--amber); } .dot.bad { background: var(--bad); }
+
+/* banners */
+.banners { padding: 8px 12px 0; display: grid; gap: 6px; }
+.banner { border: 1px solid var(--border-strong); border-left: 3px solid var(--amber); background: var(--amber-bg); padding: 7px 10px; font-size: 0.85rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-radius: 3px; }
+.banner.bad { border-left-color: var(--bad); background: var(--bad-bg); }
+.banner.info { border-left-color: var(--red); background: var(--surface); }
+.banner .grow { flex: 1 1 200px; }
+
+/* layout: stacked in the narrow pop-out, side by side when wide */
+.layout { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 10px 12px 40px; }
+@media (min-width: 900px) { .layout { grid-template-columns: 360px 1fr; align-items: start; } .tasks-pane { position: sticky; top: 64px; max-height: calc(100vh - 80px); } }
+.pane { background: rgba(30,19,38,0.92); border: 1px solid var(--border); border-radius: 4px; }
+.pane-h { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.pane-h h2 { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: 0.07em; font-size: 1.2rem; }
+
+/* tasks pane */
+.tasks-pane { display: flex; flex-direction: column; max-height: 42vh; }
+.tasks-pane.collapsed .tp-body { display: none; }
+.tasks-pane.collapsed { max-height: none; }
+.tp-body { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.tabs { display: flex; gap: 2px; }
+.tabs button { background: none; border: none; border-bottom: 2px solid transparent; padding: 4px 8px; font-family: 'Bebas Neue', sans-serif; font-size: 1.05rem; letter-spacing: 0.07em; color: var(--mid); }
+.tabs button.active { color: var(--ink); border-bottom-color: var(--red); }
+.filters { display: flex; gap: 5px; flex-wrap: wrap; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.filters input[type=search] { flex: 1 1 140px; }
+.filters select { flex: 0 1 auto; font-size: 0.82rem; padding: 4px 5px; }
+.filters label { font-size: 0.8rem; display: flex; gap: 4px; align-items: center; color: var(--mid); }
+.bulk { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+.tlist { overflow-y: auto; flex: 1; min-height: 60px; }
+.trow { display: flex; gap: 7px; align-items: flex-start; padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: grab; }
+.trow:hover { background: var(--surface-2); }
+.trow.done .tt { text-decoration: line-through; color: var(--dim); }
+.trow.sel { background: rgba(232,74,134,0.12); }
+.trow .tmain { flex: 1; min-width: 0; }
+.tt { font-weight: 500; word-break: break-word; }
+.meta { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; font-size: 0.74rem; color: var(--mid); align-items: center; }
+.chip { display: inline-block; padding: 0 5px; border-radius: 2px; border: 1px solid var(--border-strong); font-size: 0.7rem; line-height: 1.5; white-space: nowrap; color: var(--ink); }
+.chip.p-CW { border-color: #E84A86; color: #ff9cc2; } .chip.p-CWR { border-color: #C75A3C; color: #f0a184; }
+.chip.p-DI { border-color: #2E8E72; color: #7fd8bb; } .chip.p-CWC { border-color: #8DB33A; color: #c4e07a; }
+.chip.p-FFBJ { border-color: #E9B949; color: #f3d283; } .chip.p-JSD { border-color: #7DB8FF; color: #b7d7ff; }
+.chip.high { background: var(--red); color: #140A17; border-color: var(--red); }
+.chip.over { border-color: var(--bad); color: var(--bad); }
+.chip.inblk { border-style: dashed; }
+.empty { padding: 14px 10px; color: var(--mid); font-size: 0.85rem; }
+.flag { border: 1px dashed var(--amber); color: var(--amber); padding: 10px; margin: 10px; font-size: 0.85rem; border-radius: 3px; }
+
+/* blocks: week grid */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+.day-h { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.06em; font-size: 1rem; color: var(--mid); padding: 0 2px 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.day-h.today { color: var(--red); }
+.daycol { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.blk { background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--c, var(--red)); padding: 5px 6px; border-radius: 3px; cursor: pointer; min-width: 0; }
+.blk:hover { border-color: var(--border-strong); border-left-color: var(--c); }
+.blk.drop { outline: 2px dashed var(--red); outline-offset: 1px; background: rgba(232,74,134,0.16); }
+.blk.ctx { opacity: 0.42; cursor: default; background: transparent; border-left-width: 2px; }
+.blk.gone { border-left-color: var(--bad); border-style: dashed; }
+.blk.past { opacity: 0.7; }
+.blk .bt { font-weight: 700; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blk .bm { font-size: 0.72rem; color: var(--mid); display: flex; gap: 5px; justify-content: space-between; }
+.blk ul { list-style: none; margin-top: 3px; font-size: 0.74rem; }
+.blk li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.blk li.d { color: var(--dim); text-decoration: line-through; }
+.load { height: 4px; background: rgba(237,228,211,0.1); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.load i { display: block; height: 100%; background: var(--lime); }
+.load i.over { background: var(--bad); }
+/* blocks: list */
+.lday { padding: 6px 10px 2px; }
+.lday h3 { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: 0.06em; font-size: 1.1rem; color: var(--mid); margin-bottom: 4px; }
+.lday h3.today { color: var(--red); }
+.lday .blk { margin-bottom: 5px; }
+.lday .blk .bt { white-space: normal; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.72rem; color: var(--mid); padding: 0 10px 8px; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: middle; }
+
+/* sheets (block detail, picker) */
+.scrim { position: fixed; inset: 0; background: rgba(5,2,6,0.6); z-index: 40; }
+.sheet { position: fixed; z-index: 50; left: 50%; top: 4vh; transform: translateX(-50%); width: min(640px, 96vw); max-height: 92vh; overflow: auto;
+  background: var(--bg); border: 1px solid var(--border-strong); border-top: 3px solid var(--red); border-radius: 4px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+.sheet-h { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 1; }
+.sheet-h h2 { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: 0.06em; font-size: 1.45rem; line-height: 1.05; }
+.sheet-b { padding: 10px 12px 14px; }
+.lrow { display: flex; gap: 6px; align-items: flex-start; padding: 7px 4px; border-bottom: 1px solid var(--border); }
+.lrow.dragging { opacity: 0.4; }
+.lrow.over { border-top: 2px solid var(--red); }
+.lrow .handle { cursor: grab; color: var(--dim); padding: 0 2px; user-select: none; }
+.lrow .lmain { flex: 1; min-width: 0; }
+.lrow.d .tt { text-decoration: line-through; color: var(--dim); }
+.lrow .est { width: 4.6em; font-size: 0.8rem; padding: 3px 4px; }
+.edit { display: grid; gap: 6px; margin-top: 6px; }
+.edit .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.edit textarea { min-height: 60px; resize: vertical; }
+.pk { list-style: none; }
+.pk li button { display: flex; width: 100%; text-align: left; gap: 8px; align-items: center; background: none; border: none; border-left: 4px solid var(--c); padding: 6px 8px; margin-bottom: 3px; }
+.pk li button:hover, .pk li button.act { background: var(--surface-2); }
+.pk h4 { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: 0.06em; color: var(--mid); margin: 8px 0 3px; }
+
+/* sign-in */
+.signin { max-width: 360px; margin: 12vh auto; padding: 20px; background: var(--surface); border: 1px solid var(--border-strong); border-top: 3px solid var(--red); display: grid; gap: 10px; }
+.toastbox { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 80; display: grid; gap: 6px; width: min(460px, 92vw); }
+.toast { padding: 8px 12px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border-strong); border-left: 3px solid var(--ok); font-size: 0.86rem; }
+.toast.err { border-left-color: var(--bad); }
+.kbd { font-size: 0.72rem; color: var(--dim); }
+</style>
+</head>
+<body>
+
+<div id="signin" class="signin hidden">
+  <div class="brand">BLOCK <span>PLANNER</span></div>
+  <p class="muted small">Sign in with your Come With admin login. Signing in on the dashboard signs you in here too.</p>
+  <input id="siEmail" type="email" placeholder="email" autocomplete="username" />
+  <input id="siPass" type="password" placeholder="password" autocomplete="current-password" />
+  <button class="btn red" id="siGo">Sign in</button>
+  <div id="siMsg" class="small muted"></div>
+</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="top-row">
+      <div class="brand">BLOCK <span>PLANNER</span></div>
+      <div class="wk">
+        <button class="btn tiny" data-wk="-1" title="Previous week (←)">‹</button>
+        <strong id="wkLbl"></strong>
+        <button class="btn tiny" data-wk="1" title="Next week (→)">›</button>
+        <button class="btn tiny" data-wk="0" title="Jump to this week (T)">Today</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn tiny" data-view="week" title="Mon–Sun columns">Week</button>
+      <button class="btn tiny" data-view="list" title="Compact list for a narrow window">List</button>
+      <button class="btn tiny" id="syncBtn" title="Sync from Google Calendar now">↻</button>
+      <span class="sync" id="syncLbl"></span>
+    </div>
+  </header>
+  <div class="banners" id="banners"></div>
+  <main class="layout">
+    <section class="pane tasks-pane" id="tasksPane">
+      <div class="pane-h">
+        <h2>Tasks</h2>
+        <div class="tabs" id="srcTabs"></div>
+        <span class="spacer"></span>
+        <button class="btn tiny ghost" id="tpToggle" title="Show / hide the task list">▾</button>
+      </div>
+      <div class="tp-body">
+        <div class="filters">
+          <input type="search" id="fQ" placeholder="search tasks  ( / )" />
+          <select id="fProject" title="Project"><option value="">project</option></select>
+          <select id="fPriority" title="Priority"><option value="">priority</option><option value="high">high</option><option value="medium">medium</option><option value="low">low</option><option value="none">none</option></select>
+          <select id="fDue" title="Due"><option value="">due: any</option><option value="overdue">overdue</option><option value="week">due ≤ 7 days</option><option value="none">no due date</option></select>
+          <select id="fOwner" title="Owner (assignee)"><option value="">owner</option></select>
+          <label><input type="checkbox" id="fHideDone" checked /> hide done</label>
+          <label><input type="checkbox" id="fUnplanned" /> not in a block</label>
+        </div>
+        <div class="bulk hidden" id="bulkBar"><span id="bulkN"></span><span class="spacer"></span>
+          <button class="btn tiny red" id="bulkAdd">Add to block…</button><button class="btn tiny ghost" id="bulkClear">clear</button></div>
+        <div class="tlist" id="tlist"></div>
+      </div>
+    </section>
+    <section class="pane" id="blocksPane">
+      <div class="pane-h"><h2>Blocks</h2><span class="muted small" id="blkHint">drag a task onto a block, or use “+ block”</span></div>
+      <div id="blocks"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+  </main>
+</div>
+
+<div class="scrim hidden" id="scrim"></div>
+<div class="sheet hidden" id="sheet" role="dialog" aria-modal="true"></div>
+<div class="sheet hidden" id="picker" role="dialog" aria-modal="true"></div>
+<div class="toastbox" id="toasts"></div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import * as P from './assets/planner-core.js';
+
+const SUPABASE_URL = 'https://yaytdosxfhcqatmhctzk.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_IkigzWOTU3ZSMK9DxqwwJw_AaQkShCi';
+const FN_URL = SUPABASE_URL + '/functions/v1/block-planner';
+const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => P.etDate(new Date().toISOString());
+const nowIso = () => new Date().toISOString();
+const fmtDay = (ds, opts = { weekday: 'short', month: 'short', day: 'numeric' }) => new Date(ds + 'T12:00:00Z').toLocaleDateString('en-US', { ...opts, timeZone: 'UTC' });
+const fmtBlockWhen = (b) => `${fmtDay(P.etDate(b.start_at))} · ${P.etTime(b.start_at)}–${P.etTime(b.end_at)}`;
+
+function toast(msg, kind = 'ok') {
+  const t = document.createElement('div');
+  t.className = 'toast' + (kind === 'err' ? ' err' : ''); t.textContent = msg; t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  $('toasts').appendChild(t);
+  setTimeout(() => t.remove(), kind === 'err' ? 7000 : 2600);
+}
+
+// ---------------------------------------------------------------------------
+// opener <-> pop-out messaging
+// ---------------------------------------------------------------------------
+function openerTargets() {
+  const out = new Set(P.OPENER_ORIGINS);
+  try { const r = document.referrer && new URL(document.referrer).origin; if (r && P.isAllowedOrigin(r)) out.add(r); } catch { /* no referrer */ }
+  return [...out];
+}
+function notifyOpener(what = 'changed') {
+  if (!window.opener) return 0;
+  let sent = 0;
+  for (const origin of openerTargets()) {
+    // a wrong targetOrigin is silently dropped by the browser, never delivered
+    try { window.opener.postMessage({ type: P.MSG_CHANGED, what, at: nowIso() }, origin); sent++; } catch { /* closed */ }
+  }
+  return sent;
+}
+window.addEventListener('message', (e) => {
+  if (!P.isAllowedOrigin(e.origin)) return;            // allowlist: ignore everyone else
+  if (e.data && e.data.type === P.MSG_HELLO) e.source?.postMessage({ type: 'cw-planner:ready' }, e.origin);
+});
+
+// ---------------------------------------------------------------------------
+// state
+// ---------------------------------------------------------------------------
+const LS = 'cwPlanner.v1';
+const saved = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
+const S = {
+  status: null, blocks: [], links: [], cals: {},
+  tasks: { comewith: [], jsdops: [] }, avail: {}, loadedSrc: {},
+  tab: 'comewith', week: P.mondayOf(today()),
+  view: saved.view || (window.innerWidth >= 760 ? 'week' : 'list'),
+  f: { q: '', project: '', priority: '', due: '', owner: '', hideDone: true, unplanned: false },
+  sel: new Set(), open: null, editing: null, dismissed: new Set(saved.dismissed || []),
+  syncing: false, collapsed: !!saved.collapsed,
+};
+const persist = () => localStorage.setItem(LS, JSON.stringify({ view: S.view, collapsed: S.collapsed, dismissed: [...S.dismissed].slice(-200) }));
+const tasksByKey = () => { const m = new Map(); for (const src of Object.keys(S.tasks)) for (const t of S.tasks[src]) m.set(P.taskKey(t.source, t.id), t); return m; };
+const blockById = (id) => S.blocks.find(b => b.gcal_event_id === id);
+const calColor = (b) => S.cals[b.calendar_id]?.color || '#E84A86';
+const calLabel = (b) => S.cals[b.calendar_id]?.label || 'Calendar';
+
+// ---------------------------------------------------------------------------
+// data
+// ---------------------------------------------------------------------------
+async function api(action, payload = {}) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('Signed out - reload to sign in');
+  const r = await fetch(FN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: SUPABASE_PUBLISHABLE_KEY },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || (j.ok === false && !j.not_configured)) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+async function sbAll(build, pk) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const r = await build().order(pk).range(from, from + 999);
+    if (r.error) throw r.error;
+    out.push(...(r.data || []));
+    if (!r.data || r.data.length < 1000) return out;
+  }
+}
+async function loadBlocks() {
+  const floor = new Date(Date.now() - 60 * 864e5).toISOString();
+  const [blocks, links] = await Promise.all([
+    sbAll(() => sb.from('planner_blocks').select('gcal_event_id,calendar_id,planner_key,title,description_base,html_link,start_at,end_at,all_day,deleted_in_gcal,moved_from_start_at,written_at,write_error,synced_at').gte('start_at', floor), 'gcal_event_id'),
+    sbAll(() => sb.from('planner_block_tasks').select('*'), 'id'),
+  ]);
+  S.blocks = blocks; S.links = links;
+}
+async function loadTasks(src, force = false) {
+  if (S.loadedSrc[src] && !force) return;
+  const r = await api('tasks', { source: src });
+  S.avail[src] = { available: r.available, reason: r.reason };
+  S.tasks[src] = r.tasks || [];
+  S.loadedSrc[src] = true;
+}
+async function runSync(quiet = false) {
+  if (S.syncing) return;
+  S.syncing = true; renderSync();
+  try {
+    const r = await api('sync');
+    if (r.not_configured) { if (!quiet) toast('Google Calendar is not connected yet - showing the last synced blocks', 'err'); }
+    else {
+      await loadBlocks();
+      if (!quiet) toast(`Synced: ${(r.moved || []).length} moved, ${(r.deleted || []).length} deleted in Google${r.status === 'partial' ? ' (partial - see status)' : ''}`);
+      if ((r.deleted || []).length || (r.moved || []).length) notifyOpener('sync');
+    }
+    S.status = { ...S.status, state: { ...(S.status?.state || {}), last_sync_at: nowIso(), last_sync_status: r.not_configured ? 'skipped: Google Calendar not connected' : r.status, last_sync_detail: r } };
+  } catch (e) { if (!quiet) toast('Sync failed: ' + e.message, 'err'); }
+  finally { S.syncing = false; render(); }
+}
+let syncTimer = null;
+const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync(true), 4000); };
+
+// Optimistic write: change local state, render, call the server; on failure
+// put it back and say so.
+async function mutate({ apply, revert, call, ok, refreshTasks = false }) {
+  apply && apply(); render();
+  try {
+    const r = await call();
+    if (r?.gcal?.errors?.length) toast('Saved, but Google Calendar did not take it: ' + r.gcal.errors[0].error, 'err');
+    else if (ok) toast(ok + (r?.gcal?.pending ? ' (Google sync pending)' : ''));
+    await loadBlocks();
+    if (refreshTasks) await loadTasks(refreshTasks, true);
+    notifyOpener();
+    syncSoon();
+    return r;
+  } catch (e) {
+    revert && revert();
+    toast(e.message, 'err');
+    try { await loadBlocks(); } catch { /* keep the reverted view */ }
+  } finally { render(); }
+}
+
+// ---------------------------------------------------------------------------
+// actions
+// ---------------------------------------------------------------------------
+function assign(blockId, keys) {
+  const b = blockById(blockId);
+  if (!b || !b.planner_key || b.deleted_in_gcal) { toast('That is not an open planner block', 'err'); return; }
+  const have = new Set((S.links.filter(l => l.block_gcal_event_id === blockId)).map(l => P.taskKey(l.task_source, l.task_id)));
+  const items = keys.filter(k => !have.has(k)).map(k => { const i = k.indexOf(':'); return { source: k.slice(0, i), task_id: k.slice(i + 1) }; });
+  if (!items.length) { toast('Already in that block'); return; }
+  const temp = items.map((it, i) => ({ id: 'tmp' + Math.random(), block_gcal_event_id: blockId, task_source: it.source, task_id: it.task_id, position: 9999 + i, est_minutes: null, completed_at: null }));
+  return mutate({
+    apply: () => { S.links.push(...temp); S.sel.clear(); },
+    revert: () => { S.links = S.links.filter(l => !temp.includes(l)); },
+    call: () => api('assign', { block_id: blockId, items }),
+    ok: `Added ${items.length} to ${b.title}`,
+  });
+}
+function unassign(link) {
+  const was = [...S.links];
+  return mutate({ apply: () => { S.links = S.links.filter(l => l.id !== link.id); }, revert: () => { S.links = was; }, call: () => api('unassign', { link_id: link.id }), ok: 'Removed from block' });
+}
+function reorder(blockId, ids) {
+  const was = S.links.map(l => ({ ...l }));
+  return mutate({
+    apply: () => ids.forEach((id, i) => { const l = S.links.find(x => x.id === id); if (l) l.position = i; }),
+    revert: () => { S.links = was; },
+    call: () => api('reorder', { block_id: blockId, link_ids: ids }),
+  });
+}
+function moveLinks(linkIds, toBlockId, label = 'Moved') {
+  const was = S.links.map(l => ({ ...l }));
+  return mutate({
+    apply: () => S.links.forEach(l => { if (linkIds.includes(l.id)) l.block_gcal_event_id = toBlockId; }),
+    revert: () => { S.links = was; },
+    call: () => api('move', { link_ids: linkIds, to_block_id: toBlockId }),
+    ok: `${label} ${linkIds.length} task${linkIds.length === 1 ? '' : 's'} to ${blockById(toBlockId)?.title || 'block'}`,
+  });
+}
+function setDone(link, done) {
+  const t = tasksByKey().get(P.taskKey(link.task_source, link.task_id));
+  const prev = t ? { done: t.done, status: t.status } : null;
+  return mutate({
+    apply: () => { if (t) { t.done = done; t.status = done ? 'done' : 'todo'; } },
+    revert: () => { if (t && prev) Object.assign(t, prev); },
+    call: () => api('complete', { source: link.task_source, task_id: link.task_id, done, link_id: link.id }),
+    ok: done ? 'Done ✓ (source task marked done)' : 'Re-opened',
+  });
+}
+function saveTask(source, id, patch) {
+  const t = tasksByKey().get(P.taskKey(source, id));
+  const prev = t ? { ...t } : null;
+  return mutate({
+    apply: () => { if (t) { if ('title' in patch) t.title = patch.title; if ('notes' in patch) t.notes = patch.notes; if ('due' in patch) t.due = patch.due || null; if ('priority' in patch) t.priority = patch.priority || null; } S.editing = null; },
+    revert: () => { if (t && prev) Object.assign(t, prev); },
+    call: () => api('update_task', { source, task_id: id, patch }),
+    ok: 'Saved to the task',
+  });
+}
+function setEstimate(link, minutes) {
+  const prev = link.est_minutes;
+  return mutate({ apply: () => { link.est_minutes = minutes; }, revert: () => { link.est_minutes = prev; }, call: () => api('set_estimate', { link_id: link.id, minutes }) });
+}
+
+// ---------------------------------------------------------------------------
+// render
+// ---------------------------------------------------------------------------
+function render() { renderTop(); renderBanners(); renderTasks(); renderBlocks(); if (S.open) renderSheet(); }
+
+function renderTop() {
+  const days = P.weekDays(S.week);
+  $('wkLbl').textContent = `${fmtDay(days[0], { month: 'short', day: 'numeric' })} – ${fmtDay(days[6], { month: days[0].slice(5, 7) === days[6].slice(5, 7) ? undefined : 'short', day: 'numeric' })}`;
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+  renderSync();
+}
+function renderSync() {
+  const st = S.status?.state; const g = S.status?.google_configured;
+  const when = st?.last_sync_at ? new Date(st.last_sync_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'never';
+  const cls = !g ? 'warn' : (st?.last_sync_status === 'ok' ? 'ok' : st?.last_sync_status === 'partial' ? 'warn' : 'bad');
+  $('syncLbl').innerHTML = S.syncing ? '<span class="dot warn"></span>syncing…' : `<span class="dot ${cls}"></span>${g ? 'synced ' + esc(when) : 'Google not connected'}`;
+  $('syncBtn').disabled = S.syncing;
+}
+
+function renderBanners() {
+  const out = [];
+  if (S.status && !S.status.google_configured) {
+    out.push(`<div class="banner"><span class="grow"><b>Google Calendar isn’t connected yet.</b> You can plan; checklists go to Google on the first sync after it is. Setup: <code>docs/planner/GOOGLE_SETUP.md</code>.</span></div>`);
+  }
+  const st = S.status?.state;
+  if (S.status?.google_configured && st?.last_sync_status === 'partial') {
+    const errs = (st.last_sync_detail?.errors || []).concat((st.last_sync_detail?.checklists?.errors || []).map(e => e.error));
+    out.push(`<div class="banner bad"><span class="grow"><b>Last sync was partial.</b> ${esc(errs.slice(0, 2).join(' · '))}</span></div>`);
+  }
+  const tk = tasksByKey();
+  for (const o of P.orphanedBlocks(S.blocks, S.links)) {
+    out.push(`<div class="banner bad"><span class="grow"><b>${esc(o.block.title)}</b> (${esc(fmtBlockWhen(o.block))}) was deleted in Google Calendar and still holds ${o.links.length} task${o.links.length === 1 ? '' : 's'}.</span>
+      <button class="btn tiny red" data-rehome="${esc(o.block.gcal_event_id)}">Re-home…</button></div>`);
+  }
+  for (const c of P.carryoverPrompts(S.blocks, S.links, tk, nowIso())) {
+    if (S.dismissed.has(c.block.gcal_event_id)) continue;
+    out.push(`<div class="banner info"><span class="grow"><b>${esc(c.block.title)}</b> (${esc(fmtDay(P.etDate(c.block.start_at)))}) ended with ${c.open.length} open task${c.open.length === 1 ? '' : 's'}.
+      ${c.next ? `Move to next ${esc(c.block.title)} block (${esc(fmtBlockWhen(c.next))})?` : 'No later block with that key is synced yet.'}</span>
+      ${c.next ? `<button class="btn tiny red" data-carry="${esc(c.block.gcal_event_id)}" data-to="${esc(c.next.gcal_event_id)}">Move</button>` : ''}
+      <button class="btn tiny" data-carrypick="${esc(c.block.gcal_event_id)}">Other block…</button>
+      <button class="btn tiny ghost" data-dismiss="${esc(c.block.gcal_event_id)}" title="Keep them where they are">Not now</button></div>`);
+  }
+  $('banners').innerHTML = out.join('');
+}
+
+function taskRow(t, idx) {
+  const k = P.taskKey(t.source, t.id);
+  const inB = (idx.get(k) || []).map(blockById).filter(Boolean).sort((a, b) => a.start_at.localeCompare(b.start_at));
+  const over = t.due && t.due < today() && !t.done;
+  const chips = [
+    `<span class="chip p-${esc(t.project)}">${esc(t.project)}</span>`,
+    t.priority ? `<span class="chip ${t.priority === 'high' ? 'high' : ''}">${esc(t.priority)}</span>` : '',
+    t.due ? `<span class="chip ${over ? 'over' : ''}" title="due">${over ? 'overdue ' : 'due '}${esc(fmtDay(t.due, { month: 'short', day: 'numeric' }))}</span>` : '',
+    t.owners.length ? `<span>${esc(t.owners.join(', '))}</span>` : '',
+    t.context ? `<span>· ${esc(t.context)}</span>` : '',
+    inB.length ? `<span class="chip inblk" title="${esc(inB.map(b => b.title + ' ' + fmtBlockWhen(b)).join('\n'))}">in ${inB.length === 1 ? esc(inB[0].title) + ' ' + esc(fmtDay(P.etDate(inB[0].start_at), { month: 'numeric', day: 'numeric' })) : inB.length + ' blocks'}</span>` : '',
+  ].join('');
+  return `<div class="trow${t.done ? ' done' : ''}${S.sel.has(k) ? ' sel' : ''}" draggable="true" data-tkey="${esc(k)}">
+    <input type="checkbox" data-selk="${esc(k)}" ${S.sel.has(k) ? 'checked' : ''} aria-label="select ${esc(t.title)}" />
+    <div class="tmain"><div class="tt">${esc(t.title)}</div><div class="meta">${chips}</div></div>
+    <button class="btn tiny" data-pick="${esc(k)}" title="Add to a block (keyboard friendly)">+ block</button></div>`;
+}
+function renderTasks() {
+  $('tasksPane').classList.toggle('collapsed', S.collapsed);
+  $('tpToggle').textContent = S.collapsed ? '▸' : '▾';
+  const tabs = [['comewith', 'Come With'], ['jsdops', 'JSD']];
+  $('srcTabs').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'active' : ''}" data-src="${k}">${l}${S.avail[k] && !S.avail[k].available ? ' ⚑' : ''}</button>`).join('');
+  const list = S.tasks[S.tab] || [];
+  // filter options from the data actually loaded
+  const fill = (sel, vals, label) => {
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + (sel.id === 'fOwner' ? '<option value="unassigned">unassigned</option>' : '');
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
+  };
+  fill($('fProject'), [...new Set(list.map(t => t.project))].sort(), 'project');
+  fill($('fOwner'), [...new Set(list.flatMap(t => t.owners))].sort(), 'owner');
+  const av = S.avail[S.tab];
+  if (av && !av.available) {
+    $('tlist').innerHTML = `<div class="flag">⚑ <b>Stubbed.</b> ${esc(av.reason || 'This source is not connected.')}<br><span class="muted small">The planner is built against a task adapter; JSD tasks appear here once JSD Ops has a task list to read.</span></div>`;
+  } else if (!S.loadedSrc[S.tab]) {
+    $('tlist').innerHTML = '<div class="empty">Loading tasks…</div>';
+  } else {
+    const idx = P.taskBlockIndex(S.links);
+    const shown = P.sortTasks(P.filterTasks(list, S.f, idx, today()));
+    const hidden = list.length - shown.length;
+    $('tlist').innerHTML = shown.length
+      ? shown.map(t => taskRow(t, idx)).join('') + (hidden ? `<div class="empty small">${hidden} hidden by the filters</div>` : '')
+      : `<div class="empty">No tasks match${hidden ? ` (${hidden} hidden by the filters)` : ''}.</div>`;
+  }
+  $('bulkBar').classList.toggle('hidden', !S.sel.size);
+  $('bulkN').textContent = `${S.sel.size} selected`;
+}
+
+function blockCard(b, tk, compact) {
+  const links = S.links.filter(l => l.block_gcal_event_id === b.gcal_event_id).sort((a, x) => a.position - x.position);
+  const ctx = !b.planner_key;
+  const past = b.end_at < nowIso();
+  if (ctx) {
+    return `<div class="blk ctx" style="--c:${calColor(b)}" title="${esc(b.title)} - an ordinary event (no planner_key), shown for context only">
+      <div class="bt">${esc(b.title || '(busy)')}</div><div class="bm"><span>${esc(P.etTime(b.start_at))}–${esc(P.etTime(b.end_at))}</span></div></div>`;
+  }
+  const load = P.blockLoad(b, links);
+  const open = links.filter(l => !P.linkDone(l, tk)).length;
+  const items = links.slice(0, compact ? 3 : 8).map(l => {
+    const t = tk.get(P.taskKey(l.task_source, l.task_id)); const d = P.linkDone(l, tk);
+    return `<li class="${d ? 'd' : ''}">${d ? '☑' : '☐'} ${esc(t?.title || l.task_title_cache || 'task')}</li>`;
+  }).join('') + (links.length > (compact ? 3 : 8) ? `<li class="muted">+${links.length - (compact ? 3 : 8)} more</li>` : '');
+  const flags = [b.deleted_in_gcal ? '<span style="color:var(--bad)">deleted in Google</span>' : '', b.write_error && !b.write_error.startsWith('pending') ? '<span style="color:var(--bad)" title="' + esc(b.write_error) + '">⚠ Google</span>' : '', b.moved_from_start_at ? '<span title="moved in Google Calendar">moved</span>' : ''].filter(Boolean).join(' ');
+  return `<div class="blk${b.deleted_in_gcal ? ' gone' : ''}${past ? ' past' : ''}" style="--c:${calColor(b)}" data-blk="${esc(b.gcal_event_id)}" tabindex="0" role="button" aria-label="${esc(b.title)} ${esc(fmtBlockWhen(b))}, ${links.length} tasks">
+    <div class="bt">${esc(b.title)}</div>
+    <div class="bm"><span>${esc(P.etTime(b.start_at))}–${esc(P.etTime(b.end_at))}</span><span>${links.length ? `${open}/${links.length} open` : ''} ${flags}</span></div>
+    ${items ? `<ul>${items}</ul>` : ''}
+    ${load.pct != null ? `<div class="load" title="${load.assigned} of ${load.capacity} min estimated${load.unestimated ? `, ${load.unestimated} without an estimate` : ''}"><i class="${load.pct > 100 ? 'over' : ''}" style="width:${Math.min(100, load.pct)}%"></i></div>` : ''}
+  </div>`;
+}
+function renderBlocks() {
+  const tk = tasksByKey();
+  const days = P.weekDays(S.week);
+  const byDay = P.groupByDay(S.blocks.filter(b => !b.deleted_in_gcal || S.links.some(l => l.block_gcal_event_id === b.gcal_event_id)));
+  const t = today();
+  if (!S.blocks.length) {
+    $('blocks').innerHTML = `<div class="empty">No blocks synced yet.${S.status && !S.status.google_configured ? ' Blocks arrive once Google Calendar is connected (see the banner).' : ' Press ↻ to sync.'}</div>`;
+  } else if (S.view === 'week') {
+    $('blocks').innerHTML = `<div class="week">${days.map(ds => `<div class="daycol"><div class="day-h${ds === t ? ' today' : ''}">${esc(fmtDay(ds, { weekday: 'short', day: 'numeric' }))}</div>${(byDay[ds] || []).map(b => blockCard(b, tk, true)).join('') || '<div class="muted small">—</div>'}</div>`).join('')}</div>`;
+  } else {
+    // empty days collapse to one muted line so a narrow pop-out shows blocks, not headings
+    $('blocks').innerHTML = days.map(ds => (byDay[ds] || []).length
+      ? `<div class="lday"><h3 class="${ds === t ? 'today' : ''}">${esc(fmtDay(ds, { weekday: 'long', month: 'short', day: 'numeric' }))}</h3>${byDay[ds].map(b => blockCard(b, tk, false)).join('')}</div>`
+      : `<div class="lday muted small" style="padding-top:2px;padding-bottom:2px">${esc(fmtDay(ds, { weekday: 'short', month: 'short', day: 'numeric' }))} · nothing</div>`).join('');
+  }
+  $('legend').innerHTML = Object.values(S.cals).map(c => `<span><i style="background:${esc(c.color)}"></i>${esc(c.label)}</span>`).join('') + '<span style="opacity:.6"><i style="background:transparent;border:1px solid var(--mid)"></i>no planner_key = context only</span>';
+}
+
+// ---- block detail -------------------------------------------------------------
+function openSheet(id) { S.open = id; S.editing = null; $('scrim').classList.remove('hidden'); $('sheet').classList.remove('hidden'); renderSheet(); }
+function closeSheets() { S.open = null; S.editing = null; ['scrim', 'sheet', 'picker'].forEach(i => $(i).classList.add('hidden')); pickerState = null; }
+function renderSheet() {
+  const b = blockById(S.open); if (!b) { closeSheets(); return; }
+  const tk = tasksByKey();
+  const links = S.links.filter(l => l.block_gcal_event_id === b.gcal_event_id).sort((a, x) => a.position - x.position);
+  const load = P.blockLoad(b, links);
+  const ended = b.end_at < nowIso();
+  const open = links.filter(l => !P.linkDone(l, tk));
+  const next = P.nextSameKey(S.blocks, b, nowIso());
+  const gstate = b.write_error ? (b.write_error.startsWith('pending') ? `<span class="muted">Google: pending connection</span>` : `<span style="color:var(--bad)">Google: ${esc(b.write_error)}</span>`)
+    : b.written_at ? `<span class="muted">checklist written to Google ${esc(new Date(b.written_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>` : '';
+  const rows = links.map((l, i) => {
+    const t = tk.get(P.taskKey(l.task_source, l.task_id)); const d = P.linkDone(l, tk);
+    const editable = !!t;
+    const editing = S.editing === l.id && t;
+    return `<div class="lrow${d ? ' d' : ''}" draggable="true" data-link="${esc(l.id)}">
+      <span class="handle" title="drag to reorder">⋮⋮</span>
+      <input type="checkbox" data-done="${esc(l.id)}" ${d ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="complete" title="${editable ? 'Mark complete (sets the source task to done)' : 'Source unavailable'}" />
+      <div class="lmain">
+        <div class="tt">${esc(t?.title || l.task_title_cache || 'task')}</div>
+        <div class="meta"><span class="chip p-${esc(t?.project || P.taskKey(l.task_source, '').slice(0, -1).toUpperCase())}">${esc(t?.project || l.task_source)}</span>
+          ${t?.priority ? `<span class="chip ${t.priority === 'high' ? 'high' : ''}">${esc(t.priority)}</span>` : ''}
+          ${t?.due ? `<span class="chip">due ${esc(fmtDay(t.due, { month: 'short', day: 'numeric' }))}</span>` : ''}
+          ${l.completed_at ? `<span>done here ${esc(fmtDay(P.etDate(l.completed_at), { month: 'short', day: 'numeric' }))}</span>` : ''}
+          ${editable ? `<button class="btn tiny ghost" data-edit="${esc(l.id)}">edit</button>` : '<span class="muted">source unavailable</span>'}</div>
+        ${editing ? `<div class="edit" data-editform="${esc(l.id)}">
+          <input data-ef="title" value="${esc(t.title)}" aria-label="title" />
+          <textarea data-ef="notes" aria-label="notes" placeholder="notes">${esc(t.notes || '')}</textarea>
+          <div class="two"><input type="date" data-ef="due" value="${esc(t.due || '')}" aria-label="due" />
+            <select data-ef="priority" aria-label="priority">${['', 'high', 'medium', 'low'].map(p => `<option value="${p}" ${(t.priority || '') === p ? 'selected' : ''}>${p || 'no priority'}</option>`).join('')}</select></div>
+          <div style="display:flex;gap:6px"><button class="btn tiny red" data-esave="${esc(l.id)}">Save to task</button><button class="btn tiny" data-ecancel>Cancel</button></div></div>` : ''}
+      </div>
+      <input class="est" type="number" min="1" max="1440" step="5" placeholder="min" value="${l.est_minutes ?? ''}" data-est="${esc(l.id)}" title="Your estimate for THIS session, in minutes (drives the load bar)" />
+      <button class="btn tiny ghost" data-up="${esc(l.id)}" ${i === 0 ? 'disabled' : ''} title="Move up" aria-label="move up">↑</button>
+      <button class="btn tiny ghost" data-down="${esc(l.id)}" ${i === links.length - 1 ? 'disabled' : ''} title="Move down" aria-label="move down">↓</button>
+      <button class="btn tiny ghost" data-rm="${esc(l.id)}" title="Remove from this block" aria-label="remove">✕</button>
+    </div>`;
+  }).join('');
+  $('sheet').innerHTML = `
+    <div class="sheet-h" style="border-left:5px solid ${calColor(b)}">
+      <div style="flex:1;min-width:0"><h2>${esc(b.title)}</h2>
+        <div class="muted small">${esc(fmtBlockWhen(b))} · ${esc(calLabel(b))}${b.planner_key ? ` · <code>${esc(b.planner_key)}</code>` : ''}${b.html_link ? ` · <a href="${esc(b.html_link)}" target="_blank" rel="noopener">open in Google ↗</a>` : ''}</div>
+        <div class="small" style="margin-top:3px">${gstate}</div></div>
+      <button class="btn tiny" data-close aria-label="close">✕</button>
+    </div>
+    <div class="sheet-b">
+      ${b.deleted_in_gcal ? `<div class="banner bad" style="margin-bottom:8px"><span class="grow">Deleted in Google Calendar. These tasks are kept; move them to another block.</span><button class="btn tiny red" data-rehome="${esc(b.gcal_event_id)}">Re-home…</button></div>` : ''}
+      ${ended && open.length && !b.deleted_in_gcal ? `<div class="banner info" style="margin-bottom:8px"><span class="grow">This block has ended with ${open.length} open. ${next ? `Move to next ${esc(b.title)} (${esc(fmtBlockWhen(next))})?` : ''}</span>
+        ${next ? `<button class="btn tiny red" data-carry="${esc(b.gcal_event_id)}" data-to="${esc(next.gcal_event_id)}">Move</button>` : ''}<button class="btn tiny" data-carrypick="${esc(b.gcal_event_id)}">Other block…</button></div>` : ''}
+      <div class="small" style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
+        <span><b>${links.length}</b> task${links.length === 1 ? '' : 's'} · ${open.length} open</span>
+        <span class="muted">${load.pct != null ? `${load.assigned} of ${load.capacity} min estimated (${load.pct}%)${load.unestimated ? ` · ${load.unestimated} unestimated` : ''}` : `${load.capacity} min block · add estimates for a load bar`}</span>
+      </div>
+      ${load.pct != null ? `<div class="load" style="height:6px;margin-bottom:8px"><i class="${load.pct > 100 ? 'over' : ''}" style="width:${Math.min(100, load.pct)}%"></i></div>` : ''}
+      <div id="lrows">${rows || '<div class="empty">No tasks yet. Drag one here from the task list, or use “+ block”.</div>'}</div>
+      ${b.planner_key && !b.deleted_in_gcal ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn tiny" data-addhere="${esc(b.gcal_event_id)}">+ Add tasks…</button>${b.write_error ? `<button class="btn tiny" data-rewrite="${esc(b.gcal_event_id)}">Retry Google write</button>` : ''}</div>` : ''}
+      ${b.description_base ? `<details style="margin-top:12px"><summary class="muted small">original description</summary><pre class="small muted" style="white-space:pre-wrap;margin-top:4px">${esc(b.description_base)}</pre></details>` : ''}
+    </div>`;
+}
+
+// ---- pickers --------------------------------------------------------------------
+// mode 'blocks': choose a block for the given task keys (assign) or link ids (move)
+// mode 'tasks' : choose tasks for a block
+let pickerState = null;
+function upcomingBlocks(excludeId) {
+  const floor = new Date(Date.now() - 864e5).toISOString();
+  return S.blocks.filter(b => b.planner_key && !b.deleted_in_gcal && b.end_at >= floor && b.gcal_event_id !== excludeId)
+    .sort((a, b) => a.start_at.localeCompare(b.start_at));
+}
+function openBlockPicker(opts) {
+  pickerState = { mode: 'blocks', q: '', act: 0, ...opts };
+  $('scrim').classList.remove('hidden'); $('picker').classList.remove('hidden');
+  renderPicker(); setTimeout(() => $('pkQ')?.focus(), 0);
+}
+function renderPicker() {
+  const ps = pickerState; if (!ps) return;
+  const q = ps.q.toLowerCase();
+  const list = upcomingBlocks(ps.exclude).filter(b => !q || `${b.title} ${b.planner_key} ${fmtBlockWhen(b)} ${calLabel(b)}`.toLowerCase().includes(q)).slice(0, 80);
+  ps.list = list; ps.act = Math.min(ps.act, Math.max(0, list.length - 1));
+  let lastDay = '';
+  const items = list.map((b, i) => {
+    const d = P.etDate(b.start_at); const h = d !== lastDay ? `<h4>${esc(fmtDay(d, { weekday: 'long', month: 'short', day: 'numeric' }))}</h4>` : ''; lastDay = d;
+    const n = S.links.filter(l => l.block_gcal_event_id === b.gcal_event_id).length;
+    return `${h}<li><button style="--c:${calColor(b)}" class="${i === ps.act ? 'act' : ''}" data-pkb="${esc(b.gcal_event_id)}"><b>${esc(b.title)}</b><span class="muted small">${esc(P.etTime(b.start_at))}–${esc(P.etTime(b.end_at))} · ${n} task${n === 1 ? '' : 's'}</span></button></li>`;
+  }).join('');
+  $('picker').innerHTML = `<div class="sheet-h"><div style="flex:1"><h2>${esc(ps.title)}</h2><div class="kbd">type to filter · ↑ ↓ · Enter to choose · Esc to close</div></div><button class="btn tiny" data-close aria-label="close">✕</button></div>
+    <div class="sheet-b"><input id="pkQ" type="search" placeholder="block, key or day (e.g. dev, tue, cw-admin)" value="${esc(ps.q)}" style="width:100%;margin-bottom:6px" />
+    <ul class="pk">${items || '<li class="empty">No open blocks match.</li>'}</ul></div>`;
+}
+function choosePickedBlock(id) {
+  const ps = pickerState; if (!ps) return;
+  closeSheetsKeepOpen();
+  if (ps.keys) assign(id, ps.keys);
+  else if (ps.linkIds) moveLinks(ps.linkIds, id, ps.verb || 'Moved');
+}
+function closeSheetsKeepOpen() { pickerState = null; $('picker').classList.add('hidden'); if (!S.open) $('scrim').classList.add('hidden'); }
+
+// ---------------------------------------------------------------------------
+// events
+// ---------------------------------------------------------------------------
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  const q = (sel) => t.closest(sel);
+  let el;
+  if ((el = q('[data-wk]'))) { const n = Number(el.dataset.wk); S.week = n === 0 ? P.mondayOf(today()) : P.addDays(S.week, 7 * n); render(); return; }
+  if ((el = q('[data-view]'))) { S.view = el.dataset.view; persist(); render(); return; }
+  if (q('#syncBtn')) { runSync(false); return; }
+  if (q('#tpToggle')) { S.collapsed = !S.collapsed; persist(); renderTasks(); return; }
+  if ((el = q('[data-src]'))) { S.tab = el.dataset.src; S.sel.clear(); renderTasks(); loadTasks(S.tab).then(renderTasks).catch(err => toast(err.message, 'err')); return; }
+  if ((el = q('[data-pick]'))) { openBlockPicker({ title: 'Add to block', keys: [el.dataset.pick] }); return; }
+  if (q('#bulkAdd')) { openBlockPicker({ title: `Add ${S.sel.size} tasks to block`, keys: [...S.sel] }); return; }
+  if (q('#bulkClear')) { S.sel.clear(); renderTasks(); return; }
+  if ((el = q('[data-pkb]'))) { choosePickedBlock(el.dataset.pkb); return; }
+  if (q('[data-close]') || t.id === 'scrim') { if (pickerState && S.open) closeSheetsKeepOpen(); else closeSheets(); return; }
+  if ((el = q('[data-carry]'))) { const ids = S.links.filter(l => l.block_gcal_event_id === el.dataset.carry && !P.linkDone(l, tasksByKey())).map(l => l.id); moveLinks(ids, el.dataset.to, 'Carried over'); return; }
+  if ((el = q('[data-carrypick]'))) { const ids = S.links.filter(l => l.block_gcal_event_id === el.dataset.carrypick && !P.linkDone(l, tasksByKey())).map(l => l.id); openBlockPicker({ title: `Move ${ids.length} open task${ids.length === 1 ? '' : 's'} to…`, linkIds: ids, exclude: el.dataset.carrypick, verb: 'Carried over' }); return; }
+  if ((el = q('[data-rehome]'))) { const ids = S.links.filter(l => l.block_gcal_event_id === el.dataset.rehome).map(l => l.id); openBlockPicker({ title: `Re-home ${ids.length} task${ids.length === 1 ? '' : 's'}`, linkIds: ids, exclude: el.dataset.rehome, verb: 'Re-homed' }); return; }
+  if ((el = q('[data-dismiss]'))) { S.dismissed.add(el.dataset.dismiss); persist(); renderBanners(); return; }
+  if ((el = q('[data-addhere]'))) { S.collapsed = false; persist(); closeSheets(); renderTasks(); $('fQ').focus(); toast('Pick tasks, then drag them onto the block or use “+ block”'); return; }
+  if ((el = q('[data-rewrite]'))) { mutate({ call: () => api('write_block', { block_id: el.dataset.rewrite }), ok: 'Written to Google' }); return; }
+  if ((el = q('[data-rm]'))) { const l = S.links.find(x => x.id === el.dataset.rm); if (l) unassign(l); return; }
+  if ((el = q('[data-up]')) || (el = q('[data-down]'))) {
+    const id = el.dataset.up || el.dataset.down;
+    const l = S.links.find(x => x.id === id); if (!l) return;
+    const ids = S.links.filter(x => x.block_gcal_event_id === l.block_gcal_event_id).sort((a, b) => a.position - b.position).map(x => x.id);
+    const i = ids.indexOf(id);
+    reorder(l.block_gcal_event_id, P.moveItem(ids, i, el.dataset.up ? i - 1 : i + 1)); return;
+  }
+  if ((el = q('[data-edit]'))) { S.editing = S.editing === el.dataset.edit ? null : el.dataset.edit; renderSheet(); setTimeout(() => document.querySelector('[data-editform] [data-ef=title]')?.focus(), 0); return; }
+  if (q('[data-ecancel]')) { S.editing = null; renderSheet(); return; }
+  if ((el = q('[data-esave]'))) {
+    const l = S.links.find(x => x.id === el.dataset.esave); const f = document.querySelector(`[data-editform="${CSS.escape(el.dataset.esave)}"]`);
+    if (!l || !f) return;
+    const v = (k) => f.querySelector(`[data-ef=${k}]`).value;
+    const t0 = tasksByKey().get(P.taskKey(l.task_source, l.task_id)) || {};
+    const patch = {};
+    if (v('title').trim() !== (t0.title || '')) patch.title = v('title').trim();
+    if (v('notes') !== (t0.notes || '')) patch.notes = v('notes');
+    if (v('due') !== (t0.due || '')) patch.due = v('due') || null;
+    if (v('priority') !== (t0.priority || '')) patch.priority = v('priority') || null;
+    if (!Object.keys(patch).length) { S.editing = null; renderSheet(); return; }
+    saveTask(l.task_source, l.task_id, patch); return;
+  }
+  if ((el = q('.blk[data-blk]')) && !q('a')) { openSheet(el.dataset.blk); return; }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.selk) { t.checked ? S.sel.add(t.dataset.selk) : S.sel.delete(t.dataset.selk); renderTasks(); return; }
+  if (t.dataset.done) { const l = S.links.find(x => x.id === t.dataset.done); if (l) setDone(l, t.checked); return; }
+  if (t.dataset.est !== undefined && t.dataset.est) { const l = S.links.find(x => x.id === t.dataset.est); const v = t.value === '' ? null : Math.round(Number(t.value)); if (l && (v === null || (v >= 1 && v <= 1440))) setEstimate(l, v); else toast('Estimate must be 1–1440 minutes', 'err'); return; }
+  const fmap = { fProject: 'project', fPriority: 'priority', fDue: 'due', fOwner: 'owner' };
+  if (fmap[t.id]) { S.f[fmap[t.id]] = t.value; renderTasks(); return; }
+  if (t.id === 'fHideDone') { S.f.hideDone = t.checked; renderTasks(); return; }
+  if (t.id === 'fUnplanned') { S.f.unplanned = t.checked; renderTasks(); return; }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'fQ') { S.f.q = e.target.value; renderTasks(); }
+  if (e.target.id === 'pkQ' && pickerState) { pickerState.q = e.target.value; pickerState.act = 0; const pos = e.target.selectionStart; renderPicker(); const i = $('pkQ'); i.focus(); i.setSelectionRange(pos, pos); }
+});
+document.addEventListener('keydown', (e) => {
+  if (pickerState) {
+    if (e.key === 'Escape') { e.preventDefault(); S.open ? closeSheetsKeepOpen() : closeSheets(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pickerState.act = Math.max(0, Math.min((pickerState.list || []).length - 1, pickerState.act + (e.key === 'ArrowDown' ? 1 : -1))); renderPicker(); $('pkQ').focus(); document.querySelector('.pk .act')?.scrollIntoView({ block: 'nearest' }); return; }
+    if (e.key === 'Enter') { e.preventDefault(); const b = (pickerState.list || [])[pickerState.act]; if (b) choosePickedBlock(b.gcal_event_id); return; }
+    return;
+  }
+  if (e.key === 'Escape' && S.open) { closeSheets(); return; }
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (typing) return;
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.blk) { e.preventDefault(); openSheet(e.target.dataset.blk); return; }
+  if (S.open) return;
+  if (e.key === '/') { e.preventDefault(); S.collapsed = false; renderTasks(); $('fQ').focus(); }
+  else if (e.key === 'ArrowLeft') { S.week = P.addDays(S.week, -7); render(); }
+  else if (e.key === 'ArrowRight') { S.week = P.addDays(S.week, 7); render(); }
+  else if (e.key === 't' || e.key === 'T') { S.week = P.mondayOf(today()); render(); }
+});
+
+// ---- drag & drop: tasks -> blocks, and reorder inside a block ----------------------
+let dragLink = null;
+document.addEventListener('dragstart', (e) => {
+  const row = e.target.closest?.('.trow[data-tkey]');
+  if (row) {
+    const k = row.dataset.tkey;
+    const keys = S.sel.has(k) ? [...S.sel] : [k];
+    e.dataTransfer.setData('application/x-cw-tasks', JSON.stringify(keys));
+    e.dataTransfer.setData('text/plain', keys.length + ' task(s)');
+    e.dataTransfer.effectAllowed = 'copy';
+    return;
+  }
+  const lr = e.target.closest?.('.lrow[data-link]');
+  if (lr) { dragLink = lr.dataset.link; lr.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'reorder'); }
+});
+document.addEventListener('dragend', () => { document.querySelectorAll('.drop,.over,.dragging').forEach(x => x.classList.remove('drop', 'over', 'dragging')); dragLink = null; });
+document.addEventListener('dragover', (e) => {
+  const blk = e.target.closest?.('.blk[data-blk]');
+  if (blk && !dragLink && e.dataTransfer.types.includes('application/x-cw-tasks')) {
+    const b = blockById(blk.dataset.blk);
+    if (b && b.planner_key && !b.deleted_in_gcal) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; blk.classList.add('drop'); }
+    return;
+  }
+  const lr = e.target.closest?.('.lrow[data-link]');
+  if (lr && dragLink) { e.preventDefault(); document.querySelectorAll('.lrow.over').forEach(x => x.classList.remove('over')); lr.classList.add('over'); }
+});
+document.addEventListener('dragleave', (e) => { const blk = e.target.closest?.('.blk'); if (blk && !blk.contains(e.relatedTarget)) blk.classList.remove('drop'); });
+document.addEventListener('drop', (e) => {
+  const blk = e.target.closest?.('.blk[data-blk]');
+  if (blk && !dragLink) {
+    e.preventDefault(); blk.classList.remove('drop');
+    let keys = []; try { keys = JSON.parse(e.dataTransfer.getData('application/x-cw-tasks') || '[]'); } catch { /* not ours */ }
+    if (keys.length) assign(blk.dataset.blk, keys);
+    return;
+  }
+  const lr = e.target.closest?.('.lrow[data-link]');
+  if (lr && dragLink && lr.dataset.link !== dragLink) {
+    e.preventDefault();
+    const l = S.links.find(x => x.id === dragLink); if (!l) return;
+    const ids = S.links.filter(x => x.block_gcal_event_id === l.block_gcal_event_id).sort((a, b) => a.position - b.position).map(x => x.id);
+    reorder(l.block_gcal_event_id, P.moveItem(ids, ids.indexOf(dragLink), ids.indexOf(lr.dataset.link)));
+  }
+});
+
+// ---------------------------------------------------------------------------
+// boot
+// ---------------------------------------------------------------------------
+async function boot() {
+  const params = new URLSearchParams(location.search);
+  // e2e hook: prove the opener handshake without a session (sends only "changed").
+  if (params.get('selftest') === 'postmessage') {
+    document.body.innerHTML = `<p style="padding:20px">planner selftest: notified ${notifyOpener('selftest')} origin(s)</p>`;
+    return;
+  }
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('signin').classList.remove('hidden'); return; }
+  $('app').classList.remove('hidden');
+  try {
+    S.status = await api('status');
+  } catch (e) {
+    $('app').innerHTML = `<div class="signin"><div class="brand">BLOCK <span>PLANNER</span></div><p>${esc(e.message)}</p></div>`;
+    return;
+  }
+  (S.status.calendars || []).forEach(c => { S.cals[c.calendar_id] = c; });
+  Object.entries(S.status.adapters || {}).forEach(([k, v]) => { S.avail[k] = v; });
+  $('fHideDone').checked = S.f.hideDone;
+  render();
+  await Promise.all([loadBlocks().catch(e => toast('Blocks: ' + e.message, 'err')), loadTasks('comewith').catch(e => toast('Tasks: ' + e.message, 'err'))]);
+  const deep = params.get('block');
+  if (deep && blockById(deep)) { S.week = P.mondayOf(P.etDate(blockById(deep).start_at)); openSheet(deep); }
+  render();
+  runSync(true); // sync on open (quiet); the page already shows the last synced state
+}
+$('siGo').addEventListener('click', async () => {
+  $('siMsg').textContent = 'Signing in…';
+  const { error } = await sb.auth.signInWithPassword({ email: $('siEmail').value.trim(), password: $('siPass').value });
+  if (error) { $('siMsg').textContent = error.message; return; }
+  $('signin').classList.add('hidden'); boot();
+});
+$('siPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('siGo').click(); });
+boot();
+</script>
+</body>
+</html>

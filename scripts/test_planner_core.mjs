@@ -1,0 +1,91 @@
+// node scripts/test_planner_core.mjs  — Block Planner page rules.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as P from '../assets/planner-core.js';
+
+const blk = (id, key, start, end, extra = {}) => ({ gcal_event_id: id, planner_key: key, start_at: start, end_at: end, deleted_in_gcal: false, ...extra });
+
+test('opener origins: allowlisted sites + localhost only', () => {
+  for (const o of ['https://comewith.org', 'https://www.comewith.org', 'https://jsd-ops.netlify.app', 'http://localhost:8702', 'http://127.0.0.1:5173'])
+    assert.equal(P.isAllowedOrigin(o), true, o);
+  for (const o of ['https://evil.com', 'https://comewith.org.evil.com', 'http://comewith.org', 'https://localhost', 'null', null, undefined])
+    assert.equal(P.isAllowedOrigin(o), false, String(o));
+});
+
+test('dates are New York dates; weeks start Monday', () => {
+  assert.equal(P.etDate('2026-12-11T01:00:00Z'), '2026-12-10'); // 8pm ET Thursday
+  assert.equal(P.mondayOf('2026-12-04'), '2026-11-30');
+  assert.equal(P.mondayOf('2026-12-06'), '2026-11-30'); // Sunday belongs to the week before
+  assert.equal(P.mondayOf('2026-12-07'), '2026-12-07');
+  assert.deepEqual(P.weekDays('2026-12-07').slice(-1), ['2026-12-13']);
+  assert.equal(P.etTime('2026-12-04T20:00:00Z'), '3pm');
+  assert.equal(P.etTime('2026-12-08T22:30:00Z'), '5:30pm');
+});
+
+test('load bar counts blanks as unknown, not zero', () => {
+  const b = blk('a', 'dev', '2026-12-07T14:00:00Z', '2026-12-07T16:00:00Z');
+  assert.deepEqual(P.blockLoad(b, []), { capacity: 120, assigned: 0, unestimated: 0, estimated: 0, pct: null });
+  const l = P.blockLoad(b, [{ est_minutes: 60 }, { est_minutes: 90 }, { est_minutes: null }]);
+  assert.equal(l.pct, 125); assert.equal(l.unestimated, 1);
+});
+
+test('carryover: ended block with open tasks -> next same-key block, never auto', () => {
+  const now = '2026-12-09T12:00:00Z';
+  const blocks = [
+    blk('adm1', 'cw-admin', '2026-12-08T20:00:00Z', '2026-12-08T22:30:00Z'),
+    blk('adm2', 'cw-admin', '2026-12-15T20:00:00Z', '2026-12-15T22:30:00Z'),
+    blk('adm0', 'cw-admin', '2026-12-12T20:00:00Z', '2026-12-12T22:30:00Z', { deleted_in_gcal: true }),
+    blk('dev1', 'dev', '2026-12-08T14:00:00Z', '2026-12-08T16:00:00Z'),
+    blk('ctx', null, '2026-12-08T14:00:00Z', '2026-12-08T16:00:00Z'),
+  ];
+  const links = [
+    { block_gcal_event_id: 'adm1', task_source: 'comewith', task_id: 't1', position: 0 },
+    { block_gcal_event_id: 'adm1', task_source: 'comewith', task_id: 't2', position: 1 },
+    { block_gcal_event_id: 'dev1', task_source: 'comewith', task_id: 't2', position: 0 },
+  ];
+  const tasks = new Map([['comewith:t1', { done: false }], ['comewith:t2', { done: true }]]);
+  const c = P.carryoverPrompts(blocks, links, tasks, now);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].block.gcal_event_id, 'adm1');
+  assert.deepEqual(c[0].open.map(l => l.task_id), ['t1']);
+  assert.equal(c[0].next.gcal_event_id, 'adm2'); // skips the deleted one
+});
+
+test('orphans: deleted-in-GCal blocks that still hold tasks', () => {
+  const blocks = [blk('x', 'flex', 'a', 'b', { deleted_in_gcal: true }), blk('y', 'flex', 'a', 'b', { deleted_in_gcal: true })];
+  const o = P.orphanedBlocks(blocks, [{ block_gcal_event_id: 'x', task_source: 'comewith', task_id: '1', position: 0 }]);
+  assert.deepEqual(o.map(x => x.block.gcal_event_id), ['x']);
+});
+
+test('link done: source wins; completed_at is only the fallback', () => {
+  const l = { task_source: 'jsdops', task_id: '9', completed_at: '2026-12-01' };
+  assert.equal(P.linkDone(l, new Map()), true);
+  assert.equal(P.linkDone(l, new Map([['jsdops:9', { done: false }]])), false);
+});
+
+test('task filters', () => {
+  const T = [
+    { source: 'comewith', id: '1', title: 'Book Signal', project: 'DI', priority: 'high', due: '2026-12-01', done: false, owners: ['Keith'], notes: null, context: 'DI #4' },
+    { source: 'comewith', id: '2', title: 'Pick tracks', project: 'CWR', priority: null, due: null, done: false, owners: [], notes: 'thirty', context: null },
+    { source: 'comewith', id: '3', title: 'Old', project: 'CW', priority: 'medium', due: '2026-12-08', done: true, owners: ['Martin'], notes: null, context: null },
+  ];
+  const idx = new Map([['comewith:2', ['b1']]]);
+  const ids = (f) => P.filterTasks(T, f, idx, '2026-12-04').map(t => t.id);
+  assert.deepEqual(ids({}), ['1', '2', '3']);
+  assert.deepEqual(ids({ hideDone: true }), ['1', '2']);
+  assert.deepEqual(ids({ project: 'DI' }), ['1']);
+  assert.deepEqual(ids({ priority: 'none' }), ['2']);
+  assert.deepEqual(ids({ owner: 'unassigned' }), ['2']);
+  assert.deepEqual(ids({ owner: 'Keith' }), ['1']);
+  assert.deepEqual(ids({ due: 'overdue' }), ['1']);
+  assert.deepEqual(ids({ due: 'week' }), ['1', '3']);
+  assert.deepEqual(ids({ unplanned: true }), ['1', '3']);
+  assert.deepEqual(ids({ q: 'thirty' }), ['2']);
+  assert.deepEqual(P.sortTasks(T).map(t => t.id), ['1', '2', '3']);
+});
+
+test('reorder helper', () => {
+  assert.deepEqual(P.moveItem(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
+  assert.deepEqual(P.moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
+  assert.deepEqual(P.moveItem(['a'], 5, 0), ['a']);
+});

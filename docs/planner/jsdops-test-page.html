@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="robots" content="noindex" />
+<title>JSD Ops — Block Planner opener test</title>
+<!--
+  Stands in for a JSD Ops page. Served from a DIFFERENT origin than the planner,
+  it proves the cross-origin path: the button opens the planner pop-out, and the
+  planner's postMessage arrives here only because this origin is allowlisted.
+  Used by scripts/e2e_planner_opener.mjs; also usable by hand.
+  ?planner=<origin> points it at a local planner (default https://comewith.org).
+-->
+<script>
+  (function () {
+    var o = new URLSearchParams(location.search).get('planner') || 'https://comewith.org';
+    var s = document.createElement('script');
+    s.src = o + '/assets/planner-button.js';
+    s.dataset.plannerOrigin = o;
+    document.head.appendChild(s);
+  })();
+</script>
+</head>
+<body style="font-family: monospace; padding: 24px; background: #111; color: #eee">
+  <h1>JSD Ops (test)</h1>
+  <button data-cw-planner id="plan">Plan ↗</button>
+  <p>Messages from the planner: <b id="n">0</b></p>
+  <pre id="log"></pre>
+  <script>
+    var n = 0;
+    window.addEventListener('cw-planner:changed', function (e) {
+      n++;
+      document.getElementById('n').textContent = n;
+      document.getElementById('log').textContent += JSON.stringify(e.detail) + '\n';
+    });
+  </script>
+</body>
+</html>

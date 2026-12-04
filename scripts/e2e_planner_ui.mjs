@@ -1,0 +1,262 @@
+// e2e: the Block Planner page itself, in headless Edge, against a FAKE backend.
+//
+//   node scripts/e2e_planner_ui.mjs
+//
+// The real planner.html + assets/planner-core.js run unmodified. Two things are
+// swapped by request interception: the supabase-js CDN module (-> a stub that
+// reads tables from this script's in-memory state) and the block-planner edge
+// function (-> a stateful fake that records every call). So this proves the
+// PAGE: what it renders and exactly what it asks the server to do. The server
+// side is covered by supabase/functions/block-planner/core.test.ts and the
+// live checks in the sprint report.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const req = createRequire(import.meta.url);
+let chromium;
+for (const base of [ROOT, path.resolve(ROOT, '../Comewith-consulting/jsd-ops')]) {
+  try { ({ chromium } = req(req.resolve('playwright', { paths: [base] }))); break; } catch { /* next */ }
+}
+if (!chromium) { console.error('Playwright not found'); process.exit(2); }
+
+// ---- fixture, relative to now so carryover is always "yesterday" -------------
+const H = 3600e3, D = 24 * H;
+const iso = (t) => new Date(t).toISOString();
+const now = Date.now();
+const CWC = '46aa89f63f031880a8f7913033cf2f19d90d9fea72fd262bceeaf1f8ab88191f@group.calendar.google.com';
+const KEITH = 'berky@comewith.org';
+const mk = (id, key, title, startOff, hours, cal = CWC, extra = {}) => ({
+  gcal_event_id: id, calendar_id: cal, planner_key: key, title, description_base: key ? `Time block. planner_key: ${key}` : 'dinner',
+  html_link: 'https://calendar.google.com/x', start_at: iso(now + startOff), end_at: iso(now + startOff + hours * H), all_day: false,
+  deleted_in_gcal: false, moved_from_start_at: null, written_at: null, write_error: null, synced_at: iso(now), ...extra,
+});
+const state = {
+  blocks: [
+    mk('adm_past', 'cw-admin', 'CW Admin', -1 * D, 2.5),          // ended yesterday, open task -> carryover
+    mk('adm_next', 'cw-admin', 'CW Admin', 6 * D, 2.5),
+    mk('dev_1', 'dev', 'Dev', 2 * H, 2),                            // later today
+    mk('flex_1', 'flex', 'Flex', 1 * D, 1, KEITH),
+    mk('ctx_1', null, 'Dinner w/ Sam', 1 * D + 3 * H, 2, KEITH),    // context only
+    mk('gone_1', 'relax', 'Relax', 2 * D, 1, KEITH, { deleted_in_gcal: true }),
+  ],
+  links: [
+    { id: 'L1', block_gcal_event_id: 'adm_past', task_source: 'comewith', task_id: 't1', position: 0, est_minutes: null, completed_at: null, task_title_cache: 'Book Signal' },
+    { id: 'L2', block_gcal_event_id: 'dev_1', task_source: 'comewith', task_id: 't2', position: 0, est_minutes: 60, completed_at: null, task_title_cache: 'Planner tests' },
+    { id: 'L3', block_gcal_event_id: 'dev_1', task_source: 'comewith', task_id: 't3', position: 1, est_minutes: 90, completed_at: null, task_title_cache: 'Fix nav' },
+    { id: 'L4', block_gcal_event_id: 'gone_1', task_source: 'comewith', task_id: 't4', position: 0, est_minutes: null, completed_at: null, task_title_cache: 'Read' },
+  ],
+  tasks: [
+    { source: 'comewith', id: 't1', title: 'Book Signal', notes: null, due: null, priority: 'high', status: 'todo', done: false, project: 'DI', owners: ['Keith'], context: 'DI #4', url: null },
+    { source: 'comewith', id: 't2', title: 'Planner tests', notes: null, due: null, priority: null, status: 'todo', done: false, project: 'CW', owners: [], context: null, url: null },
+    { source: 'comewith', id: 't3', title: 'Fix nav', notes: null, due: null, priority: null, status: 'todo', done: false, project: 'CW', owners: [], context: null, url: null },
+    { source: 'comewith', id: 't4', title: 'Read', notes: null, due: null, priority: null, status: 'todo', done: false, project: 'CW', owners: [], context: null, url: null },
+    { source: 'comewith', id: 't5', title: 'Pick 30 tracks', notes: null, due: null, priority: 'medium', status: 'todo', done: false, project: 'CWR', owners: ['Keith'], context: 'SHOW 14', url: null },
+    { source: 'comewith', id: 't6', title: 'Email Kim', notes: null, due: null, priority: null, status: 'todo', done: false, project: 'DI', owners: [], context: null, url: null },
+    { source: 'comewith', id: 't7', title: 'Old thing', notes: null, due: null, priority: null, status: 'done', done: true, project: 'CW', owners: [], context: null, url: null },
+  ],
+  calls: [], failNext: null,
+};
+let seq = 100;
+function fn(body) {
+  state.calls.push(body);
+  if (state.failNext && state.failNext === body.action) { state.failNext = null; return [400, { ok: false, error: 'Simulated server failure' }]; }
+  const gcal = { written: 1, unchanged: 0, pending: 0, errors: [] };
+  switch (body.action) {
+    case 'status': return [200, { ok: true, google_configured: true, state: { last_sync_status: 'ok', last_sync_at: iso(now) },
+      calendars: [{ calendar_id: CWC, label: 'Come With', color: '#E84A86' }, { calendar_id: KEITH, label: 'Keith', color: '#7DB8FF' }],
+      adapters: { comewith: { label: 'Come With', available: true }, jsdops: { label: 'JSD Ops', available: false, reason: 'JSD Ops has no task list yet' } } }];
+    case 'sync': return [200, { ok: true, status: 'ok', moved: [], deleted: [] }];
+    case 'tasks': return body.source === 'jsdops' ? [200, { ok: true, available: false, reason: 'JSD Ops has no task list yet (stub)', tasks: [] }] : [200, { ok: true, available: true, tasks: state.tasks }];
+    case 'assign': {
+      const pos = state.links.filter(l => l.block_gcal_event_id === body.block_id).length;
+      body.items.forEach((it, i) => state.links.push({ id: 'L' + (seq++), block_gcal_event_id: body.block_id, task_source: it.source, task_id: it.task_id, position: pos + i, est_minutes: null, completed_at: null }));
+      return [200, { ok: true, added: body.items, gcal }];
+    }
+    case 'unassign': state.links = state.links.filter(l => l.id !== body.link_id); return [200, { ok: true, gcal }];
+    case 'reorder': body.link_ids.forEach((id, i) => { state.links.find(l => l.id === id).position = i; }); return [200, { ok: true, gcal }];
+    case 'move': state.links.forEach(l => { if (body.link_ids.includes(l.id)) l.block_gcal_event_id = body.to_block_id; }); return [200, { ok: true, moved: body.link_ids.length, gcal }];
+    case 'complete': { const t = state.tasks.find(x => x.id === body.task_id); t.done = body.done; t.status = body.done ? 'done' : 'todo'; return [200, { ok: true, task: t, gcal }]; }
+    case 'update_task': { const t = state.tasks.find(x => x.id === body.task_id); if ('title' in body.patch) t.title = body.patch.title; return [200, { ok: true, task: t, gcal }]; }
+    case 'set_estimate': { const l = state.links.find(x => x.id === body.link_id); l.est_minutes = body.minutes; return [200, { ok: true, link: l }]; }
+    default: return [400, { ok: false, error: 'unknown' }];
+  }
+}
+const FAKE_SB = `
+export function createClient() {
+  return {
+    auth: { getSession: async () => ({ data: { session: { access_token: 'fake' } } }), signInWithPassword: async () => ({}) },
+    from(table) {
+      const q = { select() { return q; }, gte() { return q; }, order() { return q; },
+        range: async () => { const r = await fetch('/__fake/' + table); return { data: await r.json(), error: null }; } };
+      return q;
+    },
+  };
+}`;
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript' };
+const server = await new Promise((res) => {
+  const s = http.createServer((rq, rs) => {
+    let p = decodeURIComponent(new URL(rq.url, 'http://x').pathname);
+    if (p === '/planner') p = '/planner.html';
+    if (p.startsWith('/__fake/')) {
+      const t = p.slice(8);
+      rs.writeHead(200, { 'Content-Type': 'application/json' });
+      rs.end(JSON.stringify(t === 'planner_blocks' ? state.blocks : t === 'planner_block_tasks' ? state.links : []));
+      return;
+    }
+    const f = path.join(ROOT, p);
+    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { rs.writeHead(404); rs.end(); return; }
+    rs.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(rs);
+  });
+  s.listen(8711, '127.0.0.1', () => res(s));
+});
+
+const browser = await chromium.launch({ channel: 'msedge', headless: true });
+let fails = 0;
+const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); if (!ok) fails++; };
+const last = (action) => [...state.calls].reverse().find(c => c.action === action);
+const errors = [];
+async function newPage(width, height) {
+  const ctx = await browser.newContext({ viewport: { width, height } });
+  await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm', (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE_SB }));
+  await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ contentType: 'text/css', body: '' }));
+  await ctx.route('**/functions/v1/block-planner', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
+    const [status, body] = fn(JSON.parse(r.request().postData() || '{}'));
+    await r.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404|status of 400/.test(m.text())) errors.push(m.text()); }); // 400 = the simulated failure
+  await page.goto('http://localhost:8711/planner');
+  await page.waitForSelector('.blk[data-blk]');
+  await page.waitForSelector('.trow');
+  return page;
+}
+const settle = (page) => page.waitForTimeout(350);
+
+try {
+  // ===== narrow pop-out (520 x 860): list view ==================================
+  const page = await newPage(520, 860);
+  check(await page.isVisible('#app'), 'pop-out renders signed in');
+  check((await page.getAttribute('[data-view=list]', 'class')).includes('on'), 'narrow window defaults to the compact list view');
+  // the context event is a day out; if that is next week, step forward to it
+  if (!(await page.locator('.blk.ctx').count())) { await page.click('[data-wk="1"]'); }
+  check(await page.locator('.blk.ctx:has-text("Dinner w/ Sam")').count() === 1, 'context event (no planner_key) renders greyed (class ctx)');
+  await page.click('[data-wk="0"]');
+  const ctxClickable = await page.locator('.blk.ctx[data-blk]').count();
+  check(ctxClickable === 0, 'context events are not assignable (no drop target / no sheet)');
+  check(await page.locator('text=ended with 1 open task').count() === 1, 'carryover prompt shows for the ended CW Admin block');
+  check(await page.locator('text=was deleted in Google Calendar and still holds 1 task').count() === 1, 'deleted-in-GCal block with tasks is flagged, tasks kept');
+  check(await page.locator('.trow').count() === 6, 'task list: 6 open tasks (done hidden by default)');
+  check(await page.locator('.trow:has-text("Planner tests") .chip.inblk').count() === 1, 'task shows which block it is already in');
+
+  // keyboard picker assign
+  await page.click('.trow:has-text("Pick 30 tracks") [data-pick]');
+  await page.waitForSelector('#pkQ');
+  await page.keyboard.type('dev');
+  await page.keyboard.press('Enter');
+  await settle(page);
+  let a = last('assign');
+  check(a && a.block_id === 'dev_1' && a.items.length === 1 && a.items[0].task_id === 't5', 'keyboard picker: filter "dev" + Enter assigns to the Dev block');
+  check(state.links.some(l => l.block_gcal_event_id === 'dev_1' && l.task_id === 't5'), 'assignment stored');
+
+  // bulk select -> one block
+  await page.check('.trow:has-text("Email Kim") input[type=checkbox]');
+  await page.check('.trow:has-text("Read") input[type=checkbox]');
+  check(await page.isVisible('#bulkBar'), 'bulk bar appears with 2 selected');
+  await page.click('#bulkAdd');
+  await page.waitForSelector('#pkQ');
+  await page.click('[data-pkb="flex_1"]');
+  await settle(page);
+  a = last('assign');
+  check(a && a.block_id === 'flex_1' && a.items.map(i => i.task_id).sort().join() === 't4,t6', 'bulk: 2 tasks -> Flex in one call');
+  check(state.links.filter(l => l.task_id === 't4').length === 2, 'a task can sit in more than one block (Read: Relax + Flex)');
+
+  // carryover: explicit Move only
+  const movesBefore = state.calls.filter(c => c.action === 'move').length;
+  check(movesBefore === 0, 'nothing auto-moved on load');
+  await page.click('.banner [data-carry="adm_past"]');
+  await settle(page);
+  const mv = last('move');
+  check(mv && mv.to_block_id === 'adm_next' && mv.link_ids.join() === 'L1', 'carryover Move sends the open task to the next CW Admin block');
+
+  // re-home the orphaned block's task
+  await page.click('.banner [data-rehome="gone_1"]');
+  await page.waitForSelector('#pkQ');
+  await page.click('[data-pkb="adm_next"]');
+  await settle(page);
+  check(last('move').link_ids.join() === 'L4' && last('move').to_block_id === 'adm_next', 're-home moves the deleted block\'s task');
+
+  // block sheet: complete, reorder, estimate, inline edit, remove
+  await page.click('.blk[data-blk="dev_1"]');
+  await page.waitForSelector('#sheet:not(.hidden) .lrow');
+  check(await page.locator('#sheet .lrow').count() === 3, 'block sheet lists its 3 tasks');
+  check(await page.locator('#sheet >> text=150 of 120 min estimated').count() === 1, 'load bar: 150 of 120 min (overbooked), 1 unestimated noted');
+  await page.click('#sheet [data-done="L2"]');
+  await settle(page);
+  const c = last('complete');
+  check(c && c.task_id === 't2' && c.done === true && c.link_id === 'L2', 'complete sends source task + link');
+  check(await page.locator('#sheet .lrow.d:has-text("Planner tests")').count() === 1, 'completed task shows struck through (☑)');
+  await page.click('#sheet [data-down="L2"]');
+  await settle(page);
+  const ro = last('reorder');
+  check(ro && ro.block_id === 'dev_1' && ro.link_ids[0] === 'L3' && ro.link_ids[1] === 'L2', 'reorder ↓ sends the new order');
+  await page.fill('#sheet [data-est="L3"]', '45');
+  await page.press('#sheet [data-est="L3"]', 'Tab');
+  await settle(page);
+  check(last('set_estimate')?.minutes === 45, 'estimate saved (45 min)');
+  await page.click('#sheet [data-edit="L3"]');
+  await page.fill('#sheet [data-ef=title]', 'Fix nav (mobile)');
+  await page.selectOption('#sheet [data-ef=priority]', 'high');
+  await page.click('#sheet [data-esave="L3"]');
+  await settle(page);
+  const up = last('update_task');
+  check(up && up.task_id === 't3' && up.patch.title === 'Fix nav (mobile)' && up.patch.priority === 'high' && !('due' in up.patch), 'inline edit writes only changed fields to the source task');
+
+  // optimistic rollback on failure
+  state.failNext = 'unassign';
+  const before = await page.locator('#sheet .lrow').count();
+  await page.click('#sheet [data-rm="L3"]');
+  await page.waitForSelector('.toast.err');
+  await settle(page);
+  check(await page.locator('#sheet .lrow').count() === before, 'failed remove rolls back (task back in the block) with an error toast');
+  await page.click('#sheet [data-rm="L3"]');
+  await settle(page);
+  check(await page.locator('#sheet .lrow').count() === before - 1 && last('unassign').link_id === 'L3', 'remove works when the server accepts it');
+  await page.keyboard.press('Escape');
+
+  // JSD tab
+  await page.click('[data-src=jsdops]');
+  await page.waitForSelector('.flag');
+  check(/Stubbed/.test(await page.textContent('.flag')), 'JSD tab is clearly flagged as stubbed');
+  await page.screenshot({ path: path.join(ROOT, 'scripts/control_harness/_build/planner_narrow.png'), fullPage: true });
+
+  // ===== wide window: week grid + drag & drop =====================================
+  const wide = await newPage(1300, 900);
+  check((await wide.getAttribute('[data-view=week]', 'class')).includes('on'), 'wide window defaults to the Mon–Sun week view');
+  check(await wide.locator('.week .daycol').count() === 7, 'week view has 7 day columns');
+  const target = state.blocks.find(b => b.gcal_event_id === 'flex_1');
+  // make sure the flex block's week is shown
+  const inView = await wide.locator('.blk[data-blk="flex_1"]').count();
+  if (!inView) await wide.click('[data-wk="1"]');
+  const callsBefore = state.calls.filter(x => x.action === 'assign').length;
+  await wide.dragAndDrop('.trow:has-text("Pick 30 tracks")', '.blk[data-blk="flex_1"]');
+  await settle(wide);
+  a = last('assign');
+  check(state.calls.filter(x => x.action === 'assign').length === callsBefore + 1 && a.block_id === target.gcal_event_id && a.items[0].task_id === 't5', 'drag a task onto a block assigns it');
+  await wide.keyboard.press('t');
+  await wide.screenshot({ path: path.join(ROOT, 'scripts/control_harness/_build/planner_week.png'), fullPage: true });
+
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(fails ? `\n${fails} FAILED` : '\nAll planner UI checks passed.');
+process.exit(fails ? 1 : 0);

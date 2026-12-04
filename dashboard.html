@@ -318,6 +318,7 @@ table.rbx-tbl tbody tr.rbx-drop-into td { border-top: 2px solid var(--lime, #a7e
 /* "Ours elsewhere" — our roster playing someone else's night. Dashed border +
    a distinct teal so it never reads as one of OUR shows (which are solid,
    series-coloured). The old #4E7A9B was identical to the Bookings series. */
+.cal-chip.cal-bk { border-left: 3px solid #E84A86; background: rgba(232,74,134,0.08); color: rgba(242,237,230,0.72); }
 .cal-chip.cal-el { border-left: 3px dashed #2CB1BC; background: rgba(44,177,188,0.10); color: rgba(242,237,230,0.78); }
 /* Episode "Post" milestone — clickable to open the episode page. */
 .cal-chip.cal-ep { border-left-color: #A7E02E; background: rgba(167,224,46,0.14); cursor: pointer; font-weight: 700; }
@@ -1750,6 +1751,7 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
           <button class="refresh-btn" id="installBtn" title="Install Come With as an app on your phone" hidden>📲 Install app</button>
           <button class="refresh-btn" id="notifBtn" title="Notifications — things you've been asked to action" style="position:relative;">🔔<span class="chat-unread" id="notifUnread" hidden></span></button>
           <button class="refresh-btn" id="chatBtn" title="Team chat — messages between the team, live">💬 Chat<span class="chat-unread" id="chatUnread" hidden></span></button>
+          <button class="refresh-btn" id="plannerBtn" title="Block Planner — drop tasks into your Google Calendar time blocks (pop-out)" hidden>🧱 Plan ↗</button>
           <button class="refresh-btn wf-trigger" id="workflowBtn" title="See how everything connects, end to end">🗺️ Workflow</button>
           <button class="refresh-btn" id="apiMapBtn" title="See all API / data connections — established, pending, future">🔌 APIs</button>
           <button class="refresh-btn" id="logNoteBtn">＋ Log note</button>
@@ -4526,6 +4528,7 @@ async function renderForSession(session) {
     profile.role.replace('_', ' ') + (profile.staff_role ? ' · ' + profile.staff_role : '');
   $('profileAvatar').textContent = (name[0] || '·').toUpperCase();
   showDash();
+  plannerReveal();
   $('refreshBtn').disabled = false;
   // Now that we're authenticated, capture uncaught errors + rejected promises
   // into the Activity log too (not just the ones surfaced via an error toast).
@@ -24766,7 +24769,7 @@ const CAL_DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const CAL = {
   month: new Date().toISOString().slice(0, 7),           // 'YYYY-MM'
   view: 'month',                                         // month | agenda
-  layers: { milestones: true, social: false, market: false, elsewhere: false },
+  layers: { milestones: true, social: false, market: false, elsewhere: false, blocks: true },
   filt: { series: [], status: [], venue: [], artist: [] }, // empty = all
   selDay: null,
   data: null,                                            // month bundle
@@ -24791,6 +24794,10 @@ const CAL_GAP_MAX_EVENTS = 60;
 const CAL_DONE_WINDOW = 90;
 const CAL_DEFAULT_STATUS = ['todo', 'doing', 'blocked'];
 function calToday() { return new Date().toISOString().slice(0, 10); }
+// Block Planner layer helpers: blocks are instants, shown on their New York day.
+const calEtDate = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(iso));
+const calEtTime = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).replace(':00', '');
+const calBlockCount = (b) => (b.planner_block_tasks && b.planner_block_tasks[0] && b.planner_block_tasks[0].count) || 0;
 // Local-midnight arithmetic, same convention as the grid (`ds + 'T00:00:00'`).
 function calAddDays(ds, n) { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 function calDaysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5); }
@@ -24818,7 +24825,16 @@ async function calFetch() {
     const { data: mine } = await sb.from('actors').select('id,display_name').eq('user_id', ME.id).is('deleted_at', null).limit(1);
     CAL.meActor = (mine && mine[0]) || null;
   }
-  const [evs, ms, so, mk, roster, ven, tasks, upEv, tpl, stns] = await Promise.all([
+  // Block Planner layer (258): Keith's Google Calendar time blocks with their
+  // task counts. Owner-only RLS, so for anyone else this is an empty list.
+  // Bounded by New York days: a block at 8pm ET on the 31st is the 31st.
+  const blkFrom = new Date(from + 'T00:00:00-05:00').toISOString(), blkTo = new Date(calAddDays(to, 1) + 'T06:00:00Z').toISOString();
+  if (window.__cwPlannerP) await window.__cwPlannerP; // know whether this login owns a planner
+  const blkP = CAL.layers.blocks && !$('plannerBtn').hidden
+    ? sb.from('planner_blocks').select('gcal_event_id,title,planner_key,calendar_id,start_at,end_at,planner_block_tasks(count)')
+        .not('planner_key', 'is', null).eq('deleted_in_gcal', false).gte('start_at', blkFrom).lt('start_at', blkTo).order('start_at').limit(1000)
+    : Promise.resolve({ data: [] });
+  const [evs, ms, so, mk, roster, ven, tasks, upEv, tpl, stns, blk] = await Promise.all([
     sb.from('events').select('id,slug,name,series,type,status,event_date,doors_time,venue_id,venue:venues(name)')
       .is('deleted_at', null).gte('event_date', from).lte('event_date', to).order('event_date'),
     sb.from('tasks').select('id,title,due_date,status,event_id,link_url').eq('milestone', true)
@@ -24847,6 +24863,7 @@ async function calFetch() {
       .order('event_date').limit(CAL_GAP_MAX_EVENTS),
     sb.from('task_templates').select('id,set_id,title,phase,default_offset_days,gear_applicability'),
     sb.from('sc_playlists').select('id,station_no,name,status,drop_date').in('status', ['building', 'testing']),
+    blkP,
   ]);
   for (const r of [evs, ms, ven, tasks]) if (r.error) throw r.error;
   const events = evs.data || [];
@@ -24902,6 +24919,8 @@ async function calFetch() {
   CAL.data = {
     events, partsByEvent, milestones: ms.data || [], social: so.data || [], market: mk.data || [],
     elsewhere, venues: ven.data || [],
+    // a failed blocks read degrades to no layer; it never takes the calendar down
+    blocks: (blk && !blk.error && blk.data) || [],
     artistOpts: [...artistOpts.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
   CAL.tasks = tasks.data || [];
@@ -25184,7 +25203,7 @@ function calRender() {
       <button class="cal-chipbtn${CAL.view === 'week' ? ' on' : ''}" data-cal-view="week">Week</button>
       <button class="cal-chipbtn${CAL.view === 'agenda' ? ' on' : ''}" data-cal-view="agenda">Agenda</button>
       <span style="width:10px;"></span>
-      ${layerChip('milestones', '⭐ Milestones')}${layerChip('social', '📱 Social')}${layerChip('market', '🌐 Market')}${layerChip('elsewhere', '🎧 Ours elsewhere')}
+      ${layerChip('milestones', '⭐ Milestones')}${$('plannerBtn').hidden ? '' : layerChip('blocks', '🧱 Blocks')}${layerChip('social', '📱 Social')}${layerChip('market', '🌐 Market')}${layerChip('elsewhere', '🎧 Ours elsewhere')}
     </div>
     <div class="cal-toolbar">
       ${calDD('series', 'Series', seriesOpts)}${calDD('status', 'Status', statusOpts)}${calDD('venue', 'Venue', venueOpts)}${calDD('artist', 'Artist', artistOpts)}
@@ -25217,6 +25236,7 @@ function calBuckets() {
   if (CAL.layers.social) CAL.data.social.forEach(p => add((p.scheduled_for || '').slice(0, 10), 'so', p));
   if (CAL.layers.market) CAL.data.market.forEach(e => add(e.event_date, 'mk', e));
   if (CAL.layers.elsewhere) calVisibleElsewhere().forEach(x => add(x.date, 'el', x));
+  if (CAL.layers.blocks) (CAL.data.blocks || []).forEach(b => add(calEtDate(b.start_at), 'bk', b));
   return byDay;
 }
 function calGridHtml() {
@@ -25239,6 +25259,9 @@ function calGridHtml() {
       : chips.push(`<div class="cal-chip cal-ms" data-tb-edit="${escapeHtml(t.id)}" title="Milestone: ${escapeHtml(t.title)} — click to edit" style="cursor:pointer;">⭐ ${escapeHtml(t.title)}</div>`));
     (b.so || []).forEach(p => chips.push(`<div class="cal-chip cal-so" title="Social: ${escapeHtml(p.title || '')}">📱 ${escapeHtml(p.title || 'post')}</div>`));
     (b.el || []).forEach(x => chips.push(`<div class="cal-chip cal-el" title="${escapeHtml(x.artist)} @ ${escapeHtml(x.venue || x.show)}">🎧 ${escapeHtml(x.artist)}</div>`));
+    // One chip per day for ALL of that day's blocks, so a day of five time blocks
+    // does not push its events off the cell. The day detail lists them one by one.
+    if ((b.bk || []).length) { const nT = b.bk.reduce((n, x) => n + calBlockCount(x), 0); chips.push(`<div class="cal-chip cal-bk" title="${escapeHtml(b.bk.map(x => calEtTime(x.start_at) + ' ' + x.title + ' (' + calBlockCount(x) + ')').join(' · '))}">🧱 ${b.bk.length} block${b.bk.length === 1 ? '' : 's'}${nT ? ` · ${nT} task${nT === 1 ? '' : 's'}` : ''}</div>`); }
     const extra = chips.length > 4 ? `<div class="cal-more">+${chips.length - 4} more</div>` : '';
     const mkN = (b.mk || []).length;
     cells.push(`<div class="cal-cell${ds === CAL.selDay ? ' sel' : ''}${ds < today ? ' past' : ''}${ds === today ? ' today' : ''}" data-cal-day="${ds}">
@@ -25294,6 +25317,7 @@ function calDayListHtml(b, mkMax) {
   (b.ms || []).forEach(t => t.link_url
     ? out.push(li(`📢 <a href="${escapeHtml(t.link_url)}" target="_blank" rel="noopener">${escapeHtml(t.title)}</a>`, `milestone · ${escapeHtml(t.status)} · opens the episode page (tracklist + copy)`, `<a class="hub-mini" href="#" data-tb-edit="${escapeHtml(t.id)}" title="Edit task">✎</a>`))
     : out.push(li(`<a href="#" data-tb-edit="${escapeHtml(t.id)}" style="color:inherit;">⭐ ${escapeHtml(t.title)}</a>`, `milestone · ${escapeHtml(t.status)}`)));
+  (b.bk || []).forEach(x => { const n = calBlockCount(x); out.push(li(`🧱 <a href="#" data-cal-block="${escapeHtml(x.gcal_event_id)}" title="Open in the Block Planner">${escapeHtml(x.title)}</a>`, `time block · ${escapeHtml(calEtTime(x.start_at))}–${escapeHtml(calEtTime(x.end_at))} · ${n ? n + ' task' + (n === 1 ? '' : 's') : 'no tasks yet'}`)); });
   (b.so || []).forEach(p => out.push(li(`📱 ${escapeHtml(p.title || 'post')}`, `social · ${escapeHtml(p.stage || '')}${(p.channels || []).length ? ' · ' + escapeHtml(p.channels.join(', ')) : ''}`)));
   (b.el || []).forEach(x => out.push(li(`🎧 ${escapeHtml(x.artist)}`, `plays ${x.url ? `<a href="${escapeHtml(x.url)}" target="_blank">${escapeHtml(x.show)}</a>` : escapeHtml(x.show)}${x.venue ? ' @ ' + escapeHtml(x.venue) : ''}`)));
   (b.mk || []).slice(0, mkMax).forEach(e => out.push(li(
@@ -25835,6 +25859,8 @@ function calApplyFocus(k) {
 $('panel-calendar').addEventListener('click', async (e) => {
   const ol = e.target.closest('[data-cal-openlink]');
   if (ol) { e.preventDefault(); window.open(ol.dataset.calOpenlink, '_blank', 'noopener'); return; }
+  const cb = e.target.closest('[data-cal-block]');
+  if (cb) { e.preventDefault(); const w = window.open('/planner?block=' + encodeURIComponent(cb.dataset.calBlock), 'cw-planner', 'width=520,height=860'); if (w) w.focus(); return; }
   // Checked before the focus/edit handlers: a click anywhere on the bar is a
   // collapse, and the bar holds no other controls.
   const cardT = e.target.closest('[data-cal-cardtoggle]');
@@ -26994,6 +27020,28 @@ function showWfDetail(n) {
 function openWorkflow() { renderWorkflowMap(); $('wfDetail').classList.remove('show'); $('workflowOverlay').classList.add('show'); }
 function closeWorkflow() { $('workflowOverlay').classList.remove('show'); }
 $('workflowBtn').addEventListener('click', openWorkflow);
+
+// ---- Block Planner pop-out (planner.html, migration 258) ----------------------
+// Shown only to someone who OWNS planner calendars (owner-only RLS answers 0 rows
+// for everyone else). The planner tells us when it changed something; we accept
+// that only from our own origin, and reload the calendar so the Blocks layer and
+// any task it completed are current.
+function plannerReveal() { window.__cwPlannerP = plannerRevealRun(); return window.__cwPlannerP; }
+async function plannerRevealRun() {
+  try {
+    const { count } = await sb.from('planner_calendars').select('calendar_id', { count: 'exact', head: true });
+    $('plannerBtn').hidden = !count;
+  } catch (_) { /* table unreachable = no button */ }
+}
+$('plannerBtn').addEventListener('click', () => {
+  const w = window.open('/planner', 'cw-planner', 'width=520,height=860');
+  if (w) w.focus();
+});
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.type !== 'cw-planner:changed') return;
+  const active = document.querySelector('#sidebarNav button.active')?.dataset.tab;
+  if (active === 'calendar') loadCalendar();
+});
 $('workflowOverlay').addEventListener('click', (e) => {
   if (e.target === $('workflowOverlay') || e.target.closest('#wfClose')) { closeWorkflow(); return; }
   if (e.target.closest('[data-wf-back]')) { $('wfDetail').classList.remove('show'); return; }

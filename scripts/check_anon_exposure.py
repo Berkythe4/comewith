@@ -68,6 +68,11 @@ MUST_BE_EMPTY = [
     ("conversations", "email threads"),
     ("conversation_messages", "email bodies"),
     ("audit_log", "everything anybody has changed"),
+    # 258: Block Planner - Keith's calendar (incl. his personal one) and his plan.
+    ("planner_calendars", "which Google calendars the planner reads"),
+    ("planner_blocks", "Keith's calendar events, personal ones included"),
+    ("planner_block_tasks", "what Keith planned when"),
+    ("planner_state", "planner sync status"),
     # Revoked in 186 - internal, and nothing public reads them.
     ("v_equipment_roi", "equipment purchase prices and revenue per item"),
     ("v_mailing_list_health", "how big the mailing list is"),
