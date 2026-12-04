@@ -172,3 +172,27 @@ test("google: a failed page makes the read INCOMPLETE (so nothing is flagged del
   assert.equal(r.complete, false);
   assert.equal(r.items.length, 1);
 });
+
+test("google OAuth mode (260): refresh grant, revoked token says what to do, key wins if both", async () => {
+  const env: Record<string, string> = { GOOGLE_OAUTH_CLIENT_ID: "cid", GOOGLE_OAUTH_CLIENT_SECRET: "sec" };
+  G._setEnv((k) => env[k]);
+  G.setOAuthRefreshToken(null);
+  assert.equal(G.mode(), null);
+  assert.equal(G.oauthClientReady(), true);
+  G.setOAuthRefreshToken("1//rt");
+  assert.equal(G.mode(), "oauth");
+  const sent: any[] = [];
+  G._setFetch((async (u: any, init: any) => {
+    if (String(u).includes("oauth2")) { sent.push(Object.fromEntries(new URLSearchParams(init.body))); return new Response(JSON.stringify({ access_token: "at", expires_in: 3600 })); }
+    return new Response(JSON.stringify({ items: [] }));
+  }) as any);
+  const r = await G.listInstances(CW, "2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z");
+  assert.equal(r.complete, true);
+  assert.deepEqual(sent[0], { grant_type: "refresh_token", refresh_token: "1//rt", client_id: "cid", client_secret: "sec" });
+  G.setOAuthRefreshToken("1//revoked");
+  G._setFetch((async () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 })) as any);
+  await assert.rejects(() => G.getEvent(CW, "x"), /Connect Google/);
+  env.GOOGLE_SA_JSON = "{}";
+  assert.equal(G.mode(), "service_account");
+  G.setOAuthRefreshToken(null);
+});

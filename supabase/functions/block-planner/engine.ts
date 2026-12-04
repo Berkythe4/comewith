@@ -102,7 +102,7 @@ export async function sync(admin: Db, ctx: AdapterCtx, ownerId: string, fromDays
   const setState = (status: string, detail: unknown) =>
     admin.from("planner_state").update({ last_sync_at: nowIso, last_sync_status: status, last_sync_detail: detail }).eq("id", true);
   if (!G.configured()) {
-    const detail = { trigger, reason: "GOOGLE_SA_JSON not set - see docs/planner/GOOGLE_SETUP.md" };
+    const detail = { trigger, reason: "Google Calendar not connected - press Connect Google in the planner (setup: docs/planner/GOOGLE_SETUP.md)" };
     await setState("skipped: Google Calendar not connected", detail);
     return { ok: false, not_configured: true, ...detail };
   }

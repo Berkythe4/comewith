@@ -4,11 +4,11 @@
 edge function `block-planner` v2). Branch `feature/block-planner` = the same commit (merged ff).
 
 ## State summary
-- **Migrations: repo and prod both top out at 259** (258 this session, dry-run first with
+- **Migrations: repo and prod both top out at 260** (258 this session, dry-run first with
   in-transaction RLS/FK assertions; recorded in `applied_migrations`).
 - **Prod invariants:** all five financial views 401; anon sweep clean (the 4 new planner
   tables answer 401); post_apply 0 FAIL; live dashboard + /planner load with 0 uncaught errors.
-- **LEARNINGS latest: §132** (§131-132 this session). Roles unchanged.
+- **LEARNINGS latest: §133** (§131-133 this session). Roles unchanged.
 - Working tree still carries the other machines' uncommitted files. **Never `git commit -a`.**
 
 ## Follow-up (same day, 2026-12-04)
@@ -23,6 +23,15 @@ edge function `block-planner` v2). Branch `feature/block-planner` = the same com
   same text in `docs/planner/GOOGLE_SETUP.md`. Key set once, never expires.
 - `block-planner` v4: a refused token / failed calendar read now marks the sync PARTIAL with the
   error (before, it could report ok with no blocks). Test added (19 edge tests).
+
+- **Google route changed again: sign-in, NO key file (260).** comewith.org's GCP org enforces
+  `iam.disableServiceAccountKeyCreation` (Secure by Default); disabling it did not take. Built an
+  Internal OAuth "Connect Google" flow instead: `block-planner-oauth` fn (verify_jwt false, PKCE,
+  owner-email check), refresh token in VAULT via `planner_set_google_token()` (service_role only),
+  `block-planner` v5 uses it (`google.ts` mode `oauth`). Planner banner has the button.
+  Keith was mid-guide (project + API done); the guide artifact was rewritten for this route.
+  Migrations now top out at **260**. If Keith ran the Cloud Shell `disable-enforce`, the guide's
+  "Tidy up" has the command to restore it.
 
 ## Tomorrow's default
 1. **Keith: connect Google** - `docs/planner/GOOGLE_SETUP.md` (follow the guide artifact linked below: service account,

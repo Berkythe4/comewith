@@ -245,6 +245,7 @@ import * as P from './assets/planner-core.js';
 const SUPABASE_URL = 'https://yaytdosxfhcqatmhctzk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_IkigzWOTU3ZSMK9DxqwwJw_AaQkShCi';
 const FN_URL = SUPABASE_URL + '/functions/v1/block-planner';
+const OAUTH_URL = SUPABASE_URL + '/functions/v1/block-planner-oauth';
 const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
 
 const $ = (id) => document.getElementById(id);
@@ -463,19 +464,26 @@ function renderSync() {
   const st = S.status?.state; const g = S.status?.google_configured;
   const when = st?.last_sync_at ? new Date(st.last_sync_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'never';
   const cls = !g ? 'warn' : (st?.last_sync_status === 'ok' ? 'ok' : st?.last_sync_status === 'partial' ? 'warn' : 'bad');
+  $('syncLbl').title = st?.google_account ? `Google: ${st.google_account}` : '';
   $('syncLbl').innerHTML = S.syncing ? '<span class="dot warn"></span>syncing…' : `<span class="dot ${cls}"></span>${g ? 'synced ' + esc(when) : 'Google not connected'}`;
   $('syncBtn').disabled = S.syncing;
 }
 
 function renderBanners() {
   const out = [];
+  if (S.gError) {
+    out.push(`<div class="banner bad"><span class="grow"><b>Google didn’t connect.</b> ${esc(S.gError)}</span>${S.status?.oauth_client_ready ? '<button class="btn tiny red" data-gconnect>Connect Google</button>' : ''}<button class="btn tiny ghost" data-gerr-x>Dismiss</button></div>`);
+  }
   if (S.status && !S.status.google_configured) {
-    out.push(`<div class="banner"><span class="grow"><b>Google Calendar isn’t connected yet.</b> You can plan; checklists go to Google on the first sync after it is. Setup: <code>docs/planner/GOOGLE_SETUP.md</code>.</span></div>`);
+    out.push(S.status.oauth_client_ready
+      ? `<div class="banner"><span class="grow"><b>Connect Google Calendar.</b> Sign in once as <b>berky@comewith.org</b> and the planner can read your blocks and write their checklists. Until then you can plan; Google catches up on the first sync.</span><button class="btn tiny red" data-gconnect>Connect Google</button></div>`
+      : `<div class="banner"><span class="grow"><b>Google Calendar isn’t connected yet.</b> Finish part C of the setup guide (the Google sign-in app), then a <b>Connect Google</b> button appears here.</span></div>`);
   }
   const st = S.status?.state;
   if (S.status?.google_configured && st?.last_sync_status === 'partial') {
     const errs = (st.last_sync_detail?.errors || []).concat((st.last_sync_detail?.checklists?.errors || []).map(e => e.error));
-    out.push(`<div class="banner bad"><span class="grow"><b>Last sync was partial.</b> ${esc(errs.slice(0, 2).join(' · '))}</span></div>`);
+    const revoked = errs.some(e => /Connect Google/.test(e));
+    out.push(`<div class="banner bad"><span class="grow"><b>Last sync was partial.</b> ${esc(errs.slice(0, 2).join(' · '))}</span>${revoked ? '<button class="btn tiny red" data-gconnect>Connect Google</button>' : ''}</div>`);
   }
   const tk = tasksByKey();
   for (const o of P.orphanedBlocks(S.blocks, S.links)) {
@@ -690,6 +698,8 @@ document.addEventListener('click', (e) => {
   if ((el = q('[data-wk]'))) { const n = Number(el.dataset.wk); S.week = n === 0 ? P.mondayOf(today()) : P.addDays(S.week, 7 * n); render(); return; }
   if ((el = q('[data-view]'))) { S.view = el.dataset.view; persist(); render(); return; }
   if (q('#syncBtn')) { runSync(false); return; }
+  if (q('[data-gerr-x]')) { S.gError = null; renderBanners(); return; }
+  if ((el = q('[data-gconnect]'))) { connectGoogle(el); return; }
   if (q('#tpToggle')) { S.collapsed = !S.collapsed; persist(); renderTasks(); return; }
   if ((el = q('[data-src]'))) { S.tab = el.dataset.src; S.sel.clear(); renderTasks(); loadTasks(S.tab).then(renderTasks).catch(err => toast(err.message, 'err')); return; }
   if ((el = q('[data-pick]'))) { openBlockPicker({ title: 'Add to block', keys: [el.dataset.pick] }); return; }
@@ -804,6 +814,19 @@ document.addEventListener('drop', (e) => {
   }
 });
 
+// "Connect Google" (260): ask block-planner-oauth for a Google sign-in URL and go
+// there in this window; Google sends the browser back to /planner?google=...
+async function connectGoogle(btn) {
+  btn.disabled = true; btn.textContent = 'Opening Google…';
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(OAUTH_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: SUPABASE_PUBLISHABLE_KEY }, body: JSON.stringify({ action: 'start' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok || !j.url) throw new Error(j.error || `HTTP ${r.status}`);
+    location.href = j.url;
+  } catch (e) { toast('Could not start Google sign-in: ' + e.message, 'err'); btn.disabled = false; btn.textContent = 'Connect Google'; }
+}
+
 // ---------------------------------------------------------------------------
 // boot
 // ---------------------------------------------------------------------------
@@ -816,6 +839,13 @@ async function boot() {
   }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { $('signin').classList.remove('hidden'); return; }
+  // back from Google's sign-in screen
+  const g = params.get('google');
+  if (g) {
+    if (g === 'connected') toast(`Google connected as ${params.get('why') || 'you'} - syncing your blocks`);
+    else S.gError = params.get('why') || 'Google sign-in did not finish.';
+    history.replaceState(null, '', location.pathname);
+  }
   $('app').classList.remove('hidden');
   try {
     S.status = await api('status');

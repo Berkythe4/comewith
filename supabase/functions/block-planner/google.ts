@@ -25,7 +25,19 @@ export function _setEnv(f: (k: string) => string | undefined) { envImpl = f; cac
 
 let cached: { token: string; exp: number } | null = null;
 
-export function configured(): boolean { return !!envImpl("GOOGLE_SA_JSON"); }
+// Two ways in (260): a service-account key (GOOGLE_SA_JSON), or Keith's own
+// sign-in - an Internal OAuth client (GOOGLE_OAUTH_CLIENT_ID/SECRET) plus the
+// refresh token block-planner-oauth stored in vault. index.ts loads that token
+// per request via setOAuthRefreshToken(). The key wins if both exist.
+let oauthRefresh: string | null = null;
+export function setOAuthRefreshToken(t: string | null) { if (t !== oauthRefresh) cached = null; oauthRefresh = t || null; }
+export function mode(): "service_account" | "oauth" | null {
+  if (envImpl("GOOGLE_SA_JSON")) return "service_account";
+  if (envImpl("GOOGLE_OAUTH_CLIENT_ID") && envImpl("GOOGLE_OAUTH_CLIENT_SECRET") && oauthRefresh) return "oauth";
+  return null;
+}
+export function oauthClientReady(): boolean { return !!(envImpl("GOOGLE_OAUTH_CLIENT_ID") && envImpl("GOOGLE_OAUTH_CLIENT_SECRET")); }
+export function configured(): boolean { return mode() !== null; }
 
 function b64url(bytes: Uint8Array | string): string {
   const bin = typeof bytes === "string" ? bytes : String.fromCharCode(...bytes);
@@ -39,8 +51,26 @@ function pemToDer(pem: string): Uint8Array {
 async function accessToken(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   if (cached && cached.exp - 60 > now) return cached.token;
+  if (mode() === "oauth") {
+    const r = await fetchImpl("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token", refresh_token: oauthRefresh!,
+        client_id: envImpl("GOOGLE_OAUTH_CLIENT_ID")!, client_secret: envImpl("GOOGLE_OAUTH_CLIENT_SECRET")!,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) {
+      if (j.error === "invalid_grant") throw new Error("Google sign-in was revoked or expired (invalid_grant) - press Connect Google in the planner again");
+      throw new Error(`Google token refused: ${j.error || r.status} ${j.error_description || ""}`.trim());
+    }
+    cached = { token: j.access_token, exp: now + (j.expires_in || 3600) };
+    return cached.token;
+  }
   const raw = envImpl("GOOGLE_SA_JSON");
-  if (!raw) throw new NotConfigured("GOOGLE_SA_JSON is not set");
+  if (!raw) throw new NotConfigured("Google Calendar is not connected");
   let sa: { client_email: string; private_key: string };
   try { sa = JSON.parse(raw.trim().startsWith("{") ? raw : atob(raw.trim())); }
   catch { throw new Error("GOOGLE_SA_JSON is not a service-account key (JSON or base64 JSON)"); }

@@ -73,6 +73,7 @@ MUST_BE_EMPTY = [
     ("planner_blocks", "Keith's calendar events, personal ones included"),
     ("planner_block_tasks", "what Keith planned when"),
     ("planner_state", "planner sync status"),
+    ("planner_oauth_states", "Google sign-in attempts (PKCE verifiers)"),
     # Revoked in 186 - internal, and nothing public reads them.
     ("v_equipment_roi", "equipment purchase prices and revenue per item"),
     ("v_mailing_list_health", "how big the mailing list is"),

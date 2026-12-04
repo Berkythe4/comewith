@@ -71,6 +71,8 @@ Deno.serve(async (req) => {
   let ownerId: string | null = null;
   let user: Db = admin;
   const isService = !!bearer && bearer === SRK;
+  // Keith's Google sign-in (260), if he has connected: read from vault per request.
+  { const { data: rt } = await admin.rpc("planner_google_refresh_token"); G.setOAuthRefreshToken(rt || null); }
   if (isService) {
     const { data } = await admin.from("profiles").select("id").eq("is_owner", true).maybeSingle();
     ownerId = data?.id || null;
@@ -102,7 +104,8 @@ Deno.serve(async (req) => {
         ]);
         const adapters = Object.fromEntries(Object.values(ADAPTERS).map((a) => [a.source, { label: a.label, ...a.status() }]));
         const { data: meA } = await admin.from("actors").select("display_name").eq("user_id", ownerId).is("deleted_at", null).limit(1);
-        return json(200, { ok: true, me_name: meA?.[0]?.display_name || null, google_configured: G.configured(), delegated: !!Deno.env.get("GOOGLE_SA_SUBJECT"), state: st, calendars: cals, adapters, planner_keys: core.PLANNER_KEYS });
+        return json(200, { ok: true, me_name: meA?.[0]?.display_name || null, google_configured: G.configured(),
+          google_mode: G.mode(), oauth_client_ready: G.oauthClientReady(), delegated: !!Deno.env.get("GOOGLE_SA_SUBJECT"), state: st, calendars: cals, adapters, planner_keys: core.PLANNER_KEYS });
       }
       case "sync": {
         const fromDays = Math.max(-60, Math.min(0, Number(body.from_days ?? -7)));

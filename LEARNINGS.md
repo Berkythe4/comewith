@@ -3323,3 +3323,15 @@ so its tasks survive, and never judge deletions from a partial read (same rule a
 All of it is tested without Google: an in-memory supabase-js subset + a fake Calendar API
 (`engine.test.ts`) - the pattern for any integration whose credential Keith has not provisioned yet.
 
+## Section 133 — New Google Cloud orgs block service-account keys; for a single-owner tool, sign in instead (260, 2026-12-04)
+
+comewith.org's Google Cloud organization enforces `iam.disableServiceAccountKeyCreation` by default
+("Secure by Default"). Keith held Organization Policy Administrator, signed out and in, and still got
+"key creation is disabled". A service-account key is also the credential Google most wants people
+to stop downloading. For a tool that acts as ONE person, the better shape is an **Internal** OAuth
+app (Workspace-only, no Google review, and not subject to the 7-day refresh-token expiry that bites
+External apps in testing): one consent click, a refresh token kept in Supabase **vault** behind
+service-role-only functions, and a callback that refuses any account but the owner's. Also: a sync
+that cannot authenticate must surface as FAILED, never as "ok, no blocks" - that bug existed until
+v4 (a thrown calendar read never reached `report.errors`).
+

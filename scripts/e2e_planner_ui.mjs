@@ -67,7 +67,7 @@ function fn(body) {
   if (state.failNext && state.failNext === body.action) { state.failNext = null; return [400, { ok: false, error: 'Simulated server failure' }]; }
   const gcal = { written: 1, unchanged: 0, pending: 0, errors: [] };
   switch (body.action) {
-    case 'status': return [200, { ok: true, me_name: 'Keith', google_configured: true, state: { last_sync_status: 'ok', last_sync_at: iso(now) },
+    case 'status': return [200, { ok: true, me_name: 'Keith', google_configured: !state.notConnected, oauth_client_ready: true, state: { last_sync_status: 'ok', last_sync_at: iso(now) },
       calendars: [{ calendar_id: CWC, label: 'Come With', color: '#E84A86' }, { calendar_id: KEITH, label: 'Keith', color: '#7DB8FF' }],
       adapters: { comewith: { label: 'Come With', available: true }, jsdops: { label: 'JSD Ops', available: false, reason: 'JSD Ops has no task list yet' } } }];
     case 'sync': return [200, { ok: true, status: 'ok', moved: [], deleted: [] }];
@@ -122,7 +122,7 @@ let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); if (!ok) fails++; };
 const last = (action) => [...state.calls].reverse().find(c => c.action === action);
 const errors = [];
-async function newPage(width, height) {
+async function newPage(width, height, query = '') {
   const ctx = await browser.newContext({ viewport: { width, height } });
   await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm', (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE_SB }));
   await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -134,7 +134,7 @@ async function newPage(width, height) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404|status of 400/.test(m.text())) errors.push(m.text()); }); // 400 = the simulated failure
-  await page.goto('http://localhost:8711/planner');
+  await page.goto('http://localhost:8711/planner' + query);
   await page.waitForSelector('.blk[data-blk]');
   await page.waitForSelector('.trow');
   return page;
@@ -265,6 +265,14 @@ try {
   check(state.calls.filter(x => x.action === 'assign').length === callsBefore + 1 && a.block_id === target.gcal_event_id && a.items[0].task_id === 't5', 'drag a task onto a block assigns it');
   await wide.keyboard.press('t');
   await wide.screenshot({ path: path.join(ROOT, 'scripts/control_harness/_build/planner_week.png'), fullPage: true });
+
+  // ===== not connected: Connect Google button; failed sign-in explained ==============
+  state.notConnected = true;
+  const nc = await newPage(520, 860, '?google=error&why=' + encodeURIComponent('You signed in as keith.berkman@gmail.com. The planner has to be connected as berky@comewith.org.'));
+  check(await nc.locator('.banner [data-gconnect]').count() >= 1, 'not connected: banner offers Connect Google');
+  check(await nc.locator('.banner.bad:has-text("signed in as keith.berkman@gmail.com")').count() === 1, 'a refused sign-in comes back as a readable error banner');
+  check(!(await nc.evaluate(() => location.search)), 'the ?google= result is cleared from the address bar');
+  state.notConnected = false;
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 } finally {

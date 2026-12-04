@@ -399,7 +399,11 @@ imported; 248 had to merge them. LEARNINGS §122.
   calendar is in there; master_admins do not see each other's planners.
 - **A GCal delete FLAGS (`deleted_in_gcal`), never removes**, and the block's tasks stay until
   Keith re-homes them. Carryover is a prompt, never an automatic move.
-- **No `GOOGLE_SA_JSON` = documented no-op** (`planner_state.last_sync_status`), writes stored as
+- **Google auth is Keith's SIGN-IN (260), not a key file**: Internal OAuth app in GCP project
+  `comewith-planner`, refresh token in vault (`planner_google_refresh_token()`, service_role only),
+  `block-planner-oauth` deployed `--no-verify-jwt` with its own owner check. Service-account keys
+  are blocked by the org's Secure-by-Default policy; `GOOGLE_SA_JSON` still wins if ever set.
+- **Not connected = documented no-op** (`planner_state.last_sync_status`), writes stored as
   pending and caught up by the next sync's checklist reconcile.
 - **A new task source is an adapter (`adapters.ts`), not a migration.** JSD is stubbed on purpose.
 
