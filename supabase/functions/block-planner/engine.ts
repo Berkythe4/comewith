@@ -125,7 +125,9 @@ export async function sync(admin: Db, ctx: AdapterCtx, ownerId: string, fromDays
     report.calendars[cal.label] = c;
     let res;
     try { res = await G.listInstances(cal.calendar_id, timeMin, timeMax); }
-    catch (e) { c.error = (e as Error).message; continue; }
+    // A refused token or dead API must surface as a failed sync, never as a
+    // quiet "ok" with no blocks (CLAUDE.md: blocked != nothing found).
+    catch (e) { c.error = (e as Error).message; report.errors.push(`${cal.label}: ${c.error}`); continue; }
     c.fetched = res.items.length; c.complete = res.complete; c.error = res.error || null;
     const rows: any[] = [];
     const movedRows: { id: string; from: string }[] = [];

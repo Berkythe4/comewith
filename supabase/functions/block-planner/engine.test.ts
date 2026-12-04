@@ -195,6 +195,16 @@ test("a partial read never flags anything deleted", async () => {
   assert.equal(db.T.planner_blocks.filter((b) => b.deleted_in_gcal).length, 0);
 });
 
+test("Google refusing the key reads as a FAILED sync, naming the error - never ok", async () => {
+  G._setEnv((k) => (k === "GOOGLE_SA_JSON" ? KEY : undefined));
+  G._setFetch((async () => new Response(JSON.stringify({ error: "unauthorized_client", error_description: "Client is unauthorized" }), { status: 401 })) as any);
+  const db = fakeDb(seed());
+  const r: any = await sync(db, { user: db, admin: db } as any, OWNER, -7, 35, "test");
+  assert.equal(r.status, "partial");
+  assert.ok(r.errors.some((e: string) => e.includes("unauthorized_client")), JSON.stringify(r.errors));
+  assert.equal(db.T.planner_blocks.filter((b) => b.deleted_in_gcal).length, 0);
+});
+
 test("a block on a calendar off the allowlist is refused before any request", async () => {
   G._setEnv((k) => (k === "GOOGLE_SA_JSON" ? KEY : undefined));
   const reqs = fakeGoogle({});

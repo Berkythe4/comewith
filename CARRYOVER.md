@@ -14,16 +14,19 @@ edge function `block-planner` v2). Branch `feature/block-planner` = the same com
 ## Follow-up (same day, 2026-12-04)
 - **259 applied: roadmap seed** - 22 tasks (Dec-Mar month-end due dates), 8 assigned to **Juice
   (= Juicy)**, the rest to Keith; pillars `jsd` / `ffbj` added to the dashboard bucket lists in the
-  same commit; FFBJ pipeline skipped (= "Frick Frack Pipeline"). **Open: "Dance Infusion sponsors"
-  not seeded** (overlaps DI #4's sponsor tasks - Keith to rule). Backup taken first
+  same commit; FFBJ pipeline skipped (= "Frick Frack Pipeline"). "Dance Infusion sponsors" not
+  seeded (Keith: duplicate of DI #4's sponsor tasks). Backup taken first
   (`backups/tasks_pre259_2026-12-04.json`, local only, not committed).
 - Planner asks before putting someone else's task (Juicy's) into Keith's block; `block-planner` v3.
-- **Google: Keith chose calendar SHARING** (GOOGLE_SETUP.md rewritten around it). A service-account
-  key has no expiry, so it is set once.
+- **Google: Keith chose service account + DOMAIN-WIDE DELEGATION** (after briefly picking sharing).
+  Detailed click-by-click guide: artifact https://claude.ai/artifact/V2NQgo1wGmhRBHB57iuJ68 (private),
+  same text in `docs/planner/GOOGLE_SETUP.md`. Key set once, never expires.
+- `block-planner` v4: a refused token / failed calendar read now marks the sync PARTIAL with the
+  error (before, it could report ok with no blocks). Test added (19 edge tests).
 
 ## Tomorrow's default
-1. **Keith: connect Google** - `docs/planner/GOOGLE_SETUP.md` (service account, share the 4 calendars with it,
-   then `python scripts/set_google_sa_secret.py key.json` in a SEPARATE terminal). Until then the planner works but sync/write-back are a documented
+1. **Keith: connect Google** - `docs/planner/GOOGLE_SETUP.md` (follow the guide artifact linked below: service account,
+   domain-wide delegation, then `set_google_sa_secret.py ... --subject berky@comewith.org` in a SEPARATE terminal). Until then the planner works but sync/write-back are a documented
    no-op ("Google Calendar not connected"); every block write is stored as pending and goes out
    on the first sync after.
 2. After connecting: open 🧱 Plan ↗, check blocks appear for 5 weeks on all 4 calendars, add a
