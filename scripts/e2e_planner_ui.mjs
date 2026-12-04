@@ -290,6 +290,18 @@ try {
   const wide = await newPage(1300, 900);
   check((await wide.getAttribute('[data-view=list]', 'class')).includes('on'), 'list (top to bottom) is the default, wide windows too');
   check(await wide.locator('.lday .blk[data-blk="dev_1"] li').count() === 3, 'list view shows every task in a block as a sub-bullet');
+  // done straight from the block's sub-bullet, without opening the block
+  const box = wide.locator('.lday .blk[data-blk="dev_1"] li:not(.d) [data-ldone]').first();
+  const lid = await box.getAttribute('data-ldone');
+  await box.click();
+  await settle(wide);
+  const bd = last('complete');
+  check(bd && bd.link_id === lid && bd.done === true, 'block sub-bullet ☐ marks that task done');
+  check(await wide.isHidden('#sheet'), 'ticking a sub-bullet does not open the block');
+  check(await wide.locator(`.lday .blk[data-blk="dev_1"] li.d [data-ldone="${lid}"]`).count() === 1, 'it shows ☑ and struck through');
+  await wide.click(`[data-ldone="${lid}"]`);
+  await settle(wide);
+  check(last('complete').done === false && await wide.locator(`.lday .blk[data-blk="dev_1"] li:not(.d) [data-ldone="${lid}"]`).count() === 1, 'clicking ☑ re-opens it');
   await wide.click('[data-view=grid]');
   check(await wide.locator('.week .daycol').count() === 5, '5 days (today + 4) is the default span');
   check(await wide.locator('.day-h.today').count() === 1, 'today is the first visible day');

@@ -150,6 +150,8 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .blk ul { list-style: none; margin-top: 3px; font-size: 0.74rem; }
 .blk li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .blk li.d { color: var(--dim); text-decoration: line-through; }
+.blk .chk { background: none; border: none; padding: 0 3px 0 0; font: inherit; font-size: 1.05em; color: inherit; cursor: pointer; text-decoration: none; }
+.blk .chk:hover, .blk .chk:focus-visible { color: var(--lime); outline: none; }
 .load { height: 4px; background: rgba(237,228,211,0.1); border-radius: 2px; margin-top: 4px; overflow: hidden; }
 .load i { display: block; height: 100%; background: var(--lime); }
 .load i.over { background: var(--bad); }
@@ -646,7 +648,9 @@ function blockCard(b, tk, compact) {
   // List view shows EVERY task as a sub-bullet; only the grid trims to 3.
   const items = (compact ? links.slice(0, 3) : links).map(l => {
     const t = tk.get(P.taskKey(l.task_source, l.task_id)); const d = P.linkDone(l, tk);
-    return `<li class="${d ? 'd' : ''}">${d ? '☑' : '☐'} ${esc(t?.title || l.task_title_cache || 'task')}</li>`;
+    // the box is a button: done / re-open right here, without opening the block
+    const box = t ? `<button class="chk" data-ldone="${esc(l.id)}" title="${d ? 'Re-open' : 'Mark done'}" aria-label="${d ? 're-open' : 'mark done'}: ${esc(t.title)}">${d ? '☑' : '☐'}</button>` : (d ? '☑' : '☐');
+    return `<li class="${d ? 'd' : ''}">${box} ${esc(t?.title || l.task_title_cache || 'task')}</li>`;
   }).join('') + (compact && links.length > 3 ? `<li class="muted">+${links.length - 3} more</li>` : '');
   const flags = [b.deleted_in_gcal ? '<span style="color:var(--bad)">deleted in Google</span>' : '', b.write_error && !b.write_error.startsWith('pending') ? '<span style="color:var(--bad)" title="' + esc(b.write_error) + '">⚠ Google</span>' : '', b.moved_from_start_at ? '<span title="moved in Google Calendar">moved</span>' : ''].filter(Boolean).join(' ');
   return `<div class="blk${b.deleted_in_gcal ? ' gone' : ''}${past ? ' past' : ''}" style="--c:${calColor(b)}" data-blk="${esc(b.gcal_event_id)}" tabindex="0" role="button" aria-label="${esc(b.title)} ${esc(fmtBlockWhen(b))}, ${links.length} tasks">
@@ -837,6 +841,7 @@ document.addEventListener('click', (e) => {
     if (!Object.keys(patch).length) { S.editing = null; renderSheet(); return; }
     saveTask(l.task_source, l.task_id, patch); return;
   }
+  if ((el = q('[data-ldone]'))) { const l = S.links.find(x => x.id === el.dataset.ldone); if (l) setDone(l, !P.linkDone(l, tasksByKey())); return; }
   if ((el = q('.blk[data-blk]')) && !q('a')) { openSheet(el.dataset.blk); return; }
 });
 document.addEventListener('change', (e) => {
