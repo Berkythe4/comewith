@@ -99,6 +99,8 @@ test("adapters: project chips, patch validation, JSD stub refuses clearly", asyn
   assert.equal(cwProject({ title: "x", pillar: "radio" }), "CWR");
   assert.equal(cwProject({ title: "x", event: { series: "Come With Consulting" } }), "CWC");
   assert.equal(cwProject({ title: "FFBJ deck" }), "FFBJ");
+  assert.equal(cwProject({ title: "JSD Amazon", pillar: "jsd" }), "JSD");
+  assert.equal(cwProject({ title: "FFBJ Tool dev", pillar: "ffbj" }), "FFBJ");
   assert.equal(cwProject({ title: "Venue - Confirm Signal / Frick Frack", event: { series: "Dance Infusion" } }), "DI");
   assert.equal(cwProject({ title: "Book venue" }), "CW");
   assert.deepEqual(validatePatch({ title: " New ", due: "2026-12-10", priority: "high", notes: "" }),

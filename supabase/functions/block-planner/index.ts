@@ -101,7 +101,8 @@ Deno.serve(async (req) => {
           admin.from("planner_calendars").select("calendar_id,label,bucket,color,sort").eq("owner_user_id", ownerId).order("sort"),
         ]);
         const adapters = Object.fromEntries(Object.values(ADAPTERS).map((a) => [a.source, { label: a.label, ...a.status() }]));
-        return json(200, { ok: true, google_configured: G.configured(), delegated: !!Deno.env.get("GOOGLE_SA_SUBJECT"), state: st, calendars: cals, adapters, planner_keys: core.PLANNER_KEYS });
+        const { data: meA } = await admin.from("actors").select("display_name").eq("user_id", ownerId).is("deleted_at", null).limit(1);
+        return json(200, { ok: true, me_name: meA?.[0]?.display_name || null, google_configured: G.configured(), delegated: !!Deno.env.get("GOOGLE_SA_SUBJECT"), state: st, calendars: cals, adapters, planner_keys: core.PLANNER_KEYS });
       }
       case "sync": {
         const fromDays = Math.max(-60, Math.min(0, Number(body.from_days ?? -7)));

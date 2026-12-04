@@ -56,6 +56,7 @@ const state = {
     { source: 'comewith', id: 't4', title: 'Read', notes: null, due: null, priority: null, status: 'todo', done: false, project: 'CW', owners: [], context: null, url: null },
     { source: 'comewith', id: 't5', title: 'Pick 30 tracks', notes: null, due: null, priority: 'medium', status: 'todo', done: false, project: 'CWR', owners: ['Keith'], context: 'SHOW 14', url: null },
     { source: 'comewith', id: 't6', title: 'Email Kim', notes: null, due: null, priority: null, status: 'todo', done: false, project: 'DI', owners: [], context: null, url: null },
+    { source: 'comewith', id: 't8', title: 'JSD Sew Fall Multiples', notes: null, due: '2026-12-31', priority: null, status: 'todo', done: false, project: 'JSD', owners: ['Juice'], context: null, url: null },
     { source: 'comewith', id: 't7', title: 'Old thing', notes: null, due: null, priority: null, status: 'done', done: true, project: 'CW', owners: [], context: null, url: null },
   ],
   calls: [], failNext: null,
@@ -66,7 +67,7 @@ function fn(body) {
   if (state.failNext && state.failNext === body.action) { state.failNext = null; return [400, { ok: false, error: 'Simulated server failure' }]; }
   const gcal = { written: 1, unchanged: 0, pending: 0, errors: [] };
   switch (body.action) {
-    case 'status': return [200, { ok: true, google_configured: true, state: { last_sync_status: 'ok', last_sync_at: iso(now) },
+    case 'status': return [200, { ok: true, me_name: 'Keith', google_configured: true, state: { last_sync_status: 'ok', last_sync_at: iso(now) },
       calendars: [{ calendar_id: CWC, label: 'Come With', color: '#E84A86' }, { calendar_id: KEITH, label: 'Keith', color: '#7DB8FF' }],
       adapters: { comewith: { label: 'Come With', available: true }, jsdops: { label: 'JSD Ops', available: false, reason: 'JSD Ops has no task list yet' } } }];
     case 'sync': return [200, { ok: true, status: 'ok', moved: [], deleted: [] }];
@@ -153,7 +154,7 @@ try {
   check(ctxClickable === 0, 'context events are not assignable (no drop target / no sheet)');
   check(await page.locator('text=ended with 1 open task').count() === 1, 'carryover prompt shows for the ended CW Admin block');
   check(await page.locator('text=was deleted in Google Calendar and still holds 1 task').count() === 1, 'deleted-in-GCal block with tasks is flagged, tasks kept');
-  check(await page.locator('.trow').count() === 6, 'task list: 6 open tasks (done hidden by default)');
+  check(await page.locator('.trow').count() === 7, 'task list: 7 open tasks (done hidden by default)');
   check(await page.locator('.trow:has-text("Planner tests") .chip.inblk').count() === 1, 'task shows which block it is already in');
 
   // keyboard picker assign
@@ -178,6 +179,18 @@ try {
   check(a && a.block_id === 'flex_1' && a.items.map(i => i.task_id).sort().join() === 't4,t6', 'bulk: 2 tasks -> Flex in one call');
   check(state.links.filter(l => l.task_id === 't4').length === 2, 'a task can sit in more than one block (Read: Relax + Flex)');
 
+  // someone else's task: asks first; No = nothing written, Yes = assigned
+  let nAssign = state.calls.filter(x => x.action === 'assign').length;
+  page.once('dialog', (d) => d.dismiss());
+  await page.click('.trow:has-text("JSD Sew Fall Multiples") [data-pick]');
+  await page.waitForSelector('#pkQ'); await page.click('[data-pkb="dev_1"]'); await settle(page);
+  check(state.calls.filter(x => x.action === 'assign').length === nAssign, "Juice's task: declining the prompt assigns nothing");
+  let asked = '';
+  page.once('dialog', (d) => { asked = d.message(); d.accept(); });
+  await page.click('.trow:has-text("JSD Sew Fall Multiples") [data-pick]');
+  await page.waitForSelector('#pkQ'); await page.click('[data-pkb="dev_1"]'); await settle(page);
+  check(/assigned to Juice, not you/.test(asked) && last('assign').items[0].task_id === 't8', "Juice's task: prompt names the owner; accepting assigns it");
+
   // carryover: explicit Move only
   const movesBefore = state.calls.filter(c => c.action === 'move').length;
   check(movesBefore === 0, 'nothing auto-moved on load');
@@ -196,7 +209,7 @@ try {
   // block sheet: complete, reorder, estimate, inline edit, remove
   await page.click('.blk[data-blk="dev_1"]');
   await page.waitForSelector('#sheet:not(.hidden) .lrow');
-  check(await page.locator('#sheet .lrow').count() === 3, 'block sheet lists its 3 tasks');
+  check(await page.locator('#sheet .lrow').count() === 4, 'block sheet lists its 4 tasks');
   check(await page.locator('#sheet >> text=150 of 120 min estimated').count() === 1, 'load bar: 150 of 120 min (overbooked), 1 unestimated noted');
   await page.click('#sheet [data-done="L2"]');
   await settle(page);

@@ -389,6 +389,11 @@ function assign(blockId, keys) {
   const have = new Set((S.links.filter(l => l.block_gcal_event_id === blockId)).map(l => P.taskKey(l.task_source, l.task_id)));
   const items = keys.filter(k => !have.has(k)).map(k => { const i = k.indexOf(':'); return { source: k.slice(0, i), task_id: k.slice(i + 1) }; });
   if (!items.length) { toast('Already in that block'); return; }
+  // Someone else's task (e.g. Juicy's JSD work) is visible but only goes into
+  // Keith's block if he says so. Unassigned tasks and his own go straight in.
+  const tk = tasksByKey(), me = S.status?.me_name;
+  const others = items.map(it => tk.get(P.taskKey(it.source, it.task_id))).filter(t => t && t.owners.length && !t.owners.includes(me));
+  if (others.length && !window.confirm(`${others.length === 1 ? `“${others[0].title}” is` : `${others.length} of these are`} assigned to ${[...new Set(others.flatMap(t => t.owners))].join(', ')}, not you. Put ${others.length === 1 ? 'it' : 'them'} in your block anyway?`)) return;
   const temp = items.map((it, i) => ({ id: 'tmp' + Math.random(), block_gcal_event_id: blockId, task_source: it.source, task_id: it.task_id, position: 9999 + i, est_minutes: null, completed_at: null }));
   return mutate({
     apply: () => { S.links.push(...temp); S.sel.clear(); },

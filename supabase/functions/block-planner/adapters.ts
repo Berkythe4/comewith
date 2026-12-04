@@ -58,6 +58,9 @@ const PRIORITIES = new Set(["high", "medium", "low"]);
 // deno-lint-ignore no-explicit-any
 export function cwProject(t: any): string {
   const series = t.event?.series || "";
+  // An explicit bucket wins (259 seeded jsd / ffbj roadmap tasks).
+  if (t.pillar === "jsd") return "JSD";
+  if (t.pillar === "ffbj") return "FFBJ";
   // The event a task hangs off outranks its title: "Venue - Confirm Signal /
   // Frick Frack" is a Dance Infusion task that merely names the bar operator.
   if (!t.event && /\b(ffbj|frick frack)\b/i.test(t.title || "")) return "FFBJ";

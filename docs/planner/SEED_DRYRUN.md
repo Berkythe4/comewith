@@ -1,4 +1,8 @@
-# Block Planner: roadmap seed, DRY RUN (2026-12-04). Nothing written.
+> **APPLIED 2026-12-04 as migration 259.** Keith: Juicy = actor "Juice"; month-end due dates OK;
+> FFBJ corporate pipeline = existing "Frick Frack Pipeline" (skipped). 22 tasks inserted (8 assigned
+> to Juice). **"Dance Infusion sponsors" was NOT seeded** - still unruled (DI #4 already has sponsor tasks).
+
+# Block Planner: roadmap seed, dry run (2026-12-04), since applied - see the note above.
 
 The sprint's optional seed: the Dec–Mar roadmap as rows in `public.tasks`, each with
 a month target. Below is what a run **would** insert, checked against prod today.
