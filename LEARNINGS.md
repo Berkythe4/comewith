@@ -3297,3 +3297,29 @@ Assignments and `tasks.created_by` take the ACTOR linked to a login (`actors.use
 profile id; `meeting_notes.created_by` / `meetings.created_by` take the profile. The 256 dry run
 failed on exactly that FK, after re-reading had passed it - another case for dry-running even a
 data-only migration.
+
+## Section 131 — An outside calendar is a LAYER, never rows in `events` (258, 2026-12-04)
+
+The planner brief said to upsert Google Calendar blocks into "the website's events table". The
+dashboard calendar does read `events`, but `events` is also what the P&L, every KPI view, the gap
+scan (capped at 60 upcoming events), the pipeline and the public feeds read. ~200 block instances
+a month there would have read as 200 events with no revenue, eaten the gap scan's cap and needed a
+"not really an event" filter in every consumer. The calendar already has the right seam: LAYERS
+(milestones, social, market) each read their own table. Blocks are `planner_blocks` + a 🧱 Blocks
+layer. Rule: something that merely has a date and should appear on the calendar gets a layer;
+only things we actually run are `events`.
+
+## Section 132 — Writing to someone's Google Calendar: four locks, and "missing" is not "deleted" (258, 2026-12-04)
+
+The planner writes into Keith's real calendars (including his personal one), so every write passes:
+(1) a calendar ALLOWLIST in code, checked before any request (`core.assertWritable`), with an FK
+to `planner_calendars` as a second lock; (2) a body that can only ever be `{ description }` - no
+reminders, times or recurrence are expressible; (3) the INSTANCE id, never the series, with
+`sendUpdates=none`; (4) the `planner_key:` line must survive (`assertKeepsKey`). The decoration
+must round-trip: strip(build(base)) == base, and removing the last task restores the description
+exactly. Sync: an instance absent from a windowed list may have MOVED OUT of the window, which
+looks identical to a delete - ask Google for that one id before flagging it, flag (never delete)
+so its tasks survive, and never judge deletions from a partial read (same rule as §92's prunes).
+All of it is tested without Google: an in-memory supabase-js subset + a fake Calendar API
+(`engine.test.ts`) - the pattern for any integration whose credential Keith has not provisioned yet.
+

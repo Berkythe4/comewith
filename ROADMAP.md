@@ -2045,3 +2045,18 @@ pre-drop dry run is now a standing step (§97). The Âme/&ME key collision is fi
 list per track through `get-station` → `radio.html`). Validate that the dashboard's
 SoundCloud box holds a soundcloud.com URL. Rebuild `CWR_render_tool.zip` with the
 multi-show cards.
+
+### 2026-12-04 (desktop)
+
+**Done - Block Planner (258, `block-planner` edge fn, `/planner`).** Keith drops Come With tasks
+into his recurring Google Calendar time blocks from a pop-out; completion and edits go back to
+`tasks`, the block's Google description becomes a checklist, and the dashboard calendar shows
+blocks as a layer (LEARNINGS §131-132). Docs: `docs/planner/`.
+
+**Waiting on Keith.** Google service-account setup (one-time, `docs/planner/GOOGLE_SETUP.md`);
+the roadmap seed's four questions (`docs/planner/SEED_DRYRUN.md`).
+
+**Backlog.** JSD Ops task adapter once JSD Ops has a task list; FFBJ adapter when its tool
+exists (no migration needed - `task_source` is free text); Juicy as a second planner owner
+(`owner_user_id` is already on every row).
+

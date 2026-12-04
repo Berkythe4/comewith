@@ -1,3 +1,53 @@
+# Carryover - 2026-12-04 (Block Planner sprint - DESKTOP, Standard Close)
+
+**Closed 2026-12-04 on the DESKTOP.** All on `master`, pushed and deployed (Netlify +
+edge function `block-planner` v2). Branch `feature/block-planner` = the same commit (merged ff).
+
+## State summary
+- **Migrations: repo and prod both top out at 258** (258 this session, dry-run first with
+  in-transaction RLS/FK assertions; recorded in `applied_migrations`).
+- **Prod invariants:** all five financial views 401; anon sweep clean (the 4 new planner
+  tables answer 401); post_apply 0 FAIL; live dashboard + /planner load with 0 uncaught errors.
+- **LEARNINGS latest: §132** (§131-132 this session). Roles unchanged.
+- Working tree still carries the other machines' uncommitted files. **Never `git commit -a`.**
+
+## Tomorrow's default
+1. **Keith: connect Google** - `docs/planner/GOOGLE_SETUP.md` (service account + domain-wide
+   delegation, then `python scripts/set_google_sa_secret.py key.json --subject berky@comewith.org`
+   in a SEPARATE terminal). Until then the planner works but sync/write-back are a documented
+   no-op ("Google Calendar not connected"); every block write is stored as pending and goes out
+   on the first sync after.
+2. After connecting: open 🧱 Plan ↗, check blocks appear for 5 weeks on all 4 calendars, add a
+   task to a block and look at that instance's description in Google (☐ Task — CW).
+3. **Roadmap seed: answer the 4 questions in `docs/planner/SEED_DRYRUN.md`** (who "Juicy" is -
+   actor "Juice"? "JSD Drip"? new; month target = month-end due_date; new pillars jsd/ffbj; the 2
+   flagged near-duplicates). Nothing was written.
+
+## This session shipped (2026-12-04)
+- **Block Planner** (`/planner`, pop-out 520x860) from the dashboard header (🧱 Plan ↗, shown only
+  to the planner owner) and from any page via `assets/planner-button.js` (JSD Ops snippet in
+  `docs/planner/README.md`). Week + list views, CW/JSD task panel, drag-drop + keyboard picker +
+  bulk, reorder/remove/inline edit/complete (writes the source task), per-session minute
+  estimates -> load bar, carryover PROMPTS (never auto-move), deleted-in-GCal re-home, optimistic
+  UI with rollback. postMessage to allowlisted openers only.
+- **`block-planner` edge fn**: GCal -> `planner_blocks` sync (-7d..+35d; on open, after writes,
+  cron */15), checklist write-back to that instance only (description only, sendUpdates=none, 4
+  calendar allowlist in code + FK, planner_key line preserved, never reminders). Adapters:
+  `comewith` live; `jsdops` STUBBED + flagged (JSD Ops has only `core.run_task` production steps,
+  different org; see README).
+- **258**: `planner_calendars` (Consulting resolved: `c_067b1bc1...@group.calendar.google.com`),
+  `planner_blocks`, `planner_block_tasks`, `planner_state`; owner-only RLS, anon revoked; vault
+  `planner_srk` copied in-DB from `gear_watch_srk`; cron `planner-sync`.
+- **Website calendar**: blocks are a 🧱 Blocks LAYER on the dashboard Calendar, NOT rows in
+  `events` (§131).
+
+## Parked / next
+- JSD adapter: needs a JSD Ops task table + a JSD-issued key (JSD's call). JSD Ops repo untouched.
+- Planner uses `tasks.effort`? No - its unit is unknown (values 10, 100); the load bar uses
+  `planner_block_tasks.est_minutes` instead.
+
+---
+
 # Carryover - 2026-11-30 (Radio data audit for SHOW 14+ - DESKTOP, Quick Close)
 
 ## This session shipped (2026-11-30)

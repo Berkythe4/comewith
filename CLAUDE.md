@@ -388,6 +388,21 @@ imported; 248 had to merge them. LEARNINGS §122.
   `type: secret` key from `/api-keys?reveal=true`), not the legacy service_role JWT
   (§121). Read in memory, never printed. Sending is outward-facing: only on Keith's say-so.
 
+## Block Planner (`planner.html`, `block-planner` fn, 258) — added 2026-12-04
+
+- **Google writes go through `engine.ts` / `google.ts` only, and only to the 4 calendars in
+  `core.ts` `ALLOWED_CALENDARS`** (mirrored by FK to `planner_calendars`). Body is
+  `{ description }` only, to the INSTANCE id, `sendUpdates=none`. Never add reminders, never edit
+  the series, never write a calendar not on the list - each is a tested refusal. §132.
+- **Blocks are a LAYER on the dashboard calendar, never rows in `events`.** §131.
+- **Every planner table is OWNER-only** (`owner_user_id = auth.uid()`): Keith's personal
+  calendar is in there; master_admins do not see each other's planners.
+- **A GCal delete FLAGS (`deleted_in_gcal`), never removes**, and the block's tasks stay until
+  Keith re-homes them. Carryover is a prompt, never an automatic move.
+- **No `GOOGLE_SA_JSON` = documented no-op** (`planner_state.last_sync_status`), writes stored as
+  pending and caught up by the next sync's checklist reconcile.
+- **A new task source is an adapter (`adapters.ts`), not a migration.** JSD is stubbed on purpose.
+
 ## Mailing segments (brand delineation)
 
 Two-level segments on `subscriber_segments`, established 2026-07-13:
