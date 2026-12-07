@@ -25,6 +25,8 @@
   history and carrying copies the task on; blocks-worked shows in the pop-out and on the board (§142).
 - Verified live: cron sync walks every planner; Keith's ran ok through the new code (9 checklists
   unchanged, 0 errors). Both pages load with 0 `Uncaught`.
+- After Keith's first use: ◐ is now on every block-card task and as "◐ worked" on task-list rows
+  (marks the latest started block, else the next one). 82 browser checks.
 
 ## Tomorrow's default
 1. **Have Martin (or Henry) open 🧱 Plan ↗ and run the walkthrough, including Connect Google and
@@ -33,8 +35,8 @@
 2. Then the items from the earlier 12-07 close below (Shane Fonda's $500, DI Bluevine items, B&H lists).
 
 ## Parked / next
-- **JSD Ops planner for Keith + Juicy** - Juicy has NO comewith.org email, so the comewith.org
-  Internal OAuth app cannot serve her; JSD Ops is a separate Supabase project. Design when Keith asks.
+- **JSD Ops planner for Keith + Juicy - NEXT, in a fresh chat in the jsd-ops repo.** Brief:
+  `docs/planner/JSD_OPS_HANDOFF.md` (build natively in JSD Ops; Juicy has no comewith.org email).
 - `index.ts` (block-planner) has no Deno type-check on this machine; only node syntax + the
   engine/core tests cover it.
 
