@@ -2070,3 +2070,13 @@ Gear moved to the Consulting ledger (Keith owns it); stolen units retired. LEARN
 **Backlog.** A `stolen` equipment status; an investment record for Consulting (JSD Drip) if Keith
 wants it on the site; import Simplifi's Excluded rows as a standing step.
 
+### 2026-12-07 (desktop, later)
+
+**Done - Block Planner for the whole team (263, 264, `block-planner` v7, `block-planner-oauth` v3).**
+Tasks board Planned column (who/when/slack, §140); every admin gets a pop-out with a setup walkthrough,
+planner-only blocks, optional own-Google with "Add my blocks" (§141); ◐ worked-on history and
+blocks-worked counts (§142); pop-out blocks filter + ☰ tasks per block.
+
+**Next.** A teammate's first live run (walkthrough + Connect Google). **Backlog:** JSD Ops planner for
+Keith + Juicy (no comewith.org email for Juicy; separate Supabase project).
+

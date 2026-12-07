@@ -3393,3 +3393,35 @@ money flows through the Emerging Leaders Alliance, so for tax it is ELA's fundra
 Keith's own money into it is a possible charitable gift to ELA (pending its 501(c)(3) status and an
 acknowledgment letter). The site's "founder money = sponsorship, never a donation" (§125) is a
 display rule for the benefit's pages; it does not decide the tax treatment.
+
+## Section 140 — The team sees WHEN, not WHAT ELSE: one function is the window into a personal planner (2026-12-07)
+
+Planner tables are owner-only because a person's own calendar is in them. Keith wanted everyone to see
+when a task is planned next to its due date. Rather than loosening RLS, `planner_task_plans()` (263,
+security definer, admins only) returns exactly: who, the block's title, start/end, outcome - for real
+blocks (`planner_key`, not deleted) holding Come With tasks. Context events can never appear. A
+function rather than a view, because a definer view over owner-RLS tables is what the advisor flags.
+Only the block's owner moves or removes a plan, through the edge function, so their Google checklist
+changes in the same request.
+
+## Section 141 — Google is a home for a block, not a requirement; and one calendar per person (2026-12-07)
+
+264 makes the planner work with no Google at all: a series (title, weekdays, times) is materialized
+into `planner_blocks` by the function (`source='local'`). Pushing a series to Google is the planner's
+only INSERT, one recurring event with fixed fields and reminders off, and from then on Google is its
+home (the planner refuses to edit or delete it). The Google instance at the same start ADOPTS the
+local one; past local instances are never touched because they are history. The calendar lock moved
+from a list to a rule in code: Keith keeps his four calendars; everyone else may touch only the
+calendar whose id is their own @comewith.org sign-in. No picker, no shared calendars - the smallest
+scope that does the job, and the one that cannot collide with another person's planner (calendar ids
+and instance ids are global keys).
+
+## Section 142 — "Worked on" is a fact about a block, so it must survive the carry (2026-12-07)
+
+Carryover used to MOVE the link, which erased the block a task had been worked in. Keith wants to
+know how many blocks a task took. So ◐ (`outcome='worked'`) keeps the link where it is and carrying
+COPIES the task to the next block. Two consequences had to be handled or the feature lies: a past ◐
+link is history, not a plan (`planLinks()` - otherwise "planned" filters and the board show a stale
+date), and a link is resolved once the task sits in a later block (`carriedOn()` - otherwise the
+"ended with open tasks" prompt repeats forever).
+

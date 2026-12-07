@@ -1,3 +1,45 @@
+# Carryover - 2026-12-07 (later) (Block Planner for the team - DESKTOP, Standard Close)
+
+**Closed 2026-12-07 on the DESKTOP.** All on `master`, pushed (branch `planner-team` merged).
+`block-planner` v7 + `block-planner-oauth` v3 deployed. No branch held.
+
+## State summary
+- **Migrations: repo and prod both top out at 264** (263 `planner_task_plans()`; 264 planner for
+  everyone).
+- **Prod invariants:** all five financial views 401; anon sweep clean (incl. `planner_profiles`,
+  `planner_block_series`); 264's functions are service-role only, `planner_task_plans` authenticated only.
+- **LEARNINGS latest: §142** (§140-142 this session). Roles unchanged.
+- Working tree still carries the other machines' uncommitted files. **Never `git commit -a`.**
+
+## This session shipped (2026-12-07, later)
+- **Planner pop-out:** blocks filter is three-way (any / not in a block / in a block); **☰ tasks** on a
+  block card + sheet filters the task list to that block.
+- **263 + Tasks board "Planned" column:** who planned a task, the block's day, slack to due ("3d before
+  due" / "due that day" / "Nd after due"), Planned/Not planned filter + sort; the block owner moves /
+  removes / "+ block" from the board. Team sees block title + time only (§140).
+- **264 + `planner-team`: a planner for every admin.** First open = 3-step walkthrough (blocks ->
+  adding tasks -> Google, skippable; ⚙ "My blocks" afterwards). Planner-only blocks (series
+  materialized locally, never touch Google). Google per person, own sign-in, writes ONLY to their own
+  main calendar; "Add my blocks to Google" inserts each series as one recurring event (no reminders)
+  and Google then adopts the local instances (§141). ◐ "worked on, not done" keeps the block as
+  history and carrying copies the task on; blocks-worked shows in the pop-out and on the board (§142).
+- Verified live: cron sync walks every planner; Keith's ran ok through the new code (9 checklists
+  unchanged, 0 errors). Both pages load with 0 `Uncaught`.
+
+## Tomorrow's default
+1. **Have Martin (or Henry) open 🧱 Plan ↗ and run the walkthrough, including Connect Google and
+   "Add my blocks".** Nothing teammate-side has run live yet: watch `planner_profiles` and their
+   `last_sync_status`, and that the recurring events land on THEIR calendar with no reminders.
+2. Then the items from the earlier 12-07 close below (Shane Fonda's $500, DI Bluevine items, B&H lists).
+
+## Parked / next
+- **JSD Ops planner for Keith + Juicy** - Juicy has NO comewith.org email, so the comewith.org
+  Internal OAuth app cannot serve her; JSD Ops is a separate Supabase project. Design when Keith asks.
+- `index.ts` (block-planner) has no Deno type-check on this machine; only node syntax + the
+  engine/core tests cover it.
+
+---
+
 # Carryover - 2026-12-07 (finance import + 2026 tax review - DESKTOP, Standard Close)
 
 **Closed 2026-12-07 on the DESKTOP.** All on `master`, pushed. `ingest-finance` deployed twice (v21,

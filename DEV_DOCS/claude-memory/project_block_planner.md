@@ -22,3 +22,9 @@ Block Planner shipped and deployed 2026-12-04 (commit ac3bd2f): `planner.html` p
 - Keith's UI preferences (2026-12-04): List view (top to bottom, every task as a sub-bullet) over Grid; 5-day range default; tasks already in a block hidden by default; done/edit reachable from the task list AND block sub-bullets; owner filter multi-select. After any planner UI change run scripts/e2e_planner_ui.mjs - node --check missed a load-time crash (LEARNINGS §134).
 
 Related: [[project-modular-nav-calendar-chat]], [[feedback-ship-what-keith-asked-for]]
+
+2026-12-07 touches (shipped, master): pop-out blocks filter is now 3-way (any / not in a block / in a block), and a ☰ button on each block card + sheet filters the task list to that block. Migration 263 `planner_task_plans()` (admin-only, title+time of real blocks) feeds a quiet "Planned" column on the dashboard Calendar & Tasks board (day + slack to due; owner can move/remove/+block via the edge fn).
+
+Decided 2026-12-07 (Keith): team sees block NAME + date; every teammate gets their OWN pop-out connected to their OWN Google Calendar (per-person OAuth/calendars/sync refactor - NOT built yet, do on a branch with a severity read). Later: weave the planner into JSD Ops for Keith + Juicy.
+
+2026-12-07 later: per-person planners BUILT on branch `planner-team` (b6d2dae, pushed, NOT merged, functions NOT deployed). Migration 264 APPLIED to prod (additive: planner_profiles, planner_block_series, blocks.source/series_id, links.outcome, per-user vault tokens incl. Keith's copy, planner_task_plans + outcome/source). Ship order when Keith OKs: deploy block-planner + block-planner-oauth (backward compatible with master UI) -> verify Keith's sync live -> merge branch. Keith's rules: all teammates on comewith.org; Juicy has NO comewith email (JSD Ops is separate, later); Google optional with a 3-step setup walkthrough; ◐ worked-on keeps history + counts blocks.
