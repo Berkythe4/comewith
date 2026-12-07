@@ -105,3 +105,29 @@ test('visible range: 5 days from the anchor, or the Mon-Sun week; arrows step by
   assert.equal(P.stepAnchor('2026-12-04', '5day', -1), '2026-11-29');
   assert.equal(P.stepAnchor('2026-12-04', 'week', 1), '2026-12-07');
 });
+
+test('264: worked-on history, carried links, block counts', () => {
+  const now = '2026-12-10T12:00:00.000Z';
+  const blocks = [
+    { gcal_event_id: 'b1', planner_key: 'admin', start_at: '2026-12-08T14:00:00.000Z', end_at: '2026-12-08T16:00:00.000Z' },
+    { gcal_event_id: 'b2', planner_key: 'admin', start_at: '2026-12-09T14:00:00.000Z', end_at: '2026-12-09T16:00:00.000Z' },
+    { gcal_event_id: 'b3', planner_key: 'admin', start_at: '2026-12-11T14:00:00.000Z', end_at: '2026-12-11T16:00:00.000Z' },
+  ];
+  const links = [
+    { id: 'a1', block_gcal_event_id: 'b1', task_source: 'comewith', task_id: 'A', outcome: 'worked' },
+    { id: 'a2', block_gcal_event_id: 'b2', task_source: 'comewith', task_id: 'A', outcome: 'worked' },
+    { id: 'a3', block_gcal_event_id: 'b3', task_source: 'comewith', task_id: 'A', outcome: null },
+    { id: 'c1', block_gcal_event_id: 'b2', task_source: 'comewith', task_id: 'C', outcome: null },
+  ];
+  const tk = new Map([['comewith:A', { done: false }], ['comewith:C', { done: false }]]);
+  assert.deepEqual(P.planLinks(links, blocks, now).map(l => l.id), ['a3', 'c1']);
+  assert.equal(P.blocksWorked(links, 'comewith:A'), 2);
+  assert.equal(P.blocksWorked(links, 'comewith:C'), 0);
+  assert.equal(P.carriedOn(links[0], links, blocks), true);
+  assert.equal(P.carriedOn(links[3], links, blocks), false);
+  // b2 ended: A was carried to b3 (no prompt for it); C is still waiting
+  const pr = P.carryoverPrompts(blocks, links, tk, now);
+  assert.deepEqual(pr.map(p => [p.block.gcal_event_id, p.open.map(l => l.id)]), [['b2', ['c1']]]);
+  // a done task counts the block it was finished in
+  assert.equal(P.blocksWorked([...links, { block_gcal_event_id: 'b3', task_source: 'comewith', task_id: 'C', completed_at: now }], 'comewith:C'), 1);
+});

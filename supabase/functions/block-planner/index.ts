@@ -13,9 +13,9 @@
 //                   allowlisted calendars only (core.ts). No reminders, ever.
 //   * task adapters — comewith (public.tasks) | jsdops (stubbed, flagged).
 //
-// Auth: service-role bearer (cron) OR the planner owner's JWT. The planner is
-// per-owner: an admin who owns no planner calendars gets 403, not someone
-// else's calendar.
+// Auth: service-role bearer (cron: syncs every planner in turn) OR any active
+// admin's JWT (264). Every admin has their OWN planner, created on first use;
+// nobody ever reads or writes another person's blocks or Google account.
 //
 // Google not configured (no GOOGLE_SA_JSON) = documented no-op: sync reports
 // not_configured, writes are stored as "pending" and go out on the first sync
@@ -25,7 +25,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import * as core from "./core.ts";
 import * as G from "./google.ts";
 import { ADAPTERS, adapterFor, AdapterUnavailable, type AdapterCtx } from "./adapters.ts";
-import { rewriteBlocks, sync } from "./engine.ts";
+import { materializeLocal, rewriteBlocks, sync } from "./engine.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -47,8 +47,29 @@ async function ownedBlock(admin: Db, ownerId: string, id: string, forAssign = fa
   if (!data) throw new core.PlannerRefusal("no_block", "That block is not in your planner");
   if (forAssign && !data.planner_key) throw new core.PlannerRefusal("not_a_block", "Only planner blocks take tasks - this is an ordinary event");
   if (forAssign && data.deleted_in_gcal) throw new core.PlannerRefusal("block_deleted", "That block was deleted in Google Calendar");
-  core.assertWritable(data.calendar_id);
+  // A planner-only block has no Google side; a Google block must be on a calendar
+  // this person may write (Keith: his four; anyone else: their own main calendar).
+  if (data.source !== "local" && !G.allowed(data.calendar_id)) {
+    throw new core.PlannerRefusal("calendar_not_allowed", `Refused: calendar ${data.calendar_id} is not one this planner may use`);
+  }
   return data;
+}
+// First use: a profile row (setup starts at 'blocks') and the planner-only
+// pseudo-calendar that holds blocks made in the planner (264).
+async function ensurePlanner(admin: Db, ownerId: string) {
+  await admin.from("planner_profiles").upsert({ owner_user_id: ownerId }, { onConflict: "owner_user_id", ignoreDuplicates: true });
+  await admin.from("planner_calendars").upsert({
+    calendar_id: core.plannerCalendarId(ownerId), label: "My blocks", bucket: "planner", kind: "planner",
+    color: "#E84A86", writable: false, sort: 5, owner_user_id: ownerId,
+  }, { onConflict: "calendar_id", ignoreDuplicates: true });
+}
+// Point the Google module at THIS person's account: their refresh token, and the
+// calendars they may touch. A service-account key only ever acts for Keith.
+async function useOwner(admin: Db, ownerId: string) {
+  const { data: p } = await admin.from("profiles").select("id,email,is_owner").eq("id", ownerId).maybeSingle();
+  const { data: rt } = await admin.rpc("planner_google_refresh_token_for", { p_user: ownerId });
+  G.useAccount({ refreshToken: rt || null, scope: { isSiteOwner: !!p?.is_owner, email: p?.email || "" }, allowServiceAccount: !!p?.is_owner });
+  return p;
 }
 async function blocksHoldingTask(admin: Db, ownerId: string, source: string, taskId: string): Promise<string[]> {
   const { data } = await admin.from("planner_block_tasks").select("block_gcal_event_id").eq("owner_user_id", ownerId).eq("task_source", source).eq("task_id", taskId);
@@ -71,9 +92,8 @@ Deno.serve(async (req) => {
   let ownerId: string | null = null;
   let user: Db = admin;
   const isService = !!bearer && bearer === SRK;
-  // Keith's Google sign-in (260), if he has connected: read from vault per request.
-  { const { data: rt } = await admin.rpc("planner_google_refresh_token"); G.setOAuthRefreshToken(rt || null); }
   if (isService) {
+    // cron: the site owner for single actions; "sync" walks every planner (264)
     const { data } = await admin.from("profiles").select("id").eq("is_owner", true).maybeSingle();
     ownerId = data?.id || null;
   } else if (bearer) {
@@ -81,14 +101,13 @@ Deno.serve(async (req) => {
     const { data: { user: u } } = await user.auth.getUser();
     if (u) {
       const { data: p } = await admin.from("profiles").select("id,role,deleted_at").eq("id", u.id).maybeSingle();
-      if (p && !p.deleted_at && ["master_admin", "sub_admin"].includes(p.role)) {
-        const { count } = await admin.from("planner_calendars").select("calendar_id", { count: "exact", head: true }).eq("owner_user_id", u.id);
-        if (!count) return json(403, { ok: false, error: "The Block Planner is not set up for this account." });
-        ownerId = u.id;
-      }
+      // Every admin has a planner (264). It is created on first use.
+      if (p && !p.deleted_at && ["master_admin", "sub_admin"].includes(p.role)) ownerId = u.id;
     }
   }
   if (!ownerId) return json(401, { ok: false, error: "unauthorized" });
+  if (!isService) await ensurePlanner(admin, ownerId);
+  const me = await useOwner(admin, ownerId);
 
   const body = await req.json().catch(() => ({}));
   const action = String(body.action || "");
@@ -98,19 +117,99 @@ Deno.serve(async (req) => {
   try {
     switch (action) {
       case "status": {
-        const [{ data: st }, { data: cals }] = await Promise.all([
-          admin.from("planner_state").select("*").eq("id", true).maybeSingle(),
-          admin.from("planner_calendars").select("calendar_id,label,bucket,color,sort").eq("owner_user_id", ownerId).order("sort"),
+        const [{ data: prof }, { data: cals }, { data: series }] = await Promise.all([
+          admin.from("planner_profiles").select("*").eq("owner_user_id", ownerId).maybeSingle(),
+          admin.from("planner_calendars").select("calendar_id,label,bucket,color,sort,kind").eq("owner_user_id", ownerId).order("sort"),
+          admin.from("planner_block_series").select("*").eq("owner_user_id", ownerId).eq("active", true).order("created_at"),
         ]);
         const adapters = Object.fromEntries(Object.values(ADAPTERS).map((a) => [a.source, { label: a.label, ...a.status() }]));
         const { data: meA } = await admin.from("actors").select("display_name").eq("user_id", ownerId).is("deleted_at", null).limit(1);
-        return json(200, { ok: true, me_name: meA?.[0]?.display_name || null, google_configured: G.configured(),
-          google_mode: G.mode(), oauth_client_ready: G.oauthClientReady(), delegated: !!Deno.env.get("GOOGLE_SA_SUBJECT"), state: st, calendars: cals, adapters, planner_keys: core.PLANNER_KEYS });
+        // `state` keeps the 258 shape the page already reads (last_sync_*, google_account).
+        return json(200, { ok: true, me_name: meA?.[0]?.display_name || null, me_email: me?.email || null, is_site_owner: !!me?.is_owner,
+          google_configured: G.configured(), google_mode: G.mode(), oauth_client_ready: G.oauthClientReady(),
+          setup_step: prof?.setup_step || "blocks", state: prof, calendars: cals, series: series || [], adapters, planner_keys: core.PLANNER_KEYS });
       }
       case "sync": {
         const fromDays = Math.max(-60, Math.min(0, Number(body.from_days ?? -7)));
         const toDays = Math.max(1, Math.min(180, Number(body.to_days ?? 35)));
-        return json(200, await sync(admin, ctx, ownerId, fromDays, toDays, isService ? String(body.trigger || "service") : "planner"));
+        if (isService) {
+          // Every planner, one after another, each with its own Google account.
+          const { data: profs } = await admin.from("planner_profiles").select("owner_user_id");
+          const results: Record<string, unknown> = {};
+          for (const p of profs || []) {
+            try {
+              await useOwner(admin, p.owner_user_id);
+              const r: any = await sync(admin, ctx, p.owner_user_id, fromDays, toDays, String(body.trigger || "service"));
+              results[p.owner_user_id] = { status: r.status, google: r.google !== false, errors: (r.errors || []).length };
+            } catch (e) { results[p.owner_user_id] = { status: "failed", error: (e as Error).message }; }
+          }
+          return json(200, { ok: true, planners: results });
+        }
+        return json(200, await sync(admin, ctx, ownerId, fromDays, toDays, "planner"));
+      }
+      case "setup_step": {
+        const step = String(body.step || "");
+        if (!["blocks", "tasks", "google", "done"].includes(step)) throw new Error("unknown step");
+        const patch: Record<string, unknown> = { setup_step: step };
+        if (step === "done" && body.skipped_google) patch.google_skipped_at = now();
+        const { error } = await admin.from("planner_profiles").update(patch).eq("owner_user_id", ownerId);
+        if (error) throw new Error(error.message);
+        return json(200, { ok: true, setup_step: step });
+      }
+      case "series_save": {
+        const v = core.validateSeries(body.series || {});
+        const id = body.series?.id ? String(body.series.id) : null;
+        if (id) {
+          const { data: cur } = await admin.from("planner_block_series").select("*").eq("id", id).eq("owner_user_id", ownerId).maybeSingle();
+          if (!cur) throw new core.PlannerRefusal("no_series", "That block is not yours");
+          // On Google, Google is its home: change it there, never from here.
+          if (cur.google_event_id) throw new core.PlannerRefusal("on_google", "This block lives in your Google Calendar now - change it there");
+          const { error } = await admin.from("planner_block_series").update({ ...v, planner_key: core.slugKey(v.title), updated_at: now() }).eq("id", id);
+          if (error) throw new Error(error.message);
+        } else {
+          const { error } = await admin.from("planner_block_series").insert({ ...v, planner_key: core.slugKey(v.title), owner_user_id: ownerId, starts_on: core.nyDate(new Date()) });
+          if (error) throw new Error(error.message);
+        }
+        const local = await materializeLocal(admin, ownerId, new Date());
+        return json(200, { ok: true, local });
+      }
+      case "series_delete": {
+        const { data: cur } = await admin.from("planner_block_series").select("*").eq("id", String(body.id || "")).eq("owner_user_id", ownerId).maybeSingle();
+        if (!cur) throw new core.PlannerRefusal("no_series", "That block is not yours");
+        if (cur.google_event_id) throw new core.PlannerRefusal("on_google", "This block lives in your Google Calendar now - delete it there");
+        // Retired, not deleted: past instances keep pointing at it (history).
+        const { error } = await admin.from("planner_block_series").update({ active: false, updated_at: now() }).eq("id", cur.id);
+        if (error) throw new Error(error.message);
+        return json(200, { ok: true, local: await materializeLocal(admin, ownerId, new Date()) });
+      }
+      case "google_push": {
+        // Put this person's planner-only series on their own Google Calendar.
+        // Explicit button press only; one recurring event per series.
+        if (!G.configured()) throw new core.PlannerRefusal("not_connected", "Connect Google first");
+        const calendarId = me?.is_owner ? null : String(me?.email || "");
+        if (!calendarId) throw new core.PlannerRefusal("owner_has_calendars", "Your blocks already come from your Google calendars - add planner_key to an event there");
+        const { data: list } = await admin.from("planner_block_series").select("*").eq("owner_user_id", ownerId).eq("active", true).is("google_event_id", null);
+        const today = core.nyDate(new Date());
+        const pushed: string[] = [], errors: string[] = [];
+        for (const s of list || []) {
+          try {
+            const ev = await G.insertSeriesEvent(calendarId, core.seriesEventBody(s, today));
+            await admin.from("planner_block_series").update({ google_calendar_id: calendarId, google_event_id: ev.id, google_pushed_at: now() }).eq("id", s.id);
+            pushed.push(s.title);
+          } catch (e) { errors.push(`${s.title}: ${(e as Error).message}`); if (e instanceof core.PlannerRefusal) break; }
+        }
+        const r: any = await sync(admin, ctx, ownerId, -7, 35, "google_push");
+        return json(200, { ok: !errors.length, pushed, errors, error: errors[0], sync: { status: r.status, adopted: r.adopted } });
+      }
+      case "set_outcome": {
+        // "Worked on in this block, not finished". The link stays in this block
+        // as history; carrying the task on (move) adds it to the next block.
+        const outcome = body.outcome === "worked" ? "worked" : null;
+        const { data, error } = await admin.from("planner_block_tasks").update({ outcome, outcome_at: outcome ? now() : null })
+          .eq("id", String(body.link_id || "")).eq("owner_user_id", ownerId).select("id,block_gcal_event_id,outcome");
+        if (error) throw new Error(error.message);
+        if (!data?.length) throw new core.PlannerRefusal("no_link", "That task is not in a block of yours");
+        return json(200, { ok: true, link: data[0], gcal: await rewriteBlocks(admin, ctx, ownerId, [data[0].block_gcal_event_id]) });
       }
       case "tasks": {
         const a = adapterFor(String(body.source || "comewith"));
@@ -175,7 +274,16 @@ Deno.serve(async (req) => {
         for (const l of links) {
           touched.add(l.block_gcal_event_id);
           if (l.block_gcal_event_id === target.gcal_event_id) continue;
-          if (inTarget.has(`${l.task_source}:${l.task_id}`)) {
+          if (l.outcome === "worked") {
+            // Worked on here: keep this block in the task's history and ADD it to
+            // the target, so the count of blocks it took stays true (264).
+            if (!inTarget.has(`${l.task_source}:${l.task_id}`)) {
+              await admin.from("planner_block_tasks").insert({ block_gcal_event_id: target.gcal_event_id, task_source: l.task_source, task_id: l.task_id,
+                position: pos++, est_minutes: l.est_minutes, task_title_cache: l.task_title_cache, owner_user_id: ownerId });
+              inTarget.add(`${l.task_source}:${l.task_id}`);
+            }
+            moved++;
+          } else if (inTarget.has(`${l.task_source}:${l.task_id}`)) {
             await admin.from("planner_block_tasks").delete().eq("id", l.id); merged++;
           } else {
             await admin.from("planner_block_tasks").update({ block_gcal_event_id: target.gcal_event_id, position: pos++, completed_at: null }).eq("id", l.id); moved++;
@@ -215,7 +323,7 @@ Deno.serve(async (req) => {
       }
       case "guard_check": {
         // Exercises the same allowlist every write passes through (e2e test).
-        core.assertWritable(body.calendar_id);
+        if (!G.allowed(body.calendar_id)) throw new core.PlannerRefusal("calendar_not_allowed", `Refused: calendar ${String(body.calendar_id)} is not one this planner may use`);
         return json(200, { ok: true, allowed: true, calendar_id: body.calendar_id });
       }
       default:

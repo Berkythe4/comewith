@@ -196,3 +196,58 @@ test("google OAuth mode (260): refresh grant, revoked token says what to do, key
   assert.equal(G.mode(), "service_account");
   G.setOAuthRefreshToken(null);
 });
+
+// ---- 264 -----------------------------------------------------------------------
+test("scope: Keith keeps his four; a teammate gets only their own comewith.org main calendar", () => {
+  const keith = { isSiteOwner: true, email: "berky@comewith.org" };
+  const martin = { isSiteOwner: false, email: "Martin@comewith.org" };
+  assert.equal(core.isAllowedFor(CW, keith), true);
+  assert.equal(core.isAllowedFor("martin@comewith.org", keith), false);
+  assert.equal(core.isAllowedFor("martin@comewith.org", martin), true);
+  for (const bad of [CW, "berky@comewith.org", "planner:abc", "", null]) assert.equal(core.isAllowedFor(bad, martin), false);
+  assert.equal(core.isAllowedFor("x@gmail.com", { isSiteOwner: false, email: "x@gmail.com" }), false);
+  assert.equal(core.isAllowedFor(CW, null), false);
+});
+
+test("series: validation, key, instances in New York time across DST", () => {
+  assert.throws(() => core.validateSeries({ title: "", weekdays: [1], start_time: "09:00", end_time: "10:00" }), /name/);
+  assert.throws(() => core.validateSeries({ title: "A", weekdays: [], start_time: "09:00", end_time: "10:00" }), /day/);
+  assert.throws(() => core.validateSeries({ title: "A", weekdays: [1], start_time: "11:00", end_time: "10:00" }), /end after/);
+  const v = core.validateSeries({ title: "  Deep   work ", weekdays: [3, 1, 1, 9], start_time: "09:00", end_time: "11:30" });
+  assert.deepEqual(v.weekdays, [1, 3]);
+  assert.equal(v.title, "Deep work");
+  assert.equal(core.slugKey("Café / Admin!!"), "cafe-admin");
+  assert.equal(core.slugKey("!!!"), "block");
+  const s: any = { id: "s1", title: "Admin", planner_key: "admin", weekdays: [1, 3], start_time: "09:00", end_time: "11:00", starts_on: "2026-03-01", ends_on: null, active: true };
+  const inst = core.seriesInstances(s, "2026-03-02", "2026-03-11");   // DST starts Sun 2026-03-08
+  assert.deepEqual(inst.map((i) => i.date), ["2026-03-02", "2026-03-04", "2026-03-09", "2026-03-11"]);
+  assert.equal(inst[0].start_at, "2026-03-02T14:00:00.000Z");        // EST
+  assert.equal(inst[2].start_at, "2026-03-09T13:00:00.000Z");        // EDT
+  assert.equal(inst[0].gcal_event_id, "loc-s1-20260302");
+  assert.deepEqual(core.seriesInstances({ ...s, google_event_id: "g" }, "2026-03-02", "2026-03-11"), []);
+  assert.deepEqual(core.seriesInstances({ ...s, active: false }, "2026-03-02", "2026-03-11"), []);
+  assert.equal(core.seriesInstances({ ...s, ends_on: "2026-03-04" }, "2026-03-02", "2026-03-11").length, 2);
+});
+
+test("series insert body: fixed fields, no reminders, carries planner_key, weekly rule", () => {
+  const s: any = { id: "s1", title: "Admin", planner_key: "admin", weekdays: [1, 3], start_time: "09:00", end_time: "11:00", starts_on: "2026-12-01", ends_on: "2027-03-31", active: true };
+  const b = core.seriesEventBody(s, "2026-12-09"); // a Wednesday
+  assert.deepEqual(Object.keys(b).sort(), [...core.INSERT_FIELDS].sort());
+  assert.equal(b.start.dateTime, "2026-12-09T09:00:00");
+  assert.equal(b.start.timeZone, "America/New_York");
+  assert.deepEqual(b.recurrence, ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270331T235959Z"]);
+  assert.deepEqual(b.reminders, { useDefault: false, overrides: [] });
+  assert.equal(core.parsePlannerKey(b.description), "admin");
+  assert.doesNotThrow(() => core.assertInsertBody(b));
+  assert.throws(() => core.assertInsertBody({ ...b, attendees: [] }), (e: any) => e.code === "bad_insert");
+  assert.throws(() => core.assertInsertBody({ ...b, reminders: { useDefault: true } }), (e: any) => e.code === "bad_insert");
+  assert.throws(() => core.assertInsertBody({ ...b, description: "no key" }), (e: any) => e.code === "bad_insert");
+  assert.throws(() => core.seriesEventBody({ ...s, ends_on: "2026-12-01" }, "2026-12-09"), (e: any) => e.code === "no_occurrence");
+});
+
+test("checklist: worked line, and strip removes it", () => {
+  assert.equal(core.checklistLine({ title: "A", done: false, worked: true, chip: "CW" }), "◐ A — CW (worked on)");
+  assert.equal(core.checklistLine({ title: "A", done: true, worked: true, chip: "CW" }), "☑ A — CW");
+  const d = core.buildDescription(REAL, [{ title: "A", done: false, worked: true, chip: "CW" }, { title: "B", done: false, chip: "CW" }], "x");
+  assert.equal(core.stripPlannerDecor(d), REAL);
+});

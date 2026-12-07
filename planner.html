@@ -197,6 +197,23 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .toast { padding: 8px 12px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border-strong); border-left: 3px solid var(--ok); font-size: 0.86rem; }
 .toast.err { border-left-color: var(--bad); }
 .kbd { font-size: 0.72rem; color: var(--dim); }
+/* setup + my blocks (264) */
+.steps { display: flex; gap: 6px; margin-bottom: 10px; font-size: 0.74rem; color: var(--dim); }
+.steps span.on { color: var(--red); font-weight: 700; }
+.teach { display: grid; gap: 8px; margin: 6px 0 12px; line-height: 1.4; font-size: 0.9rem; }
+.teach li { margin-left: 18px; }
+.sform { display: grid; gap: 7px; padding: 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; margin: 8px 0; }
+.sform .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.days button, .sw { background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 3px; padding: 3px 7px; font-size: 0.8rem; }
+.days button.on { background: var(--red); border-color: var(--red); color: #fff; }
+.sw { width: 22px; height: 22px; padding: 0; background: var(--c); }
+.sw.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.slist { list-style: none; display: grid; gap: 4px; margin: 6px 0; }
+.slist li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; background: var(--surface-2); border-left: 4px solid var(--c); border-radius: 3px; font-size: 0.86rem; }
+.slist li .grow { flex: 1; min-width: 0; }
+.blk li.w { color: var(--amber); }
+.lrow.w .tt::after { content: ' ◐ worked on'; color: var(--amber); font-size: 0.78rem; }
+.chip.worked { border-color: var(--amber); color: var(--amber); }
 </style>
 </head>
 <body>
@@ -223,7 +240,8 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
       <span class="spacer"></span>
       <span class="seg"><button class="btn tiny" data-span="5day" title="Today and the next 4 days">5 days</button><button class="btn tiny" data-span="week" title="Monday to Sunday">Week</button></span>
       <span class="seg"><button class="btn tiny" data-view="grid" title="Days as columns">Grid</button><button class="btn tiny" data-view="list" title="Days as a list - best in the narrow pop-out">List</button></span>
-      <button class="btn tiny" id="syncBtn" title="Sync from Google Calendar now">↻</button>
+      <button class="btn tiny" id="setupBtn" title="My blocks, and Google Calendar">⚙</button>
+      <button class="btn tiny" id="syncBtn" title="Refresh blocks (and sync Google Calendar, if connected)">↻</button>
       <span class="sync" id="syncLbl"></span>
     </div>
   </header>
@@ -263,6 +281,7 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 <div class="scrim hidden" id="scrim"></div>
 <div class="sheet hidden" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="sheet hidden" id="picker" role="dialog" aria-modal="true"></div>
+<div class="sheet hidden" id="setup" role="dialog" aria-modal="true"></div>
 <div class="toastbox" id="toasts"></div>
 
 <script type="module">
@@ -334,7 +353,8 @@ const persist = () => { try { localStorage.setItem(LS, JSON.stringify({ view2: S
 const shownDays = () => P.visibleDays(S.anchor, S.span);
 const tasksByKey = () => { const m = new Map(); for (const src of Object.keys(S.tasks)) for (const t of S.tasks[src]) m.set(P.taskKey(t.source, t.id), t); return m; };
 const blockById = (id) => S.blocks.find(b => b.gcal_event_id === id);
-const calColor = (b) => S.cals[b.calendar_id]?.color || '#E84A86';
+const seriesById = (id) => (S.status?.series || []).find(x => x.id === id);
+const calColor = (b) => (b.series_id && seriesById(b.series_id)?.color) || S.cals[b.calendar_id]?.color || '#E84A86';
 const calLabel = (b) => S.cals[b.calendar_id]?.label || 'Calendar';
 
 // ---------------------------------------------------------------------------
@@ -364,7 +384,7 @@ async function sbAll(build, pk) {
 async function loadBlocks() {
   const floor = new Date(Date.now() - 60 * 864e5).toISOString();
   const [blocks, links] = await Promise.all([
-    sbAll(() => sb.from('planner_blocks').select('gcal_event_id,calendar_id,planner_key,title,description_base,html_link,start_at,end_at,all_day,deleted_in_gcal,moved_from_start_at,written_at,write_error,synced_at').gte('start_at', floor), 'gcal_event_id'),
+    sbAll(() => sb.from('planner_blocks').select('gcal_event_id,calendar_id,planner_key,title,description_base,html_link,start_at,end_at,all_day,deleted_in_gcal,moved_from_start_at,written_at,write_error,synced_at,series_id,source').gte('start_at', floor), 'gcal_event_id'),
     sbAll(() => sb.from('planner_block_tasks').select('*'), 'id'),
   ]);
   S.blocks = blocks; S.links = links;
@@ -381,13 +401,13 @@ async function runSync(quiet = false) {
   S.syncing = true; renderSync();
   try {
     const r = await api('sync');
-    if (r.not_configured) { if (!quiet) toast('Google Calendar is not connected yet - showing the last synced blocks', 'err'); }
+    if (r.not_configured) { await loadBlocks(); if (!quiet) toast('Blocks refreshed'); }
     else {
       await loadBlocks();
       if (!quiet) toast(`Synced: ${(r.moved || []).length} moved, ${(r.deleted || []).length} deleted in Google${r.status === 'partial' ? ' (partial - see status)' : ''}`);
       if ((r.deleted || []).length || (r.moved || []).length) notifyOpener('sync');
     }
-    S.status = { ...S.status, state: { ...(S.status?.state || {}), last_sync_at: nowIso(), last_sync_status: r.not_configured ? 'skipped: Google Calendar not connected' : r.status, last_sync_detail: r } };
+    S.status = { ...S.status, state: { ...(S.status?.state || {}), last_sync_at: nowIso(), last_sync_status: r.not_configured ? 'ok: planner only' : r.status, last_sync_detail: r } };
   } catch (e) { if (!quiet) toast('Sync failed: ' + e.message, 'err'); }
   finally { S.syncing = false; render(); }
 }
@@ -488,6 +508,17 @@ function saveTask(source, id, patch) {
     ok: 'Saved to the task',
   });
 }
+// Worked on in this block, not finished (264). The task stays open; carrying it
+// on adds it to the next block and this block stays in its history.
+function setWorked(link, on) {
+  const prev = link.outcome;
+  return mutate({
+    apply: () => { link.outcome = on ? 'worked' : null; },
+    revert: () => { link.outcome = prev; },
+    call: () => api('set_outcome', { link_id: link.id, outcome: on ? 'worked' : null }),
+    ok: on ? 'Marked worked on - it goes on to your next block' : 'Unmarked',
+  });
+}
 function setEstimate(link, minutes) {
   const prev = link.est_minutes;
   return mutate({ apply: () => { link.est_minutes = minutes; }, revert: () => { link.est_minutes = prev; }, call: () => api('set_estimate', { link_id: link.id, minutes }) });
@@ -509,9 +540,9 @@ function renderTop() {
 function renderSync() {
   const st = S.status?.state; const g = S.status?.google_configured;
   const when = st?.last_sync_at ? new Date(st.last_sync_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'never';
-  const cls = !g ? 'warn' : (st?.last_sync_status === 'ok' ? 'ok' : st?.last_sync_status === 'partial' ? 'warn' : 'bad');
+  const cls = !g ? 'ok' : (st?.last_sync_status === 'ok' ? 'ok' : st?.last_sync_status === 'partial' ? 'warn' : 'bad');
   $('syncLbl').title = st?.google_account ? `Google: ${st.google_account}` : '';
-  $('syncLbl').innerHTML = S.syncing ? '<span class="dot warn"></span>syncing…' : `<span class="dot ${cls}"></span>${g ? 'synced ' + esc(when) : 'Google not connected'}`;
+  $('syncLbl').innerHTML = S.syncing ? '<span class="dot warn"></span>syncing…' : `<span class="dot ${cls}"></span>${g ? 'synced ' + esc(when) : 'planner only'}`;
   $('syncBtn').disabled = S.syncing;
 }
 
@@ -520,7 +551,7 @@ function renderBanners() {
   if (S.gError) {
     out.push(`<div class="banner bad"><span class="grow"><b>Google didn’t connect.</b> ${esc(S.gError)}</span>${S.status?.oauth_client_ready ? '<button class="btn tiny red" data-gconnect>Connect Google</button>' : ''}<button class="btn tiny ghost" data-gerr-x>Dismiss</button></div>`);
   }
-  if (S.status && !S.status.google_configured) {
+  if (S.status && !S.status.google_configured && S.status.is_site_owner) {
     out.push(S.status.oauth_client_ready
       ? `<div class="banner"><span class="grow"><b>Connect Google Calendar.</b> Sign in once as <b>berky@comewith.org</b> and the planner can read your blocks and write their checklists. Until then you can plan; Google catches up on the first sync.</span><button class="btn tiny red" data-gconnect>Connect Google</button></div>`
       : `<div class="banner"><span class="grow"><b>Google Calendar isn’t connected yet.</b> Finish part C of the setup guide (the Google sign-in app), then a <b>Connect Google</b> button appears here.</span></div>`);
@@ -557,6 +588,7 @@ function taskRow(t, idx) {
     t.due ? `<span class="chip ${over ? 'over' : ''}" title="due">${over ? 'overdue ' : 'due '}${esc(fmtDay(t.due, { month: 'short', day: 'numeric' }))}</span>` : '',
     t.owners.length ? `<span>${esc(t.owners.join(', '))}</span>` : '',
     t.context ? `<span>· ${esc(t.context)}</span>` : '',
+    P.blocksWorked(S.links, k) ? `<span class="chip worked" title="Blocks this task was worked on in">◐ ${P.blocksWorked(S.links, k)} block${P.blocksWorked(S.links, k) === 1 ? '' : 's'}</span>` : '',
     inB.length ? `<span class="chip inblk" title="${esc(inB.map(b => b.title + ' ' + fmtBlockWhen(b)).join('\n'))}">in ${inB.length === 1 ? esc(inB[0].title) + ' ' + esc(fmtDay(P.etDate(inB[0].start_at), { month: 'numeric', day: 'numeric' })) : inB.length + ' blocks'}</span>` : '',
   ].join('');
   return `<div class="trow${t.done ? ' done' : ''}${S.sel.has(k) ? ' sel' : ''}" draggable="${S.tEdit === k ? 'false' : 'true'}" data-tkey="${esc(k)}">
@@ -626,7 +658,7 @@ function renderTasks() {
   $('tasksPane').classList.toggle('collapsed', S.collapsed);
   document.querySelector('.layout').classList.toggle('tp-collapsed', S.collapsed);
   $('tpToggle').textContent = S.collapsed ? '▸' : '▾';
-  const tabs = [['comewith', 'Come With'], ['jsdops', 'JSD']];
+  const tabs = [['comewith', 'Come With'], ...(S.status?.is_site_owner ? [['jsdops', 'JSD']] : [])];
   $('srcTabs').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'active' : ''}" data-src="${k}">${l}${S.avail[k] && !S.avail[k].available ? ' ⚑' : ''}</button>`).join('');
   const list = S.tasks[S.tab] || [];
   // filter options from the data actually loaded
@@ -643,7 +675,7 @@ function renderTasks() {
   } else if (!S.loadedSrc[S.tab]) {
     $('tlist').innerHTML = '<div class="empty">Loading tasks…</div>';
   } else {
-    const idx = P.taskBlockIndex(S.links);
+    const idx = P.taskBlockIndex(P.planLinks(S.links, S.blocks, nowIso()));
     // a block's own order beats due-date order when filtered to it
     const fb = S.f.block;
     const pos = fb ? new Map(S.links.filter(l => l.block_gcal_event_id === fb).map(l => [P.taskKey(l.task_source, l.task_id), l.position])) : null;
@@ -676,8 +708,9 @@ function blockCard(b, tk, compact) {
   const items = (compact ? links.slice(0, 3) : links).map(l => {
     const t = tk.get(P.taskKey(l.task_source, l.task_id)); const d = P.linkDone(l, tk);
     // the box is a button: done / re-open right here, without opening the block
-    const box = t ? `<button class="chk" data-ldone="${esc(l.id)}" title="${d ? 'Re-open' : 'Mark done'}" aria-label="${d ? 're-open' : 'mark done'}: ${esc(t.title)}">${d ? '☑' : '☐'}</button>` : (d ? '☑' : '☐');
-    return `<li class="${d ? 'd' : ''}">${box} ${esc(t?.title || l.task_title_cache || 'task')}</li>`;
+    const w = !d && l.outcome === 'worked';
+    const box = t ? `<button class="chk" data-ldone="${esc(l.id)}" title="${d ? 'Re-open' : w ? 'Worked on here, not finished. Tick to mark it done.' : 'Mark done'}" aria-label="${d ? 're-open' : 'mark done'}: ${esc(t.title)}">${d ? '☑' : w ? '◐' : '☐'}</button>` : (d ? '☑' : w ? '◐' : '☐');
+    return `<li class="${d ? 'd' : w ? 'w' : ''}">${box} ${esc(t?.title || l.task_title_cache || 'task')}</li>`;
   }).join('') + (compact && links.length > 3 ? `<li class="muted">+${links.length - 3} more</li>` : '');
   const flags = [b.deleted_in_gcal ? '<span style="color:var(--bad)">deleted in Google</span>' : '', b.write_error && !b.write_error.startsWith('pending') ? '<span style="color:var(--bad)" title="' + esc(b.write_error) + '">⚠ Google</span>' : '', b.moved_from_start_at ? '<span title="moved in Google Calendar">moved</span>' : ''].filter(Boolean).join(' ');
   return `<div class="blk${b.deleted_in_gcal ? ' gone' : ''}${past ? ' past' : ''}" style="--c:${calColor(b)}" data-blk="${esc(b.gcal_event_id)}" tabindex="0" role="button" aria-label="${esc(b.title)} ${esc(fmtBlockWhen(b))}, ${links.length} tasks">
@@ -693,7 +726,7 @@ function renderBlocks() {
   const byDay = P.groupByDay(S.blocks.filter(b => !b.deleted_in_gcal || S.links.some(l => l.block_gcal_event_id === b.gcal_event_id)));
   const t = today();
   if (!S.blocks.length) {
-    $('blocks').innerHTML = `<div class="empty">No blocks synced yet.${S.status && !S.status.google_configured ? ' Blocks arrive once Google Calendar is connected (see the banner).' : ' Press ↻ to sync.'}</div>`;
+    $('blocks').innerHTML = `<div class="empty">No blocks yet. <button class="btn tiny red" data-setup="settings">⚙ Set up my blocks</button></div>`;
   } else if (S.view === 'grid') {
     $('blocks').innerHTML = `<div class="week" style="--cols:${days.length}">${days.map(ds => `<div class="daycol"><div class="day-h${ds === t ? ' today' : ''}">${esc(fmtDay(ds, { weekday: 'short', day: 'numeric' }))}</div>${(byDay[ds] || []).map(b => blockCard(b, tk, true)).join('') || '<div class="muted small">—</div>'}</div>`).join('')}</div>`;
   } else {
@@ -707,7 +740,7 @@ function renderBlocks() {
 
 // ---- block detail -------------------------------------------------------------
 function openSheet(id) { S.open = id; S.editing = null; $('scrim').classList.remove('hidden'); $('sheet').classList.remove('hidden'); renderSheet(); }
-function closeSheets() { S.open = null; S.editing = null; ['scrim', 'sheet', 'picker'].forEach(i => $(i).classList.add('hidden')); pickerState = null; }
+function closeSheets() { S.open = null; S.editing = null; ['scrim', 'sheet', 'picker'].forEach(i => $(i).classList.add('hidden')); pickerState = null; if (S.setup) closeSetup(); }
 function renderSheet() {
   const b = blockById(S.open); if (!b) { closeSheets(); return; }
   const tk = tasksByKey();
@@ -722,9 +755,11 @@ function renderSheet() {
     const t = tk.get(P.taskKey(l.task_source, l.task_id)); const d = P.linkDone(l, tk);
     const editable = !!t;
     const editing = S.editing === l.id && t;
-    return `<div class="lrow${d ? ' d' : ''}" draggable="true" data-link="${esc(l.id)}">
+    const w = !d && l.outcome === 'worked';
+    return `<div class="lrow${d ? ' d' : ''}${w ? ' w' : ''}" draggable="true" data-link="${esc(l.id)}">
       <span class="handle" title="drag to reorder">⋮⋮</span>
       <input type="checkbox" data-done="${esc(l.id)}" ${d ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="complete" title="${editable ? 'Mark complete (sets the source task to done)' : 'Source unavailable'}" />
+      ${d ? '' : `<button class="btn tiny ghost${w ? ' on' : ''}" data-worked="${esc(l.id)}" title="${w ? 'Not worked on after all' : 'Worked on it here, not finished. It goes to your next block, and this block counts toward it.'}" aria-label="worked on, not finished">◐</button>`}
       <div class="lmain">
         <div class="tt">${esc(t?.title || l.task_title_cache || 'task')}</div>
         <div class="meta"><span class="chip p-${esc(t?.project || P.taskKey(l.task_source, '').slice(0, -1).toUpperCase())}">${esc(t?.project || l.task_source)}</span>
@@ -871,6 +906,10 @@ document.addEventListener('click', (e) => {
     if (!Object.keys(patch).length) { S.editing = null; renderSheet(); return; }
     saveTask(l.task_source, l.task_id, patch); return;
   }
+  if ((el = q('[data-worked]'))) { const l = S.links.find(x => x.id === el.dataset.worked); if (l) setWorked(l, l.outcome !== 'worked'); return; }
+  if ((el = q('[data-setup]'))) { openSetup(el.dataset.setup); return; }
+  if (q('#setupBtn')) { openSetup('settings'); return; }
+  if (S.setup && t.closest('#setup')) { setupClick(t); return; }
   if ((el = q('[data-ldone]'))) { const l = S.links.find(x => x.id === el.dataset.ldone); if (l) setDone(l, !P.linkDone(l, tasksByKey())); return; }
   if ((el = q('.blk[data-blk]')) && !q('a')) { openSheet(el.dataset.blk); return; }
 });
@@ -955,6 +994,179 @@ document.addEventListener('drop', (e) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Setup walkthrough + "My blocks" (264)
+// ---------------------------------------------------------------------------
+// First open: (1) make your blocks, (2) how to put tasks in them, (3) Google -
+// optional, skippable, and always reachable later from ⚙. Blocks made here live
+// in the planner; Google is an extra home for them, never a requirement.
+const SU_COLORS = ['#E84A86', '#A7E02E', '#7DB8FF', '#E9B949', '#B98CFF', '#4FD1C5'];
+const SU_DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
+const SU_IDEAS = ['Admin', 'Deep work', 'Calls & email', 'Planning'];
+const SU_STEPS = [['blocks', 'Your blocks'], ['tasks', 'Adding tasks'], ['google', 'Google Calendar']];
+const newDraft = () => ({ id: null, title: '', weekdays: [1, 3], start_time: '09:00', end_time: '11:00', color: SU_COLORS[(S.status?.series || []).length % SU_COLORS.length] });
+const hm = (t) => { const [h, m] = String(t).split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; const hh = h % 12 || 12; return m ? `${hh}:${String(m).padStart(2, '0')}${ap}` : `${hh}${ap}`; };
+const seriesWhen = (s) => `${s.weekdays.map(n => SU_DAYS[n - 1][1]).join(', ')} · ${hm(s.start_time)}–${hm(s.end_time)}`;
+
+function openSetup(mode) {
+  const step = S.status?.setup_step && S.status.setup_step !== 'done' ? S.status.setup_step : 'blocks';
+  S.setup = { mode, step: mode === 'wizard' ? step : null, draft: newDraft(), busy: false };
+  $('scrim').classList.remove('hidden'); $('setup').classList.remove('hidden');
+  renderSetup();
+}
+function closeSetup() {
+  S.setup = null; $('setup').classList.add('hidden');
+  if (!S.open && !pickerState) $('scrim').classList.add('hidden');
+}
+function readDraft() {
+  const d = S.setup?.draft; if (!d || !$('suTitle')) return;
+  d.title = $('suTitle').value; d.start_time = $('suStart').value || d.start_time; d.end_time = $('suEnd').value || d.end_time;
+}
+function seriesListHtml() {
+  const list = S.status?.series || [];
+  if (!list.length) return '<p class="small muted">No blocks yet. Add your first one below.</p>';
+  return `<ul class="slist">${list.map(s => `<li style="--c:${esc(s.color)}"><span class="grow"><b>${esc(s.title)}</b> <span class="muted small">${esc(seriesWhen(s))}</span></span>${s.google_event_id
+    ? '<span class="small muted" title="It lives in your Google Calendar now - change or delete it there.">on Google</span>'
+    : `<button class="btn tiny ghost" data-su-edit="${esc(s.id)}">edit</button><button class="btn tiny ghost" data-su-del="${esc(s.id)}" aria-label="remove ${esc(s.title)}">✕</button>`}</li>`).join('')}</ul>`;
+}
+function seriesFormHtml() {
+  const d = S.setup.draft;
+  return `<div class="sform">
+    <div class="row"><input id="suTitle" placeholder="Block name, e.g. Admin" value="${esc(d.title)}" maxlength="80" style="flex:1 1 170px" aria-label="block name" />
+      ${!d.id ? SU_IDEAS.map(i => `<button class="btn tiny ghost" data-su-idea="${esc(i)}">${esc(i)}</button>`).join('') : ''}</div>
+    <div class="row days">${SU_DAYS.map(([n, l]) => `<button type="button" class="${d.weekdays.includes(n) ? 'on' : ''}" data-su-day="${n}" aria-pressed="${d.weekdays.includes(n)}">${l}</button>`).join('')}</div>
+    <div class="row"><span class="small muted">from</span><input type="time" id="suStart" value="${esc(d.start_time)}" step="900" aria-label="start" />
+      <span class="small muted">to</span><input type="time" id="suEnd" value="${esc(d.end_time)}" step="900" aria-label="end" />
+      <span style="display:inline-flex;gap:5px;margin-left:6px">${SU_COLORS.map(c => `<button type="button" class="sw${d.color === c ? ' on' : ''}" style="--c:${c}" data-su-color="${c}" aria-label="colour"></button>`).join('')}</span></div>
+    <div class="row"><button class="btn tiny red" data-su-save ${S.setup.busy ? 'disabled' : ''}>${d.id ? 'Save block' : '+ Add block'}</button>${d.id ? '<button class="btn tiny" data-su-cancel>Cancel</button>' : ''}</div>
+  </div>`;
+}
+function googleHtml() {
+  const st = S.status || {}; const acct = st.state?.google_account;
+  if (st.is_site_owner) {
+    const cals = Object.values(S.cals).filter(c => c.kind !== 'planner').map(c => esc(c.label)).join(', ');
+    return `<p class="small">Your blocks come from your Google calendars (${cals}). To make an event a block, add a line <code>planner_key: name</code> to its description.${acct ? ` Connected as <b>${esc(acct)}</b>.` : ''}</p>
+      ${!st.google_configured && st.oauth_client_ready ? '<button class="btn tiny red" data-gconnect>Connect Google</button>' : ''}`;
+  }
+  if (!st.oauth_client_ready) return '<p class="small muted">Google sign-in isn’t switched on yet. Your blocks work in the planner without it.</p>';
+  if (!st.google_configured) {
+    return `<p class="small">Put your blocks on your own Google Calendar (<b>${esc(st.me_email || '')}</b>) so they’re on your phone, with each block’s task list inside the event, ticked as you go.</p>
+      <p class="small muted" style="margin:6px 0">The planner only ever uses your main calendar, adds no reminders and invites nobody. You can disconnect any time.</p>
+      <button class="btn tiny red" data-gconnect>Connect Google</button>`;
+  }
+  const unpushed = (st.series || []).filter(s => !s.google_event_id).length;
+  return `<p class="small">Connected as <b>${esc(acct || st.me_email || '')}</b>.</p>
+    ${unpushed ? `<p class="small" style="margin:6px 0">${unpushed} of your blocks ${unpushed === 1 ? 'is' : 'are'} only in the planner.</p><button class="btn tiny red" data-su-push ${S.setup.busy ? 'disabled' : ''}>Add ${unpushed === 1 ? 'it' : `all ${unpushed}`} to my Google Calendar</button>`
+      : (st.series || []).length ? '<p class="small muted">All your blocks are on your Google Calendar.</p>' : ''}
+    <p class="small muted" style="margin-top:8px">Once a block is on Google, change or delete it in Google Calendar. Already keep time blocks there? Add a line <code>planner_key: name</code> to an event’s description and the planner picks it up on the next sync.</p>
+    <div style="margin-top:8px"><button class="btn tiny ghost" data-su-disconnect>Disconnect Google</button></div>`;
+}
+function renderSetup() {
+  const su = S.setup; if (!su) return;
+  const n = (S.status?.series || []).length;
+  let body = '', title = 'My blocks';
+  if (su.mode === 'wizard') {
+    const i = SU_STEPS.findIndex(x => x[0] === su.step);
+    const steps = `<div class="steps">${SU_STEPS.map(([k, l], j) => `<span class="${j === i ? 'on' : ''}">${j + 1} ${esc(l)}</span>`).join('<span>›</span>')}</div>`;
+    if (su.step === 'blocks') {
+      title = 'Set up your time blocks';
+      body = `${steps}<div class="teach"><p>A <b>time block</b> is a repeating stretch of your week kept for one kind of work, like <i>Admin, Mon + Wed 9–11</i> or <i>Deep work, Tue 1–4</i>.</p>
+        <p>You drop tasks into your blocks, so you can see what you’ll work on when, and the team sees when something is planned next to its due date.</p></div>
+        ${seriesListHtml()}${seriesFormHtml()}
+        <div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn red" data-su-next="tasks" ${n ? '' : 'disabled title="Add a block first"'}>Next: adding tasks ›</button></div>`;
+    } else if (su.step === 'tasks') {
+      title = 'Put tasks in your blocks';
+      body = `${steps}<ul class="teach">
+        <li><b>Drag</b> a task from the task list onto a block, or press <b>+ block</b> on a task and pick one (type to search, Enter to choose).</li>
+        <li>Tick several tasks and press <b>Add to block…</b> to plan them together.</li>
+        <li>In a block: <b>☐</b> marks the task done everywhere. <b>◐</b> means you worked on it but didn’t finish. It goes on to your next block, and the planner counts how many blocks it took.</li>
+        <li>When a block ends with tasks left, the planner offers to move them to the next one. Nothing moves on its own.</li>
+        <li><b>☰ tasks</b> on a block shows just that block’s tasks in the list, ready to edit.</li>
+        <li>Your plan shows on the team’s Tasks board as a date next to the due date.</li></ul>
+        <div style="display:flex;justify-content:space-between;margin-top:6px"><button class="btn" data-su-back="blocks">‹ Back</button><button class="btn red" data-su-next="google">Next: Google Calendar ›</button></div>`;
+    } else {
+      title = 'Google Calendar (optional)';
+      body = `${steps}${googleHtml()}
+        <div style="display:flex;justify-content:space-between;margin-top:14px"><button class="btn" data-su-back="tasks">‹ Back</button>
+          <span>${S.status?.google_configured ? '' : '<button class="btn ghost" data-su-next="done" data-su-skip="1">Skip for now</button> '}<button class="btn red" data-su-next="done">Finish</button></span></div>`;
+    }
+  } else {
+    body = `${seriesListHtml()}${seriesFormHtml()}
+      <h3 class="h" style="margin:14px 0 4px;font-size:1.15rem">Google Calendar (optional)</h3>${googleHtml()}
+      <div style="margin-top:14px"><button class="btn tiny ghost" data-su-replay>How do I add tasks?</button></div>`;
+  }
+  $('setup').innerHTML = `<div class="sheet-h"><div style="flex:1"><h2>${esc(title)}</h2></div><button class="btn tiny" data-close aria-label="close">✕</button></div><div class="sheet-b">${body}</div>`;
+}
+async function refreshStatus() {
+  S.status = await api('status');
+  (S.status.calendars || []).forEach(c => { S.cals[c.calendar_id] = c; });
+}
+async function setupCall(call, okMsg, onResult) {
+  if (S.setup.busy) return;
+  S.setup.busy = true; renderSetup();
+  try {
+    const r = await call();
+    if (onResult) onResult(r); else if (okMsg) toast(okMsg);
+    return r;
+  } catch (e) { toast(e.message, 'err'); }
+  finally {
+    try { await refreshStatus(); await loadBlocks(); } catch { /* keep what we have */ }
+    if (S.setup) S.setup.busy = false;
+    render(); renderSetup(); notifyOpener();
+  }
+}
+async function setupClick(t) {
+  const su = S.setup; const q = (sel) => t.closest(sel); let el;
+  readDraft();
+  if ((el = q('[data-su-day]'))) { const n = Number(el.dataset.suDay); su.draft.weekdays = su.draft.weekdays.includes(n) ? su.draft.weekdays.filter(x => x !== n) : [...su.draft.weekdays, n].sort(); renderSetup(); return; }
+  if ((el = q('[data-su-color]'))) { su.draft.color = el.dataset.suColor; renderSetup(); return; }
+  if ((el = q('[data-su-idea]'))) { su.draft.title = el.dataset.suIdea; renderSetup(); return; }
+  if (q('[data-su-cancel]')) { su.draft = newDraft(); renderSetup(); return; }
+  if ((el = q('[data-su-edit]'))) {
+    const s = seriesById(el.dataset.suEdit);
+    if (s) su.draft = { id: s.id, title: s.title, weekdays: [...s.weekdays], start_time: s.start_time.slice(0, 5), end_time: s.end_time.slice(0, 5), color: s.color };
+    renderSetup(); return;
+  }
+  if ((el = q('[data-su-del]'))) {
+    const s = seriesById(el.dataset.suDel);
+    if (!s || !window.confirm(`Remove “${s.title}”? Past blocks keep their history. Upcoming ones that hold tasks will ask you to move those tasks.`)) return;
+    await setupCall(() => api('series_delete', { id: s.id }), 'Block removed'); return;
+  }
+  if (q('[data-su-save]')) {
+    const editing = !!su.draft.id;
+    const r = await setupCall(() => api('series_save', { series: su.draft }), editing ? 'Block saved' : 'Block added');
+    if (r && S.setup) { S.setup.draft = newDraft(); renderSetup(); }
+    return;
+  }
+  if (q('[data-su-push]')) {
+    await setupCall(() => api('google_push'), null, r => toast(`Added ${r.pushed.length} block${r.pushed.length === 1 ? '' : 's'} to your Google Calendar`));
+    return;
+  }
+  if (q('[data-su-disconnect]')) {
+    if (!window.confirm('Disconnect Google? Your blocks stay in the planner. Blocks already on your Google Calendar stay there too.')) return;
+    await setupCall(async () => {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch(OAUTH_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: SUPABASE_PUBLISHABLE_KEY }, body: JSON.stringify({ action: 'disconnect' }) });
+      const j = await r.json().catch(() => ({})); if (!j.ok) throw new Error(j.error || `HTTP ${r.status}`); return j;
+    }, 'Google disconnected');
+    return;
+  }
+  if ((el = q('[data-su-next]'))) {
+    const step = el.dataset.suNext;
+    // Replaying the how-to after setup never moves a finished person backwards.
+    const finished = S.status.setup_step === 'done';
+    if (!finished || step === 'done') {
+      try { await api('setup_step', { step, skipped_google: el.dataset.suSkip === '1' }); } catch (e) { toast(e.message, 'err'); return; }
+      S.status.setup_step = step;
+    }
+    if (step === 'done') { closeSetup(); toast('All set. Drag a task onto a block to plan it.'); render(); }
+    else { su.step = step; renderSetup(); }
+    return;
+  }
+  if ((el = q('[data-su-back]'))) { su.step = el.dataset.suBack; renderSetup(); return; }
+  if (q('[data-su-replay]')) { su.mode = 'wizard'; su.step = 'tasks'; renderSetup(); }
+}
+
 // "Connect Google" (260): ask block-planner-oauth for a Google sign-in URL and go
 // there in this window; Google sends the browser back to /planner?google=...
 async function connectGoogle(btn) {
@@ -983,7 +1195,7 @@ async function boot() {
   // back from Google's sign-in screen
   const g = params.get('google');
   if (g) {
-    if (g === 'connected') toast(`Google connected as ${params.get('why') || 'you'} - syncing your blocks`);
+    if (g === 'connected') toast(`Google connected as ${params.get('why') || 'you'}`);
     else S.gError = params.get('why') || 'Google sign-in did not finish.';
     history.replaceState(null, '', location.pathname);
   }
@@ -999,6 +1211,7 @@ async function boot() {
   $('fHideDone').checked = S.f.hideDone;
   $('fPlan').value = S.f.plan;
   render();
+  if (S.status.setup_step !== 'done') openSetup('wizard');
   await Promise.all([loadBlocks().catch(e => toast('Blocks: ' + e.message, 'err')), loadTasks('comewith').catch(e => toast('Tasks: ' + e.message, 'err'))]);
   const deep = params.get('block');
   if (deep && blockById(deep)) { S.anchor = P.etDate(blockById(deep).start_at); openSheet(deep); }

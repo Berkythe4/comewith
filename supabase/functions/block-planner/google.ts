@@ -10,7 +10,7 @@
 // { description } only, sent to the INSTANCE id (never the series), with
 // sendUpdates=none. Nothing in this file can add a reminder.
 
-import { assertWritable, isAllowedCalendar, patchBody, PlannerRefusal, type GEvent } from "./core.ts";
+import { assertInsertBody, assertWritableFor, isAllowedFor, patchBody, PlannerRefusal, type GEvent, type WriteScope } from "./core.ts";
 
 export class NotConfigured extends Error {}
 
@@ -31,8 +31,21 @@ let cached: { token: string; exp: number } | null = null;
 // per request via setOAuthRefreshToken(). The key wins if both exist.
 let oauthRefresh: string | null = null;
 export function setOAuthRefreshToken(t: string | null) { if (t !== oauthRefresh) cached = null; oauthRefresh = t || null; }
+
+// Whose Google this is (264). Every read and write is checked against the
+// account in use: Keith's four calendars for him, the person's own main
+// calendar for anyone else. A service-account key (if one is ever set) only
+// ever acts for Keith. The default is Keith, which is what 258-260 assumed.
+let scope: WriteScope | null = { isSiteOwner: true, email: "" };
+let allowServiceAccount = true;
+export function useAccount(a: { refreshToken: string | null; scope: WriteScope; allowServiceAccount: boolean }) {
+  setOAuthRefreshToken(a.refreshToken);
+  if (a.allowServiceAccount !== allowServiceAccount || a.scope.email !== scope?.email || a.scope.isSiteOwner !== scope?.isSiteOwner) cached = null;
+  scope = a.scope; allowServiceAccount = a.allowServiceAccount;
+}
+export const allowed = (calendarId: unknown) => isAllowedFor(calendarId, scope);
 export function mode(): "service_account" | "oauth" | null {
-  if (envImpl("GOOGLE_SA_JSON")) return "service_account";
+  if (envImpl("GOOGLE_SA_JSON") && allowServiceAccount) return "service_account";
   if (envImpl("GOOGLE_OAUTH_CLIENT_ID") && envImpl("GOOGLE_OAUTH_CLIENT_SECRET") && oauthRefresh) return "oauth";
   return null;
 }
@@ -109,7 +122,7 @@ async function gfetch(path: string, init: RequestInit = {}): Promise<Response> {
 // be used to decide that something was deleted (CLAUDE.md §92 prune rule).
 export async function listInstances(calendarId: string, timeMin: string, timeMax: string):
   Promise<{ items: GEvent[]; complete: boolean; error?: string }> {
-  if (!isAllowedCalendar(calendarId)) throw new PlannerRefusal("calendar_not_allowed", `Refused to read ${calendarId}`);
+  if (!allowed(calendarId)) throw new PlannerRefusal("calendar_not_allowed", `Refused to read ${calendarId}`);
   const items: GEvent[] = [];
   let pageToken = "";
   for (let page = 0; page < 20; page++) {
@@ -129,7 +142,7 @@ export async function listInstances(calendarId: string, timeMin: string, timeMax
 
 // One instance; null when Google says it is gone (404 / 410).
 export async function getEvent(calendarId: string, eventId: string): Promise<GEvent | null> {
-  if (!isAllowedCalendar(calendarId)) throw new PlannerRefusal("calendar_not_allowed", `Refused to read ${calendarId}`);
+  if (!allowed(calendarId)) throw new PlannerRefusal("calendar_not_allowed", `Refused to read ${calendarId}`);
   const r = await gfetch(`/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`);
   if (r.status === 404 || r.status === 410) return null;
   const j = await r.json().catch(() => ({}));
@@ -139,12 +152,26 @@ export async function getEvent(calendarId: string, eventId: string): Promise<GEv
 
 // The only write. Allowlist before any network call.
 export async function patchDescription(calendarId: string, eventId: string, description: string): Promise<GEvent> {
-  assertWritable(calendarId);
+  assertWritableFor(calendarId, scope);
   const body = patchBody(description);
   const r = await gfetch(`/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=none`, {
     method: "PATCH", body: JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Google PATCH ${r.status}: ${j.error?.message || "error"}`);
+  return j as GEvent;
+}
+
+// The one INSERT (264): a person putting their planner series on their own
+// Google Calendar, on a button press. Same calendar lock as every write, then a
+// body of fixed fields only (core.assertInsertBody), sendUpdates=none.
+export async function insertSeriesEvent(calendarId: string, body: Record<string, unknown>): Promise<GEvent> {
+  assertWritableFor(calendarId, scope);
+  assertInsertBody(body);
+  const r = await gfetch(`/calendars/${encodeURIComponent(calendarId)}/events?sendUpdates=none`, {
+    method: "POST", body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw new Error(`Google insert ${r.status}: ${j.error?.message || "no event id"}`);
   return j as GEvent;
 }
