@@ -333,6 +333,15 @@ table.rbx-tbl tbody tr.rbx-drop-into td { border-top: 2px solid var(--lime, #a7e
 .cal-board tbody tr:hover td { background: var(--surface-2); }
 .cal-board tbody tr.over td:first-child { box-shadow: inset 3px 0 0 var(--red); }
 .cal-due-over { color: #C75A3C; font-weight: 700; }
+/* 263: Planned column. Deliberately quiet: a date, and the slack to the due date in small type. */
+.cal-board td .tb-plan { white-space: nowrap; font-size: 0.74rem; }
+.cal-board td .tb-plan[data-tb-plan] { cursor: pointer; border-bottom: 1px dotted rgba(242,237,230,0.35); }
+.cal-board td .tb-plan.past { opacity: 0.55; }
+.cal-board td .tb-slack { font-size: 0.6rem; color: rgba(242,237,230,0.42); white-space: nowrap; }
+.cal-board td .tb-slack.tight { color: #C9902A; }
+.cal-board td .tb-slack.late { color: #C75A3C; }
+.cal-board td .tb-plan-add { visibility: hidden; background: none; border: 1px dashed rgba(242,237,230,0.25); color: rgba(242,237,230,0.5); border-radius: 4px; font-size: 0.66rem; padding: 0 6px; cursor: pointer; }
+.cal-board tbody tr:hover td .tb-plan-add { visibility: visible; }
 
 /* ---- Focus band (top of Calendar & Tasks) ---------------------------------
    The page used to open on the month grid with the task board below the fold,
@@ -9897,7 +9906,7 @@ function hubRenderTaskBoard() {
 // that describe the filter travel with the email, in the header and the note.
 const TASK_DUE_WORDS = { overdue: 'overdue only', today: 'due today', 7: 'overdue + next 7 days',
                          14: 'overdue + next 14 days', 30: 'overdue + next 30 days', none: 'no due date' };
-const TASK_SORT_WORDS = { due: 'due date', priority: 'priority', event: 'event', title: 'task', status: 'status' };
+const TASK_SORT_WORDS = { due: 'due date', priority: 'priority', event: 'event', title: 'task', status: 'status', plan: 'planned date' };
 function taskFilterWords(f, tasks, { withEvent = false } = {}) {
   const parts = [];
   const st = [...f.status].sort().join(',');
@@ -9909,6 +9918,7 @@ function taskFilterWords(f, tasks, { withEvent = false } = {}) {
   if (f.due !== 'all') parts.push(TASK_DUE_WORDS[f.due] || f.due);
   if (f.msOnly) parts.push('milestones only');
   if (f.unassigned) parts.push('unassigned only');
+  if (f.plan) parts.push(f.plan === 'planned' ? 'planned in a block' : 'not planned in a block');
   if (f.q) parts.push(`matching “${f.q}”`);
   return parts;
 }
@@ -24785,7 +24795,8 @@ const CAL = {
 
   signals: null,                                         // derived counts behind the focus tiles
   focus: null,                                           // which focus tile is driving the board
-  board: { q: '', status: ['todo', 'doing', 'blocked'], event: '', assignee: '', priority: '', pillar: '', due: 'all', msOnly: false, unassigned: false, sort: 'due', dir: 1 },
+  board: { q: '', status: ['todo', 'doing', 'blocked'], event: '', assignee: '', priority: '', pillar: '', due: 'all', plan: '', msOnly: false, unassigned: false, sort: 'due', dir: 1 },
+  plans: new Map(),                                      // 263: task id -> its time-block links, by start
 };
 // How far ahead the gap scan looks, and how many events it will scan. The cap
 // is real: the per-event task lookup passes those ids in the query string, so
@@ -24839,7 +24850,7 @@ async function calFetch() {
     ? sb.from('planner_blocks').select('gcal_event_id,title,planner_key,calendar_id,start_at,end_at,planner_block_tasks(count)')
         .not('planner_key', 'is', null).eq('deleted_in_gcal', false).gte('start_at', blkFrom).lt('start_at', blkTo).order('start_at').limit(1000)
     : Promise.resolve({ data: [] });
-  const [evs, ms, so, mk, roster, ven, tasks, upEv, tpl, stns, blk] = await Promise.all([
+  const [evs, ms, so, mk, roster, ven, tasks, upEv, tpl, stns, blk, plansRes] = await Promise.all([
     sb.from('events').select('id,slug,name,series,type,status,event_date,doors_time,venue_id,venue:venues(name)')
       .is('deleted_at', null).gte('event_date', from).lte('event_date', to).order('event_date'),
     sb.from('tasks').select('id,title,due_date,status,event_id,link_url').eq('milestone', true)
@@ -24869,6 +24880,9 @@ async function calFetch() {
     sb.from('task_templates').select('id,set_id,title,phase,default_offset_days,gear_applicability'),
     sb.from('sc_playlists').select('id,station_no,name,status,drop_date').in('status', ['building', 'testing']),
     blkP,
+    // 263: who planned each task into a time block, and when. Team-readable by
+    // Keith's decision (2026-12-07). A failed read only blanks the Planned column.
+    sb.rpc('planner_task_plans'),
   ]);
   for (const r of [evs, ms, ven, tasks]) if (r.error) throw r.error;
   const events = evs.data || [];
@@ -24929,6 +24943,7 @@ async function calFetch() {
     artistOpts: [...artistOpts.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
   CAL.tasks = tasks.data || [];
+  CAL.plans = calIndexPlans((plansRes && !plansRes.error && plansRes.data) || []);
 }
 function calVisibleEvents() {
   const f = CAL.filt, d = CAL.data;
@@ -25396,6 +25411,88 @@ async function calEmailTasks() {
     $('kpiModalBody').querySelector('#ctGroup')?.addEventListener('change', re);
   }, 40);
 }
+// ---- Planned column (263) ----
+// A task's plan is its link to a Block Planner time block. Anyone on the team can
+// see who planned it and when; only the person whose block it is can move or
+// remove it, and that goes through the block-planner function so their Google
+// checklist is rewritten in the same request.
+const calPlanDay = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric' });
+const calPlanTime = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+function calIndexPlans(rows) {
+  const m = new Map();
+  for (const r of rows) (m.get(r.task_id) || m.set(r.task_id, []).get(r.task_id)).push(r);
+  for (const l of m.values()) l.sort((a, b) => a.start_at.localeCompare(b.start_at));
+  return m;
+}
+// The plan that matters: the next block still to come, else the last one.
+function calTaskPlan(t, onlyMine) {
+  let ls = CAL.plans.get(t.id) || [];
+  if (onlyMine) ls = ls.filter(l => l.planner_user_id === ME.id);
+  if (!ls.length) return null;
+  const now = new Date().toISOString();
+  const next = ls.find(l => l.end_at >= now);
+  return { cur: next || ls[ls.length - 1], past: !next, n: ls.length };
+}
+function calPlanCell(t) {
+  const p = calTaskPlan(t);
+  const id = escapeHtml(t.id);
+  const canPlan = !$('plannerBtn').hidden;
+  if (!p) return canPlan && t.status !== 'done' ? `<button class="tb-plan-add" data-tb-plan="${id}" title="Put this task in one of your time blocks">+ block</button>` : '';
+  const l = p.cur, mine = l.planner_user_id === ME.id;
+  // Slack = days between the block and the due date. Both are New York dates,
+  // so the difference of two UTC midnights is a whole number of days.
+  let slack = '', cls = '';
+  if (t.status !== 'done') {
+    if (p.past) { slack = 'block passed'; cls = 'late'; }
+    else if (t.due_date) {
+      const days = Math.round((Date.parse(t.due_date) - Date.parse(calEtDate(l.start_at))) / 864e5);
+      slack = days > 0 ? `${days}d before due` : days === 0 ? 'due that day' : `${-days}d after due`;
+      cls = days < 0 ? 'late' : days === 0 ? 'tight' : '';
+    }
+  }
+  const tip = `${l.planner_name} · ${l.block_title} · ${calPlanDay(l.start_at)} ${calPlanTime(l.start_at)}–${calPlanTime(l.end_at)}${p.n > 1 ? ` (in ${p.n} blocks)` : ''}${mine ? ' · click to move or remove' : ''}`;
+  return `<span class="tb-plan${p.past ? ' past' : ''}" title="${escapeHtml(tip)}"${mine ? ` data-tb-plan="${id}"` : ''}>${escapeHtml(calPlanDay(l.start_at))}${p.n > 1 ? ` <span class="li-sub">+${p.n - 1}</span>` : ''}</span>`
+    + (mine ? '' : ` <span class="li-sub">${escapeHtml(l.planner_name || '')}</span>`)
+    + (slack ? `<div class="tb-slack ${cls}">${slack}</div>` : '');
+}
+async function plannerCall(action, payload) {
+  const { data, error } = await sb.functions.invoke('block-planner', { body: { action, ...payload } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context?.json(); if (j?.error) msg = j.error; } catch (_) { /* not JSON */ }
+    throw new Error(msg);
+  }
+  if (data && data.ok === false) throw new Error(data.error || 'The planner refused that');
+  return data;
+}
+async function calPlanEdit(taskId) {
+  const t = CAL.tasks.find(x => x.id === taskId); if (!t) return;
+  const p = calTaskPlan(t, true), cur = p ? p.cur : null;
+  const { data: blocks, error } = await sb.from('planner_blocks').select('gcal_event_id,title,start_at,end_at')
+    .not('planner_key', 'is', null).eq('deleted_in_gcal', false).gte('end_at', new Date().toISOString()).order('start_at').limit(400);
+  if (error) { toast(error.message, 'err'); return; }
+  const opts = (blocks || []).map(b => `<option value="${escapeHtml(b.gcal_event_id)}"${cur && b.gcal_event_id === cur.block_id ? ' selected' : ''}>${escapeHtml(calPlanDay(b.start_at))} ${escapeHtml(calPlanTime(b.start_at))} · ${escapeHtml(b.title)}</option>`).join('');
+  const curLine = cur ? `<p class="li-sub" style="margin:0 0 10px;">Now in <b>${escapeHtml(cur.block_title)}</b>, ${escapeHtml(calPlanDay(cur.start_at))} ${escapeHtml(calPlanTime(cur.start_at))}${p.past ? ' (that block has passed)' : ''}.${t.due_date ? ` Due ${escapeHtml(fmtDate(t.due_date))}.` : ''}</p>` : (t.due_date ? `<p class="li-sub" style="margin:0 0 10px;">Due ${escapeHtml(fmtDate(t.due_date))}.</p>` : '');
+  openKpi(cur ? 'Change block' : 'Plan this task', t.title, `${curLine}
+    <label class="modal-label">Block</label>
+    <select class="modal-input" name="blk">${cur && !(blocks || []).some(b => b.gcal_event_id === cur.block_id) ? '<option value="">pick a block…</option>' : ''}${opts || '<option value="">no upcoming blocks synced</option>'}</select>
+    ${cur ? '<div style="margin-top:12px;"><button type="button" class="hub-mini danger" data-plan-rm>Remove from this block</button></div>' : ''}
+    <p class="li-sub" style="margin-top:12px;">Moves happen in your Block Planner too, and the block’s checklist in Google Calendar is rewritten.</p>`,
+  async () => {
+    const to = kpiVal('blk');
+    if (!to) throw new Error('Pick a block');
+    if (cur && to === cur.block_id) { closeKpi(); return; }
+    if (cur) await plannerCall('move', { link_ids: [cur.link_id], to_block_id: to });
+    else await plannerCall('assign', { block_id: to, items: [{ source: 'comewith', task_id: taskId }] });
+    closeKpi(); toast(cur ? 'Moved to the new block' : 'Added to the block', 'ok'); await loadCalendar();
+  }, cur ? 'Move' : 'Add to block');
+  const rm = $('kpiModalBody').querySelector('[data-plan-rm]');
+  if (rm) rm.addEventListener('click', async () => {
+    rm.disabled = true;
+    try { await plannerCall('unassign', { link_id: cur.link_id }); closeKpi(); toast('Removed from the block', 'ok'); await loadCalendar(); }
+    catch (err) { rm.disabled = false; toast(err.message, 'err'); }
+  });
+}
 // ---- Tasks board (below the grid) ----
 const CAL_PRIO_RANK = { high: 0, medium: 1, low: 2 };
 function calBoardTasks() {
@@ -25408,6 +25505,7 @@ function calBoardTasks() {
     (!f.pillar || t.pillar === f.pillar) &&
     (!f.msOnly || t.milestone) &&
     (!f.unassigned || !(t.task_assignments || []).length) &&
+    (!f.plan || (f.plan === 'planned') === !!(CAL.plans.get(t.id) || []).length) &&
     (!f.q || (t.title + ' ' + (t.description || '')).toLowerCase().includes(f.q.toLowerCase())));
   if (f.due === 'overdue') list = list.filter(t => t.due_date && t.due_date < today && t.status !== 'done');
   else if (f.due === 'today') list = list.filter(t => t.due_date === today);
@@ -25422,6 +25520,7 @@ function calBoardTasks() {
     if (f.sort === 'due') return dir * String(a.due_date || '9999').localeCompare(String(b.due_date || '9999'));
     if (f.sort === 'priority') return dir * ((CAL_PRIO_RANK[a.priority] ?? 3) - (CAL_PRIO_RANK[b.priority] ?? 3));
     if (f.sort === 'event') return dir * String(a.event?.name || '').localeCompare(String(b.event?.name || ''));
+    if (f.sort === 'plan') return dir * String(calTaskPlan(a)?.cur.start_at || '9999').localeCompare(String(calTaskPlan(b)?.cur.start_at || '9999'));
     return dir * String(a.status).localeCompare(String(b.status));
   });
   return list;
@@ -25432,7 +25531,7 @@ function calRenderBoard() {
   const today = calToday();
   // A short list because of a filter you forgot you set reads exactly like a
   // short list because there's no work — so say when the view is narrowed.
-  const dirty = !!(f.q || f.event || f.assignee || f.priority || f.pillar || f.msOnly || f.unassigned
+  const dirty = !!(f.q || f.event || f.assignee || f.priority || f.pillar || f.plan || f.msOnly || f.unassigned
     || f.due !== 'all' || [...f.status].sort().join(',') !== [...CAL_DEFAULT_STATUS].sort().join(','));
   const evOpts = [...new Map(CAL.tasks.filter(t => t.event).map(t => [t.event.id, t.event.name])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]))
@@ -25454,6 +25553,7 @@ function calRenderBoard() {
       <td>${who || '<span class="li-sub">unassigned</span>'}</td>
       <td>${t.priority ? escapeHtml(t.priority) : '<span class="li-sub">—</span>'}</td>
       <td class="${over ? 'cal-due-over' : ''}">${t.due_date ? escapeHtml(fmtDate(t.due_date)) : '<span class="li-sub">—</span>'}</td>
+      <td>${calPlanCell(t)}</td>
       <td>${statusSel(t)}</td>
       <td style="white-space:nowrap;"><button class="hub-mini" data-tb-edit="${escapeHtml(t.id)}" title="Edit">✎</button> <button class="hub-mini danger" data-tb-del="${escapeHtml(t.id)}" title="Delete">✕</button></td>
     </tr>`;
@@ -25472,13 +25572,14 @@ function calRenderBoard() {
       <select class="hub-status-sel" data-tb-filter="priority"><option value="">Any priority</option>${['high', 'medium', 'low'].map(p => `<option value="${p}"${f.priority === p ? ' selected' : ''}>${p}</option>`).join('')}</select>
       <select class="hub-status-sel" data-tb-filter="pillar"><option value="">Any bucket</option>${WS_PILLARS.map(p => `<option value="${p}"${f.pillar === p ? ' selected' : ''}>${escapeHtml(wsPillarLabel(p))}</option>`).join('')}</select>
       <select class="hub-status-sel" data-tb-filter="due">${[['all', 'Any due date'], ['overdue', 'Overdue only'], ['today', 'Due today'], ['7', 'Overdue + next 7 days'], ['14', 'Overdue + next 14 days'], ['30', 'Overdue + next 30 days'], ['none', 'No date']].map(([v, l]) => `<option value="${v}"${f.due === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="hub-status-sel" data-tb-filter="plan" title="Planned = sits in someone's Block Planner time block">${[['', 'Planned or not'], ['planned', 'Planned in a block'], ['unplanned', 'Not planned']].map(([v, l]) => `<option value="${v}"${f.plan === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <button class="cal-chipbtn${f.msOnly ? ' on' : ''}" data-tb-mson>⭐ milestones only</button>
       <button class="cal-chipbtn${f.unassigned ? ' on' : ''}" data-tb-unassigned>👤 unassigned only</button>
       ${dirty ? '<button class="cal-chipbtn on" data-tb-clear>✕ clear filters</button>' : ''}
       <span class="li-sub" style="margin-left:auto;">${list.length} of ${CAL.tasks.length} task${CAL.tasks.length !== 1 ? 's' : ''}</span>
     </div>
-    <table><thead><tr><th>⭐</th>${th('title', 'Task')}${th('event', 'Event')}<th>Assignees</th>${th('priority', 'Priority')}${th('due', 'Due')}${th('status', 'Status')}<th></th></tr></thead>
-    <tbody>${rows || `<tr><td colspan="8"><div class="hub-empty">No tasks match these filters.${dirty ? ' <a href="#" data-tb-clear>Clear them</a>.' : ''}</div></td></tr>`}</tbody></table>
+    <table><thead><tr><th>⭐</th>${th('title', 'Task')}${th('event', 'Event')}<th>Assignees</th>${th('priority', 'Priority')}${th('due', 'Due')}${th('plan', 'Planned')}${th('status', 'Status')}<th></th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="9"><div class="hub-empty">No tasks match these filters.${dirty ? ' <a href="#" data-tb-clear>Clear them</a>.' : ''}</div></td></tr>`}</tbody></table>
     ${f.status.includes('done') ? `<div class="li-sub" style="padding:8px 2px;font-size:.66rem;">Done tasks closed more than ${CAL_DONE_WINDOW} days ago aren't loaded — open work is always complete.</div>` : ''}`;
   if (onQ) { const inp = el.querySelector('[data-tb-q]'); if (inp) { inp.focus(); try { inp.setSelectionRange(caret, caret); } catch (_) {} } }
 }
@@ -25918,7 +26019,7 @@ $('panel-calendar').addEventListener('click', async (e) => {
   if (e.target.closest('[data-tb-clear]')) {
     e.preventDefault();
     CAL.focus = null;
-    Object.assign(CAL.board, { q: '', status: [...CAL_DEFAULT_STATUS], event: '', assignee: '', priority: '', pillar: '', due: 'all', msOnly: false, unassigned: false });
+    Object.assign(CAL.board, { q: '', status: [...CAL_DEFAULT_STATUS], event: '', assignee: '', priority: '', pillar: '', due: 'all', plan: '', msOnly: false, unassigned: false });
     calRenderBoard(); calRefreshFocus(); return;
   }
   if (e.target.closest('[data-tb-unassigned]')) { CAL.board.unassigned = !CAL.board.unassigned; calRenderBoard(); return; }
@@ -25950,6 +26051,8 @@ $('panel-calendar').addEventListener('click', async (e) => {
     toast(!t.milestone ? 'Now a milestone — it shows on the grid' : 'No longer a milestone', 'ok');
     await loadCalendar(); return;
   }
+  const tbPlan = e.target.closest('[data-tb-plan]');
+  if (tbPlan) { calPlanEdit(tbPlan.dataset.tbPlan); return; }
   const del = e.target.closest('[data-tb-del]');
   if (del) {
     if (!confirm('Delete this task?')) return;
