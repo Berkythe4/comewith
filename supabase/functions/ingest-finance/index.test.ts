@@ -339,6 +339,33 @@ test("S0: an update never drags an event-linked cost to the payment date", async
   assert.equal(db.tables.expenses.length, 1);
 });
 
+test("S0: a re-push never re-classifies a cost the site has filed against an event", async () => {
+  // 2026-12-07: every push reset Hulaween's personal-card costs (Consulting's own
+  // money, funded_by='business' per 248) to 'owner' and marked them event_na,
+  // because the sender only knows its feed, not what the site decided since.
+  const db = fakeDb([{ id: "hula", date: "2026-10-22", amount: 133.21, vendor: "Wal-mart",
+                       external_ref: "card-1", event_id: "ev-hulaween", event_na: false,
+                       funded_by: "business", cash_source: "personal",
+                       deleted_at: null, ledger: "consulting" }]);
+  const body = await (await pushWith(db, [{ external_ref: "card-1", date: "2026-10-22",
+      amount: 133.21, kind: "expense", vendor: "Wal-mart", funded_by: "owner",
+      event_na: true, cash_source: "personal", ledger: "come_with" }])).json();
+  assert.equal(body.updated, 1);
+  const row = db.tables.expenses[0];
+  assert.equal(row.funded_by, "business", "the site's funding decision survives");
+  assert.equal(row.event_na, false, "an event-linked cost is never marked not-event");
+  assert.equal(row.ledger, "consulting", "and its books are not changed");
+});
+
+test("S0: a cost with no event still takes the sender's funded_by", async () => {
+  const db = fakeDb([{ id: "oh", date: "2026-11-10", amount: 14.14, vendor: "Splice",
+                       external_ref: "card-2", event_id: null, event_na: true,
+                       funded_by: "business", deleted_at: null, ledger: "come_with" }]);
+  await pushWith(db, [{ external_ref: "card-2", date: "2026-11-10", amount: 14.14,
+      kind: "expense", vendor: "Splice", funded_by: "owner", cash_source: "personal" }]);
+  assert.equal(db.tables.expenses[0].funded_by, "owner");
+});
+
 test("report_only computes the same answer and writes NOTHING", async () => {
   const db = fakeDb([{ ...ACCRUAL }]);
   const body = await (await pushWith(db, [PAYMENT], { report_only: true })).json();

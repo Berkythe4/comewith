@@ -201,6 +201,11 @@ async function placeRow(db: any, r: Row, dry: boolean) {
     // Jennifer sends the cash date; this row's `date` is when it was incurred
     // and belongs to the site. See the header.
     if (mine.event_id || mine.settled_at) delete patch.date;
+    // Nor re-classify it. Once a cost is filed against an event the site has
+    // decided what it is (Consulting's personal-card costs are funded_by
+    // 'business', 248), and the sender only knows its own feed. Re-sending
+    // 'owner' + event_na=true reset 16 Hulaween rows on 2026-12-07.
+    if (mine.event_id) { delete patch.funded_by; delete patch.event_na; }
     if (!dry) {
       const { error } = await db.from(table).update(patch).eq("id", mine.id);
       if (error) return { action: "problem", detail: error.message };
