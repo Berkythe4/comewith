@@ -1760,7 +1760,7 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
           <button class="refresh-btn" id="installBtn" title="Install Come With as an app on your phone" hidden>📲 Install app</button>
           <button class="refresh-btn" id="notifBtn" title="Notifications — things you've been asked to action" style="position:relative;">🔔<span class="chat-unread" id="notifUnread" hidden></span></button>
           <button class="refresh-btn" id="chatBtn" title="Team chat — messages between the team, live">💬 Chat<span class="chat-unread" id="chatUnread" hidden></span></button>
-          <button class="refresh-btn" id="plannerBtn" title="Block Planner — drop tasks into your Google Calendar time blocks (pop-out)" hidden>🧱 Plan ↗</button>
+          <button class="refresh-btn" id="plannerBtn" title="Block Planner — plan your week in time blocks (pop-out). Google Calendar optional." hidden>🧱 Plan ↗</button>
           <button class="refresh-btn wf-trigger" id="workflowBtn" title="See how everything connects, end to end">🗺️ Workflow</button>
           <button class="refresh-btn" id="apiMapBtn" title="See all API / data connections — established, pending, future">🔌 APIs</button>
           <button class="refresh-btn" id="logNoteBtn">＋ Log note</button>
@@ -25430,8 +25430,12 @@ function calTaskPlan(t, onlyMine) {
   if (onlyMine) ls = ls.filter(l => l.planner_user_id === ME.id);
   if (!ls.length) return null;
   const now = new Date().toISOString();
-  const next = ls.find(l => l.end_at >= now);
-  return { cur: next || ls[ls.length - 1], past: !next, n: ls.length };
+  // 264: a "worked on" link in a block that has ended is history, not a plan.
+  const plans = ls.filter(l => !(l.outcome === 'worked' && l.end_at < now));
+  const worked = ls.filter(l => l.outcome === 'worked' || l.completed_at).length;
+  if (!plans.length) return { cur: ls[ls.length - 1], past: true, history: true, n: 0, worked };
+  const next = plans.find(l => l.end_at >= now);
+  return { cur: next || plans[plans.length - 1], past: !next, n: plans.length, worked };
 }
 function calPlanCell(t) {
   const p = calTaskPlan(t);
@@ -25442,6 +25446,11 @@ function calPlanCell(t) {
   // Slack = days between the block and the due date. Both are New York dates,
   // so the difference of two UTC midnights is a whole number of days.
   let slack = '', cls = '';
+  if (p.history) {
+    // only worked-on history, nothing planned next
+    return `<span class="tb-plan past" title="${escapeHtml(`Worked on in ${p.worked} block${p.worked === 1 ? '' : 's'}, last ${calPlanDay(p.cur.start_at)} (${p.cur.planner_name}). Not planned again yet.${canPlan ? ' Click to plan it.' : ''}`)}"${canPlan && t.status !== 'done' ? ` data-tb-plan="${id}"` : ''}>◐ ${p.worked}</span>`
+      + (t.status !== 'done' ? '<div class="tb-slack tight">not planned again</div>' : '');
+  }
   if (t.status !== 'done') {
     if (p.past) { slack = 'block passed'; cls = 'late'; }
     else if (t.due_date) {
@@ -25450,8 +25459,8 @@ function calPlanCell(t) {
       cls = days < 0 ? 'late' : days === 0 ? 'tight' : '';
     }
   }
-  const tip = `${l.planner_name} · ${l.block_title} · ${calPlanDay(l.start_at)} ${calPlanTime(l.start_at)}–${calPlanTime(l.end_at)}${p.n > 1 ? ` (in ${p.n} blocks)` : ''}${mine ? ' · click to move or remove' : ''}`;
-  return `<span class="tb-plan${p.past ? ' past' : ''}" title="${escapeHtml(tip)}"${mine ? ` data-tb-plan="${id}"` : ''}>${escapeHtml(calPlanDay(l.start_at))}${p.n > 1 ? ` <span class="li-sub">+${p.n - 1}</span>` : ''}</span>`
+  const tip = `${l.planner_name} · ${l.block_title} · ${calPlanDay(l.start_at)} ${calPlanTime(l.start_at)}–${calPlanTime(l.end_at)}${p.n > 1 ? ` (in ${p.n} blocks)` : ''}${p.worked ? ` · worked on in ${p.worked} block${p.worked === 1 ? '' : 's'} so far` : ''}${mine ? ' · click to move or remove' : ''}`;
+  return `<span class="tb-plan${p.past ? ' past' : ''}" title="${escapeHtml(tip)}"${mine ? ` data-tb-plan="${id}"` : ''}>${escapeHtml(calPlanDay(l.start_at))}${p.n > 1 ? ` <span class="li-sub">+${p.n - 1}</span>` : ''}${p.worked ? ` <span class="li-sub" title="worked on in ${p.worked} block${p.worked === 1 ? '' : 's'}">◐${p.worked}</span>` : ''}</span>`
     + (mine ? '' : ` <span class="li-sub">${escapeHtml(l.planner_name || '')}</span>`)
     + (slack ? `<div class="tb-slack ${cls}">${slack}</div>` : '');
 }
@@ -25467,7 +25476,7 @@ async function plannerCall(action, payload) {
 }
 async function calPlanEdit(taskId) {
   const t = CAL.tasks.find(x => x.id === taskId); if (!t) return;
-  const p = calTaskPlan(t, true), cur = p ? p.cur : null;
+  const p = calTaskPlan(t, true), cur = p && !p.history ? p.cur : null; // history is not a plan to move
   const { data: blocks, error } = await sb.from('planner_blocks').select('gcal_event_id,title,start_at,end_at')
     .not('planner_key', 'is', null).eq('deleted_in_gcal', false).gte('end_at', new Date().toISOString()).order('start_at').limit(400);
   if (error) { toast(error.message, 'err'); return; }
@@ -27130,15 +27139,14 @@ function closeWorkflow() { $('workflowOverlay').classList.remove('show'); }
 $('workflowBtn').addEventListener('click', openWorkflow);
 
 // ---- Block Planner pop-out (planner.html, migration 258) ----------------------
-// Shown only to someone who OWNS planner calendars (owner-only RLS answers 0 rows
-// for everyone else). The planner tells us when it changed something; we accept
+// Every admin has a planner since 264 (it is created on first open, and starts
+// with a short setup walkthrough). The planner tells us when it changed something; we accept
 // that only from our own origin, and reload the calendar so the Blocks layer and
 // any task it completed are current.
 function plannerReveal() { window.__cwPlannerP = plannerRevealRun(); return window.__cwPlannerP; }
 async function plannerRevealRun() {
   try {
-    const { count } = await sb.from('planner_calendars').select('calendar_id', { count: 'exact', head: true });
-    $('plannerBtn').hidden = !count;
+    $('plannerBtn').hidden = !['master_admin', 'sub_admin'].includes(ME.role);
   } catch (_) { /* table unreachable = no button */ }
 }
 $('plannerBtn').addEventListener('click', () => {

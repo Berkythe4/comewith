@@ -59,7 +59,7 @@ const state = {
     { source: 'comewith', id: 't8', title: 'JSD Sew Fall Multiples', notes: null, due: '2026-12-31', priority: null, status: 'todo', done: false, project: 'JSD', owners: ['Juice'], context: null, url: null },
     { source: 'comewith', id: 't7', title: 'Old thing', notes: null, due: null, priority: null, status: 'done', done: true, project: 'CW', owners: [], context: null, url: null },
   ],
-  calls: [], failNext: null,
+  calls: [], failNext: null, series: [],
 };
 let seq = 100;
 function fn(body) {
@@ -67,7 +67,8 @@ function fn(body) {
   if (state.failNext && state.failNext === body.action) { state.failNext = null; return [400, { ok: false, error: 'Simulated server failure' }]; }
   const gcal = { written: 1, unchanged: 0, pending: 0, errors: [] };
   switch (body.action) {
-    case 'status': return [200, { ok: true, me_name: 'Keith', google_configured: !state.notConnected, oauth_client_ready: true, state: { last_sync_status: 'ok', last_sync_at: iso(now) },
+    case 'status': return [200, { ok: true, me_name: state.teammate ? 'Martin' : 'Keith', me_email: state.teammate ? 'martin@comewith.org' : KEITH, is_site_owner: !state.teammate,
+      setup_step: state.setupStep || 'done', series: state.series, google_configured: !state.notConnected, oauth_client_ready: true, state: { last_sync_status: 'ok', last_sync_at: iso(now) },
       calendars: [{ calendar_id: CWC, label: 'Come With', color: '#E84A86' }, { calendar_id: KEITH, label: 'Keith', color: '#7DB8FF' }],
       adapters: { comewith: { label: 'Come With', available: true }, jsdops: { label: 'JSD Ops', available: false, reason: 'JSD Ops has no task list yet' } } }];
     case 'sync': return [200, { ok: true, status: 'ok', moved: [], deleted: [] }];
@@ -82,6 +83,14 @@ function fn(body) {
     case 'move': state.links.forEach(l => { if (body.link_ids.includes(l.id)) l.block_gcal_event_id = body.to_block_id; }); return [200, { ok: true, moved: body.link_ids.length, gcal }];
     case 'complete': { const t = state.tasks.find(x => x.id === body.task_id); t.done = body.done; t.status = body.done ? 'done' : 'todo'; return [200, { ok: true, task: t, gcal }]; }
     case 'update_task': { const t = state.tasks.find(x => x.id === body.task_id); if ('title' in body.patch) t.title = body.patch.title; return [200, { ok: true, task: t, gcal }]; }
+    case 'setup_step': state.setupStep = body.step; return [200, { ok: true, setup_step: body.step }];
+    case 'series_save': {
+      const sid = 'S' + (seq++);
+      state.series.push({ id: sid, title: body.series.title, weekdays: body.series.weekdays, start_time: body.series.start_time, end_time: body.series.end_time, color: body.series.color, google_event_id: null });
+      state.blocks.push(mk('loc-' + sid + '-1', 'admin', body.series.title, 3 * H, 2, 'planner:me', { source: 'local', series_id: sid }));
+      return [200, { ok: true }];
+    }
+    case 'set_outcome': { const l = state.links.find(x => x.id === body.link_id); l.outcome = body.outcome; return [200, { ok: true, link: l, gcal }]; }
     case 'set_estimate': { const l = state.links.find(x => x.id === body.link_id); l.est_minutes = body.minutes; return [200, { ok: true, link: l }]; }
     default: return [400, { ok: false, error: 'unknown' }];
   }
@@ -347,6 +356,48 @@ try {
   check(await nc.locator('.banner.bad:has-text("signed in as keith.berkman@gmail.com")').count() === 1, 'a refused sign-in comes back as a readable error banner');
   check(!(await nc.evaluate(() => location.search)), 'the ?google= result is cleared from the address bar');
   state.notConnected = false;
+
+  // ===== a teammate's first open: setup walkthrough, Google optional (264) ==========
+  state.teammate = true; state.setupStep = 'blocks'; state.notConnected = true;
+  state.links.push({ id: 'LT', block_gcal_event_id: 'dev_1', task_source: 'comewith', task_id: 't6', position: 9, est_minutes: null, completed_at: null, task_title_cache: 'Email Kim' });
+  state.tasks.find(x => x.id === 't6').done = false;
+  const tm = await newPage(520, 860);
+  check(await tm.isVisible('#setup') && (await tm.textContent('#setup')).includes('Set up your time blocks'), 'first open: the walkthrough starts at "set up your time blocks"');
+  check(await tm.isDisabled('[data-su-next="tasks"]'), 'Next is disabled until there is a block');
+  check(await tm.locator('[data-src=jsdops]').count() === 0, 'a teammate sees no JSD tab');
+  check(await tm.locator('.banner [data-gconnect]').count() === 0, 'a teammate is not nagged to connect Google');
+  await tm.fill('#suTitle', 'Admin');
+  await tm.click('[data-su-day="5"]');
+  await tm.click('[data-su-save]');
+  await settle(tm);
+  const ss = last('series_save');
+  check(ss && ss.series.title === 'Admin' && ss.series.weekdays.join() === '1,3,5' && ss.series.start_time === '09:00', `the block is saved with its days and times (${JSON.stringify(ss && ss.series)})`);
+  check((await tm.textContent('#setup .slist')).includes('Admin'), 'it is listed in the walkthrough');
+  await tm.click('[data-su-next="tasks"]');
+  await settle(tm);
+  check(last('setup_step').step === 'tasks' && (await tm.textContent('#setup')).includes('worked on it but didn'), 'step 2 teaches adding tasks, done and ◐ worked on');
+  await tm.click('[data-su-next="google"]');
+  await settle(tm);
+  check(await tm.locator('#setup [data-gconnect]').count() === 1 && (await tm.textContent('#setup')).includes('martin@comewith.org'), 'step 3 offers Google for their own calendar');
+  await tm.click('[data-su-skip="1"]');
+  await settle(tm);
+  check(last('setup_step').step === 'done' && last('setup_step').skipped_google === true && await tm.isHidden('#setup'), 'Skip for now finishes setup without Google');
+  check(await tm.locator('.blk[data-blk^="loc-"]').count() >= 1, 'their planner-only block shows in the blocks list');
+  // ◐ worked on, from the block sheet
+  await tm.click('.blk[data-blk="dev_1"]');
+  await tm.waitForSelector('#sheet:not(.hidden) .lrow');
+  await tm.click('#sheet [data-worked="LT"]');
+  await settle(tm);
+  check(last('set_outcome').link_id === 'LT' && last('set_outcome').outcome === 'worked', '◐ marks the task worked on in that block');
+  check(await tm.locator('#sheet .lrow.w[data-link="LT"]').count() === 1, 'and the row says so');
+  await tm.click('#sheet [data-close]');
+  check(await tm.locator('.blk[data-blk="dev_1"] li.w').count() === 1, 'the block card shows ◐ for it');
+  await tm.selectOption('#fPlan', '');
+  check(await tm.locator('.trow:has-text("Email Kim") .chip.worked').count() === 1, 'the task row counts the blocks it was worked on in');
+  await tm.click('#setupBtn');
+  check((await tm.textContent('#setup')).includes('My blocks') && (await tm.textContent('#setup')).includes('Admin'), '⚙ opens My blocks with their blocks and the Google step');
+  await tm.click('#setup [data-close]');
+  state.teammate = false; state.setupStep = 'done'; state.notConnected = false;
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 } finally {

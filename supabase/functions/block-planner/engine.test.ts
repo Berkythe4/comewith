@@ -13,7 +13,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as G from "./google.ts";
-import { sync, rewriteBlocks, PENDING } from "./engine.ts";
+import { sync, rewriteBlocks, materializeLocal, adoptPushed, PENDING } from "./engine.ts";
+import * as core from "./core.ts";
 
 // ---- in-memory supabase-js subset ------------------------------------------------
 function fakeDb(seed: Record<string, any[]>) {
@@ -109,17 +110,17 @@ const T1 = "11111111-1111-4111-8111-111111111111";
 function seed() {
   return {
     planner_calendars: [{ calendar_id: CW, label: "Come With", owner_user_id: OWNER }, { calendar_id: KEITH, label: "Keith", owner_user_id: OWNER }],
-    planner_state: [{ id: true, owner_user_id: OWNER }],
+    planner_profiles: [{ owner_user_id: OWNER }],
     tasks: [{ id: T1, title: "Book Signal", status: "done", description: null, priority: "high", due_date: null, event: { series: "Dance Infusion", name: "DI #4" }, task_assignments: [] }],
     planner_blocks: [
       // known, will come back MOVED a day later
-      { gcal_event_id: "adm_20261208T200000Z", calendar_id: CW, planner_key: "cw-admin", title: "CW Admin", start_at: iso(NOW + 2 * D), end_at: iso(NOW + 2 * D + 2.5 * H), deleted_in_gcal: false, owner_user_id: OWNER },
+      { gcal_event_id: "adm_20261208T200000Z", calendar_id: CW, planner_key: "cw-admin", title: "CW Admin", start_at: iso(NOW + 2 * D), end_at: iso(NOW + 2 * D + 2.5 * H), deleted_in_gcal: false, owner_user_id: OWNER, source: "gcal" },
       // known, missing from the list, Google GET says 404 -> deleted
-      { gcal_event_id: "gone_20261209T150000Z", calendar_id: KEITH, planner_key: "flex", title: "Flex", start_at: iso(NOW + 3 * D), end_at: iso(NOW + 3 * D + H), deleted_in_gcal: false, owner_user_id: OWNER },
+      { gcal_event_id: "gone_20261209T150000Z", calendar_id: KEITH, planner_key: "flex", title: "Flex", start_at: iso(NOW + 3 * D), end_at: iso(NOW + 3 * D + H), deleted_in_gcal: false, owner_user_id: OWNER, source: "gcal" },
       // known, missing from the list, GET shows it moved OUT of the window
-      { gcal_event_id: "far_20261210T150000Z", calendar_id: KEITH, planner_key: "relax", title: "Relax", start_at: iso(NOW + 4 * D), end_at: iso(NOW + 4 * D + H), deleted_in_gcal: false, owner_user_id: OWNER },
+      { gcal_event_id: "far_20261210T150000Z", calendar_id: KEITH, planner_key: "relax", title: "Relax", start_at: iso(NOW + 4 * D), end_at: iso(NOW + 4 * D + H), deleted_in_gcal: false, owner_user_id: OWNER, source: "gcal" },
       // known, returned CANCELLED
-      { gcal_event_id: "canc_20261211T150000Z", calendar_id: KEITH, planner_key: "midday", title: "Gym", start_at: iso(NOW + 5 * D), end_at: iso(NOW + 5 * D + H), deleted_in_gcal: false, owner_user_id: OWNER },
+      { gcal_event_id: "canc_20261211T150000Z", calendar_id: KEITH, planner_key: "midday", title: "Gym", start_at: iso(NOW + 5 * D), end_at: iso(NOW + 5 * D + H), deleted_in_gcal: false, owner_user_id: OWNER, source: "gcal" },
     ],
     planner_block_tasks: [
       { id: "L1", block_gcal_event_id: "adm_20261208T200000Z", task_source: "comewith", task_id: T1, position: 0, owner_user_id: OWNER, task_title_cache: "Book Signal", completed_at: null },
@@ -231,7 +232,7 @@ test("no Google key: sync is a documented no-op, writes are recorded as pending"
   const db = fakeDb(seed());
   const r: any = await sync(db, { user: db, admin: db } as any, OWNER, -7, 35, "test");
   assert.equal(r.not_configured, true);
-  assert.match(db.T.planner_state[0].last_sync_status, /not connected/);
+  assert.match(db.T.planner_profiles[0].last_sync_status, /planner only/);
   const w = await rewriteBlocks(db, { user: db, admin: db } as any, OWNER, ["adm_20261208T200000Z"]);
   assert.equal(w.pending, 1);
   assert.equal(db.T.planner_blocks.find((b) => b.gcal_event_id === "adm_20261208T200000Z").write_error, PENDING);
@@ -239,3 +240,103 @@ test("no Google key: sync is a documented no-op, writes are recorded as pending"
 
 let KEY = "";
 test.before(async () => { KEY = await fakeKey(); });
+
+// ---- 264: planner-only blocks, adoption by Google, worked-on, per-person scope ----
+const S1 = "aaaaaaaa-0000-4000-8000-000000000001";
+function seriesSeed(extra: any = {}) {
+  const today = core.nyDate(new Date());
+  return {
+    planner_profiles: [{ owner_user_id: OWNER }],
+    planner_calendars: [{ calendar_id: core.plannerCalendarId(OWNER), label: "My blocks", kind: "planner", owner_user_id: OWNER }],
+    planner_block_series: [{ id: S1, owner_user_id: OWNER, title: "Admin", planner_key: "admin", weekdays: [1, 2, 3, 4, 5, 6, 7],
+      start_time: "09:00", end_time: "11:00", starts_on: today, ends_on: null, active: true, google_event_id: null, ...extra }],
+    planner_blocks: [] as any[], planner_block_tasks: [] as any[], tasks: [],
+  };
+}
+
+test("materialize: a daily series makes one local instance per day in the window, on the planner calendar", async () => {
+  const db = fakeDb(seriesSeed());
+  const r = await materializeLocal(db, OWNER, new Date(), -7, 13);
+  const rows = db.T.planner_blocks;
+  assert.ok(rows.length >= 13 && rows.length <= 14, `got ${rows.length}`);
+  assert.ok(rows.every((b: any) => b.source === "local" && b.calendar_id === core.plannerCalendarId(OWNER) && b.planner_key === "admin" && b.series_id === S1));
+  assert.equal(r.errors.length, 0);
+  // 9:00 New York, whatever the UTC offset that day
+  const b = rows[0];
+  assert.equal(new Date(b.start_at).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }), "9:00 AM");
+  // idempotent
+  await materializeLocal(db, OWNER, new Date(), -7, 13);
+  assert.equal(db.T.planner_blocks.length, rows.length);
+});
+
+test("materialize: retiring a series removes empty future instances, FLAGS ones holding tasks, never touches the past", async () => {
+  const db = fakeDb(seriesSeed());
+  await materializeLocal(db, OWNER, new Date(), -7, 6);
+  const future = db.T.planner_blocks.filter((b: any) => b.start_at > new Date().toISOString());
+  db.T.planner_block_tasks.push({ id: "LX", block_gcal_event_id: future[0].gcal_event_id, task_source: "comewith", task_id: T1, position: 0, owner_user_id: OWNER });
+  const pastId = core.localBlockId(S1, core.nyDate(new Date(Date.now() - 2 * D)));
+  db.T.planner_blocks.push({ gcal_event_id: pastId, start_at: iso(NOW - 2 * D), end_at: iso(NOW - 2 * D + H), owner_user_id: OWNER, source: "local", series_id: S1, deleted_in_gcal: false });
+  db.T.planner_block_series[0].active = false;
+  const r = await materializeLocal(db, OWNER, new Date(), -7, 6);
+  assert.equal(r.flagged, 1);
+  assert.equal(db.T.planner_blocks.find((b: any) => b.gcal_event_id === future[0].gcal_event_id).deleted_in_gcal, true);
+  assert.ok(db.T.planner_blocks.some((b: any) => b.gcal_event_id === pastId), "past instance kept as history");
+  assert.equal(db.T.planner_blocks.filter((b: any) => b.start_at > new Date().toISOString() && !b.deleted_in_gcal).length, 0);
+});
+
+test("adopt: a series put on Google hands its tasks to the Google instance at the same start", async () => {
+  const db = fakeDb(seriesSeed());
+  await materializeLocal(db, OWNER, new Date(), 0, 3);
+  const loc = db.T.planner_blocks.filter((b: any) => b.start_at > new Date().toISOString())[0];
+  db.T.planner_block_tasks.push({ id: "LA", block_gcal_event_id: loc.gcal_event_id, task_source: "comewith", task_id: T1, position: 0, owner_user_id: OWNER });
+  db.T.planner_block_series[0].google_event_id = "gser";
+  db.T.planner_blocks.push({ gcal_event_id: "gser_X", recurring_event_id: "gser", start_at: loc.start_at, end_at: loc.end_at, owner_user_id: OWNER, source: "gcal", deleted_in_gcal: false });
+  // materialize must not treat the pushed series' rows as stale
+  const m = await materializeLocal(db, OWNER, new Date(), 0, 3);
+  assert.equal(m.flagged + m.removed, 0);
+  const r = await adoptPushed(db, OWNER, new Date().toISOString());
+  assert.ok(r.adopted >= 1);
+  assert.equal(db.T.planner_block_tasks.find((l: any) => l.id === "LA").block_gcal_event_id, "gser_X");
+  assert.ok(!db.T.planner_blocks.some((b: any) => b.gcal_event_id === loc.gcal_event_id), "local row gone");
+});
+
+test("checklist: a worked-on task is written with ◐ and survives the strip round trip", async () => {
+  G._setEnv((k) => (k === "GOOGLE_SA_JSON" ? KEY : undefined));
+  G.useAccount({ refreshToken: null, scope: { isSiteOwner: true, email: "berky@comewith.org" }, allowServiceAccount: true });
+  const reqs = fakeGoogle({ [CW]: [ev("w_1", D, 1, "Time block. planner_key: cw-admin")] });
+  const db = fakeDb({ planner_blocks: [{ gcal_event_id: "w_1", calendar_id: CW, planner_key: "cw-admin", start_at: iso(NOW + D), end_at: iso(NOW + D + H), owner_user_id: OWNER, source: "gcal", deleted_in_gcal: false }],
+    planner_block_tasks: [{ id: "LW", block_gcal_event_id: "w_1", task_source: "comewith", task_id: T1, position: 0, owner_user_id: OWNER, task_title_cache: "Book Signal", outcome: "worked" }],
+    tasks: [{ id: T1, title: "Book Signal", status: "todo", description: null, priority: null, due_date: null, task_assignments: [] }] });
+  const w = await rewriteBlocks(db, { user: db, admin: db } as any, OWNER, ["w_1"]);
+  assert.equal(w.written, 1);
+  const body = reqs.find((q) => q.method === "PATCH")!.body;
+  assert.match(body.description, /^◐ Book Signal — .* \(worked on\)/);
+  assert.equal(core.stripPlannerDecor(body.description), "Time block. planner_key: cw-admin");
+});
+
+test("a local block never reaches Google", async () => {
+  G._setEnv((k) => (k === "GOOGLE_SA_JSON" ? KEY : undefined));
+  const reqs = fakeGoogle({});
+  const db = fakeDb(seriesSeed());
+  await materializeLocal(db, OWNER, new Date(), 0, 2);
+  const id = db.T.planner_blocks[0].gcal_event_id;
+  db.T.planner_block_tasks.push({ id: "LL", block_gcal_event_id: id, task_source: "comewith", task_id: T1, position: 0, owner_user_id: OWNER });
+  const w = await rewriteBlocks(db, { user: db, admin: db } as any, OWNER, [id]);
+  assert.equal(w.local, 1);
+  assert.equal(reqs.length, 0);
+});
+
+test("a teammate's account can only touch their own main calendar", async () => {
+  G._setEnv((k) => (k === "GOOGLE_OAUTH_CLIENT_ID" || k === "GOOGLE_OAUTH_CLIENT_SECRET" ? "x" : k === "GOOGLE_SA_JSON" ? KEY : undefined));
+  G.useAccount({ refreshToken: "rt", scope: { isSiteOwner: false, email: "martin@comewith.org" }, allowServiceAccount: false });
+  assert.equal(G.mode(), "oauth", "a service-account key never acts for a teammate");
+  assert.equal(G.allowed("martin@comewith.org"), true);
+  for (const bad of [CW, KEITH, "henry@comewith.org", core.plannerCalendarId(OWNER), "martin@gmail.com"]) assert.equal(G.allowed(bad), false, bad);
+  const reqs = fakeGoogle({});
+  await assert.rejects(G.patchDescription(KEITH, "x", "y"), (e: any) => e.code === "calendar_not_allowed");
+  const s: any = { id: S1, title: "Admin", planner_key: "admin", weekdays: [1, 3], start_time: "09:00", end_time: "11:00", starts_on: "2026-12-07", ends_on: null, active: true };
+  await assert.rejects(G.insertSeriesEvent(CW, core.seriesEventBody(s, "2026-12-07")), (e: any) => e.code === "calendar_not_allowed");
+  await assert.rejects(G.insertSeriesEvent("martin@comewith.org", { ...core.seriesEventBody(s, "2026-12-07"), attendees: [] } as any), (e: any) => e.code === "bad_insert");
+  assert.equal(reqs.length, 0, "every refusal happened before any request");
+  G.useAccount({ refreshToken: null, scope: { isSiteOwner: true, email: "berky@comewith.org" }, allowServiceAccount: true });
+});

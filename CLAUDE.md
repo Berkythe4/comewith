@@ -398,10 +398,25 @@ imported; 248 had to merge them. LEARNINGS §122.
 
 ## Block Planner (`planner.html`, `block-planner` fn, 258) — added 2026-12-04
 
-- **Google writes go through `engine.ts` / `google.ts` only, and only to the 4 calendars in
-  `core.ts` `ALLOWED_CALENDARS`** (mirrored by FK to `planner_calendars`). Body is
-  `{ description }` only, to the INSTANCE id, `sendUpdates=none`. Never add reminders, never edit
-  the series, never write a calendar not on the list - each is a tested refusal. §132.
+- **Google writes go through `engine.ts` / `google.ts` only, and only to calendars
+  `core.isAllowedFor()` passes**: Keith = the 4 in `ALLOWED_CALENDARS`; anyone else = ONLY their own
+  main calendar (calendar id == their @comewith.org sign-in email). Both locks are in code. A patch
+  body is `{ description }` only, to the INSTANCE id, `sendUpdates=none`. Never add reminders, never
+  edit a series, never write a calendar not allowed - each is a tested refusal. §132.
+- **The one INSERT (264): `google_push` puts a person's planner-only series on their own calendar**,
+  on a button press, body from `core.seriesEventBody()` (summary/description/start/end/recurrence/
+  reminders off), checked by `assertInsertBody()`. Once on Google, Google is the series' home: the
+  planner refuses to edit or delete it (change it in Google). Keith never pushes; his blocks are his.
+- **Every admin has a planner (264), Google optional.** A planner-only block is a
+  `planner_block_series` the function materializes into `planner_blocks` (`source='local'`,
+  calendar `planner:<user id>`, id `loc-<series>-<yyyymmdd>`); it never reaches Google. A Google
+  instance at the same start ADOPTS the local one (tasks move, local row goes). Past local blocks are
+  never touched - they are history. Per-person tokens: vault `planner_google_refresh_token:<uid>`.
+  First open = a 3-step walkthrough (blocks -> adding tasks -> Google, skippable), `planner_profiles.setup_step`.
+- **◐ "worked on, not done" (`planner_block_tasks.outcome='worked'`) KEEPS the link as history**;
+  carrying it on COPIES the task to the next block instead of moving it, so blocks-worked counts stay
+  true. A past ◐ link is history, not a plan (`planLinks()`); a link is resolved once the task sits
+  in a later block (`carriedOn()`), so the carryover prompt does not repeat.
 - **Blocks are a LAYER on the dashboard calendar, never rows in `events`.** §131.
 - **Every planner table is OWNER-only** (`owner_user_id = auth.uid()`): Keith's personal
   calendar is in there; master_admins do not see each other's planners.

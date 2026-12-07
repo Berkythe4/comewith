@@ -82,13 +82,36 @@ export function nextSameKey(blocks, block, nowIso) {
 }
 // Blocks that have ENDED (within `lookbackDays`) with open tasks. A prompt only:
 // nothing here moves anything.
+// A link is CARRIED when the same task also sits in a block that starts later:
+// it has a new home, so its old block no longer asks about it (264).
+export function carriedOn(link, links, blocks) {
+  const byId = new Map(blocks.map(b => [b.gcal_event_id, b]));
+  const mine = byId.get(link.block_gcal_event_id); if (!mine) return false;
+  return links.some(o => o !== link && o.task_source === link.task_source && o.task_id === link.task_id
+    && (byId.get(o.block_gcal_event_id)?.start_at || '') > mine.start_at);
+}
+// History, not a plan: a "worked on" link in a block that has ended (264).
+export function isHistory(link, blocksById, nowIso) {
+  if (link.outcome !== 'worked') return false;
+  const b = blocksById.get(link.block_gcal_event_id);
+  return !!b && b.end_at <= nowIso;
+}
+// The links that are PLANS (what "in a block" means): everything but history.
+export function planLinks(links, blocks, nowIso) {
+  const byId = new Map(blocks.map(b => [b.gcal_event_id, b]));
+  return links.filter(l => !isHistory(l, byId, nowIso));
+}
+// How many blocks a task was worked on in (◐), plus the one it was finished in.
+export function blocksWorked(links, key) {
+  return links.filter(l => taskKey(l.task_source, l.task_id) === key && (l.outcome === 'worked' || l.completed_at)).length;
+}
 export function carryoverPrompts(blocks, links, tasksByKey, nowIso, lookbackDays = 7) {
   const lb = linksByBlock(links);
   const floor = new Date(new Date(nowIso).getTime() - lookbackDays * 864e5).toISOString();
   const out = [];
   for (const b of blocks) {
     if (!b.planner_key || b.deleted_in_gcal || b.end_at > nowIso || b.end_at < floor) continue;
-    const open = (lb.get(b.gcal_event_id) || []).filter(l => !linkDone(l, tasksByKey));
+    const open = (lb.get(b.gcal_event_id) || []).filter(l => !linkDone(l, tasksByKey) && !carriedOn(l, links, blocks));
     if (open.length) out.push({ block: b, open, next: nextSameKey(blocks, b, nowIso) });
   }
   return out.sort((a, b) => a.block.end_at.localeCompare(b.block.end_at));
