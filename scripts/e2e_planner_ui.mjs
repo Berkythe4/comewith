@@ -392,6 +392,12 @@ try {
   check(await tm.locator('#sheet .lrow.w[data-link="LT"]').count() === 1, 'and the row says so');
   await tm.click('#sheet [data-close]');
   check(await tm.locator('.blk[data-blk="dev_1"] li.w').count() === 1, 'the block card shows ◐ for it');
+  await tm.click('.blk[data-blk="dev_1"] [data-worked="LT"]');
+  await settle(tm);
+  check(last('set_outcome').outcome === null && await tm.locator('.blk[data-blk="dev_1"] li.w').count() === 0, '◐ on the block card itself toggles it back');
+  await tm.click('.blk[data-blk="dev_1"] [data-worked="LT"]');
+  await settle(tm);
+  check(last('set_outcome').outcome === 'worked' && await tm.isHidden('#sheet'), 'and marks it again, without opening the block');
   await tm.selectOption('#fPlan', '');
   check(await tm.locator('.trow:has-text("Email Kim") .chip.worked').count() === 1, 'the task row counts the blocks it was worked on in');
   await tm.click('#setupBtn');

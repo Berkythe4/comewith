@@ -212,6 +212,10 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .slist li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; background: var(--surface-2); border-left: 4px solid var(--c); border-radius: 3px; font-size: 0.86rem; }
 .slist li .grow { flex: 1; min-width: 0; }
 .blk li.w { color: var(--amber); }
+.blk .chk.wk { opacity: .35; padding: 0 0 0 4px; font-size: .95em; }
+.blk li:hover .chk.wk, .blk .chk.wk:focus-visible { opacity: 1; }
+.blk .chk.wk.on { opacity: 1; color: var(--amber); }
+@media (hover: none) { .blk .chk.wk { opacity: .6; } }
 .lrow.w .tt::after { content: ' ◐ worked on'; color: var(--amber); font-size: 0.78rem; }
 .chip.worked { border-color: var(--amber); color: var(--amber); }
 </style>
@@ -710,7 +714,9 @@ function blockCard(b, tk, compact) {
     // the box is a button: done / re-open right here, without opening the block
     const w = !d && l.outcome === 'worked';
     const box = t ? `<button class="chk" data-ldone="${esc(l.id)}" title="${d ? 'Re-open' : w ? 'Worked on here, not finished. Tick to mark it done.' : 'Mark done'}" aria-label="${d ? 're-open' : 'mark done'}: ${esc(t.title)}">${d ? '☑' : w ? '◐' : '☐'}</button>` : (d ? '☑' : w ? '◐' : '☐');
-    return `<li class="${d ? 'd' : w ? 'w' : ''}">${box} ${esc(t?.title || l.task_title_cache || 'task')}</li>`;
+    // ◐ right on the card: "worked on it here, not finished" (264). Hidden once done.
+    const wb = t && !d ? ` <button class="chk wk${w ? ' on' : ''}" data-worked="${esc(l.id)}" title="${w ? 'Worked on here (not finished). Click to undo.' : 'Worked on it here, not finished: it stays open, carries to your next block, and this block counts toward it.'}" aria-label="${w ? 'undo worked on' : 'worked on, not finished'}: ${esc(t.title)}">◐</button>` : '';
+    return `<li class="${d ? 'd' : w ? 'w' : ''}">${box} ${esc(t?.title || l.task_title_cache || 'task')}${wb}</li>`;
   }).join('') + (compact && links.length > 3 ? `<li class="muted">+${links.length - 3} more</li>` : '');
   const flags = [b.deleted_in_gcal ? '<span style="color:var(--bad)">deleted in Google</span>' : '', b.write_error && !b.write_error.startsWith('pending') ? '<span style="color:var(--bad)" title="' + esc(b.write_error) + '">⚠ Google</span>' : '', b.moved_from_start_at ? '<span title="moved in Google Calendar">moved</span>' : ''].filter(Boolean).join(' ');
   return `<div class="blk${b.deleted_in_gcal ? ' gone' : ''}${past ? ' past' : ''}" style="--c:${calColor(b)}" data-blk="${esc(b.gcal_event_id)}" tabindex="0" role="button" aria-label="${esc(b.title)} ${esc(fmtBlockWhen(b))}, ${links.length} tasks">
