@@ -399,6 +399,17 @@ try {
   await settle(tm);
   check(last('set_outcome').outcome === 'worked' && await tm.isHidden('#sheet'), 'and marks it again, without opening the block');
   await tm.selectOption('#fPlan', '');
+  await settle(tm);
+  const wrow = tm.locator('.trow:has-text("Email Kim") [data-worked="LT"]');
+  check(await wrow.count() === 1 && (await wrow.getAttribute('class')).includes('on'), 'the task list has a ◐ worked button for a task in a block, showing it is on');
+  await wrow.click();
+  await settle(tm);
+  check(last('set_outcome').link_id === 'LT' && last('set_outcome').outcome === null, '◐ worked in the task list toggles the same link');
+  await tm.locator('.trow:has-text("Email Kim") [data-worked="LT"]').click();
+  await settle(tm);
+  check(last('set_outcome').outcome === 'worked', 'and back on');
+  check(await tm.locator('.trow:not(:has(.chip.inblk)) [data-worked]').count() === 0, 'tasks not in any block get no ◐ button');
+  await tm.selectOption('#fPlan', '');
   check(await tm.locator('.trow:has-text("Email Kim") .chip.worked').count() === 1, 'the task row counts the blocks it was worked on in');
   await tm.click('#setupBtn');
   check((await tm.textContent('#setup')).includes('My blocks') && (await tm.textContent('#setup')).includes('Admin'), '⚙ opens My blocks with their blocks and the Google step');

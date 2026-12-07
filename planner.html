@@ -586,6 +586,12 @@ function taskRow(t, idx) {
   const k = P.taskKey(t.source, t.id);
   const inB = (idx.get(k) || []).map(blockById).filter(Boolean).sort((a, b) => a.start_at.localeCompare(b.start_at));
   const over = t.due && t.due < today() && !t.done;
+  // ◐ from the task list (264): marks the block it is being worked in - the latest
+  // one that has started, else the next one coming up.
+  const nowI = nowIso();
+  const wBlk = t.done ? null : ([...inB].reverse().find(b => b.start_at <= nowI) || inB[0] || null);
+  const wLink = wBlk ? S.links.find(l => l.block_gcal_event_id === wBlk.gcal_event_id && P.taskKey(l.task_source, l.task_id) === k) : null;
+  const wOn = wLink?.outcome === 'worked';
   const chips = [
     `<span class="chip p-${esc(t.project)}">${esc(t.project)}</span>`,
     t.priority ? `<span class="chip ${t.priority === 'high' ? 'high' : ''}">${esc(t.priority)}</span>` : '',
@@ -601,6 +607,7 @@ function taskRow(t, idx) {
       ${S.tEdit === k ? taskEditor(t, k) : ''}</div>
     <div style="display:flex;flex-direction:column;gap:4px">
       <button class="btn tiny" data-pick="${esc(k)}" title="Add to a block (keyboard friendly)">+ block</button>
+      ${wLink ? `<button class="btn tiny${wOn ? ' on' : ''}" data-worked="${esc(wLink.id)}" title="${esc(wOn ? `Worked on in ${wBlk.title} ${fmtBlockWhen(wBlk)} (not finished). Click to undo.` : `Worked on it in ${wBlk.title} ${fmtBlockWhen(wBlk)}, not finished: it stays open, carries to your next block, and that block counts toward it.`)}">◐ worked</button>` : ''}
       <button class="btn tiny${t.done ? ' on' : ''}" data-tdone="${esc(k)}" title="${t.done ? 'Re-open this task' : 'Mark this task done (in the dashboard and on every block checklist)'}">${t.done ? '↺ reopen' : '✓ done'}</button>
       ${S.avail[t.source]?.available !== false ? `<button class="btn tiny ghost" data-tedit="${esc(k)}" title="Edit title, details, due date, priority">edit</button>` : ''}</div></div>`;
 }
