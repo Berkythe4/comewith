@@ -414,6 +414,11 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **Not connected = documented no-op** (`planner_state.last_sync_status`), writes stored as
   pending and caught up by the next sync's checklist reconcile.
 - **A new task source is an adapter (`adapters.ts`), not a migration.** JSD is stubbed on purpose.
+- **The team sees WHO planned a task and WHEN, through `planner_task_plans()` only (263).** Keith's
+  call, 2026-12-07: block title + start/end of real blocks (`planner_key`, not deleted), Come With tasks,
+  admins only. Never widen it to descriptions, calendar ids or context events, and never loosen the
+  owner-only RLS on the planner tables to get there. Only the block's owner moves/removes (via the
+  edge function); the Tasks board's Planned column and the pop-out's blocks filter are the two readers.
 
 ## Mailing segments (brand delineation)
 
