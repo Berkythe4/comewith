@@ -2060,3 +2060,13 @@ blocks as a layer (LEARNINGS §131-132). Docs: `docs/planner/`.
 **Backlog.** JSD Ops task adapter once JSD Ops has a task list; FFBJ adapter when its tool
 exists (no migration needed - `task_source` is free text); Juicy as a second planner owner
 (`owner_user_id` is already on every row).
+
+### 2026-12-07 (desktop)
+
+**Done - finance import through 12/5 + fixes it exposed.** `ingest-finance` v22 (a re-push never
+re-classifies curated rows), 261 (autolink knows Consulting), 262 (cash reserve ties to the bank).
+Gear moved to the Consulting ledger (Keith owns it); stolen units retired. LEARNINGS §135-139.
+
+**Backlog.** A `stolen` equipment status; an investment record for Consulting (JSD Drip) if Keith
+wants it on the site; import Simplifi's Excluded rows as a standing step.
+

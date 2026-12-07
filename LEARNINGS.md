@@ -3347,3 +3347,49 @@ heredoc-escape trap (CLAUDE.md) bit three times more: `\n` in dashboard JS becam
 `\t` in a Windows path in a doc became a tab, and the sentence recording those two was itself
 mangled the same way when first written. Write anything with backslashes through the editor tools.
 
+
+## Section 135 — A feed's re-push must not re-decide what the site has curated (ingest-finance v21/v22, 2026-12-07)
+
+The planner sends every Come With row on every push, and `ingest-finance` S0 updated matched rows
+in place with the sender's whole record. The sender only knows its card feed: it sent
+`funded_by='owner'` + `event_na=true` for every row, so the first push of the day reset 16 Hulaween
+rows that the site had filed as Consulting (`business`) and against an event. Restored from
+`audit_log`. Rule: once a row is event-linked or settled, the site owns its classification
+(funded_by, event_na) and its wording (vendor, category, description); a refresh may only update
+what the feed is the authority on. Tested both ways (a row with no event still takes the sender's
+funded_by).
+
+## Section 136 — "Add a ledger = audit every writer" includes the nightly jobs (261, 2026-12-07)
+
+244 added the `consulting` ledger and audited the dashboard's selects, but the nightly
+`autolink_data()` derived the ledger from the event's series with a two-way CASE (DI or Come With),
+so every night it moved Consulting's rows back to `come_with`, silently. A value set by a person is
+not safe while any scheduled job derives the same column. Grep the functions (`pg_get_functiondef`),
+not only the UI, when a column gains a value.
+
+## Section 137 — A cash view must count money by the account it left, not by the books it is filed on (262, 2026-12-07)
+
+`v_cash_position` filtered spend by ledger, so the $150 DI #3 Meta ad, paid from Come With's
+Bluevine but filed on the DI books, never left Come With's cash: the reserve read $150 above the bank.
+Cash follows `cash_source`; the ledger says whose cost it is. 262 adds bank-paid DI rows with an
+import hash (so hand-entered DI costs paid from the DI account are not double-counted). The reserve
+now ties to Bluevine to the cent, which is the check.
+
+## Section 138 — Simplifi exports leave out Excluded transactions (2026-12-07)
+
+Keith marks work charges "Excluded" in Simplifi so they stay out of his personal budget, and every
+Simplifi export omits them. Seven rows ($19,527: the $13,697.90 B&H replacement rig, the DJM-V10,
+two JSD Drip payments) were invisible to the import, so the books looked complete when they were
+not. Rule: when something Keith remembers is "not in the export", ask for an export of the Excluded
+rows before concluding it was paid another way.
+
+## Section 139 — Who owns it decides the books: gear is Keith's (Consulting); Dance Infusion is ELA's (2026-12-07)
+
+Keith's calls. (1) The gear belongs to Keith, not Come With LLC; it sits with his sole proprietorship
+(the `consulting` ledger) and is rented to the LLC. With a single-member LLC the rent is a wash for
+tax, but it keeps ownership clear if Martin/Henry/Janelle ever become members. (2) Dance Infusion's
+money flows through the Emerging Leaders Alliance, so for tax it is ELA's fundraiser: the site's
+`dance_infusion` ledger is an operating book for running the event, not a Come With tax book, and
+Keith's own money into it is a possible charitable gift to ELA (pending its 501(c)(3) status and an
+acknowledgment letter). The site's "founder money = sponsorship, never a donation" (§125) is a
+display rule for the benefit's pages; it does not decide the tax treatment.

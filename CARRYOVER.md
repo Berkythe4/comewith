@@ -1,3 +1,61 @@
+# Carryover - 2026-12-07 (finance import + 2026 tax review - DESKTOP, Standard Close)
+
+**Closed 2026-12-07 on the DESKTOP.** All on `master`, pushed. `ingest-finance` deployed twice (v21,
+v22). No branch held.
+
+## State summary
+- **Migrations: repo and prod both top out at 262** (261 autolink knows the Consulting ledger;
+  262 the cash reserve counts DI costs paid from Come With's bank, and settles the Lost Lands $900
+  and Henry's 10/08 $100).
+- **Prod invariants:** all five financial views 401 (`check_financial_views.py`); anon sweep clean;
+  post_apply 0 FAIL. Come With cash reserve **$1,153.74 = Bluevine** (12/3 less Janelle's $400).
+- **LEARNINGS latest: §139** (§135-139 this session). Roles unchanged.
+- Working tree still carries the other machines' uncommitted files. **Never `git commit -a`.**
+
+## This session shipped (2026-12-07)
+- **Finance import through 12/5** (planner `scripts/run_finance.py`: Simplifi + Bluevine; PayPal not
+  needed) + Janelle's $400 (Nov + Dec retainer). Personal review queue empty.
+- **`ingest-finance` v21/v22:** a re-push no longer resets `funded_by`/`event_na` on event-linked
+  costs, nor vendor/category/description on settled or event-linked ones (the first push reset 19
+  Hulaween/DI rows; restored from `audit_log`). 26 tests. LEARNINGS §135.
+- **261:** nightly `autolink_data()` was rewriting Consulting rows back to `come_with`. §136.
+- **262:** `v_cash_position` counts `dance_infusion` costs paid from Come With's bank (the 10/16
+  $150 Meta ad). §137.
+- **Data (scratchpad SQL, dry-run first, no migration):** Lost Lands $900 = Keith's fee; Henry
+  $100 10/08 -> Frick Frack; Keith $100 9/08 duplicate retired with its refund; Tst*signal 11/7 + 11/16
+  personal (removed); Enterprise $120 -> Hulaween/Consulting (eaten); $6 Hulaween toll de-duplicated.
+- **Gear is Keith's, not Come With LLC's (Keith, 12/7).** All 2026 gear moved to / booked on the
+  `consulting` ledger, category Equipment, description "Owned by Keith (Come With Consulting), rented
+  to Come With LLC": Sweetwater CDJ-3000 x2 + stand (moved from come_with), B&H 8/28 $13,697.90,
+  9/8 x2, 10/6 DJM-V10 + case, 10/17, Apple 5/1. Phone (Verizon) split in thirds: $369.44 each on
+  come_with and consulting. §139.
+- **Stolen 8/16:** 7 units retired in `equipment_inventory` with "STOLEN 2026-08-16 ... complaint
+  6518" (D002, D003, D004, A002, A003, S001, S002). No `stolen` status exists, so `retired`. Keith
+  will rework the list himself (KRK monitor + Wave 8 stands not mapped).
+- **DI money final (from the DI/ELA Bluevine export):** Keith's closing founder sponsorship became
+  **$500 paid** (11/25 $3,500 in by mistake, $3,000 back 11/30); DI #2 "Berky" $400 = Keith's own
+  **Champion**, paid (card 2/05, Zeffy to ELA NYC $405). The MS Society **$1,965 was paid 12/01**.
+- **8 rows pushed to Come With** (7 gig-day rides/tolls + a Google charge). Simplifi exports
+  silently omit Excluded rows (§138): 7 were found that way.
+- **2026 tax review** lives in the planner, local and private: `planner/data/tax_2026/` (builders,
+  `decisions.json`, `refresh_site.sh`, README) -> `planner/data/2026_Tax_Review.html` + `.xlsx`.
+  Never commit or publish it.
+
+## Tomorrow's default
+1. **DI #3 still owes Shane Fonda $500** (Frick Frack, expense `63bb906f`, accrued) and the DI
+   Bluevine holds **$104.68**. Ask Keith how it is paid; record it when it is.
+2. Record the DI Bluevine items that cleared (Zeffy $770 on 11/23, MS Society $1,965 on 12/01,
+   interest) against the DI #3 audit; then the impact report.
+3. Keith: B&H item lists (to itemize the Equipment rows + the equipment list); ELA's 501(c)(3)
+   status + a 2026 acknowledgment letter for his DI money ($3,312.44).
+
+## Parked / next
+- Equipment list cleanup (Keith, separately). A real `stolen` status would need a CHECK change.
+- JSD Drip investment ($3,518: International Inc x2, Top Notch, the $1,350 Hulaween fee) is in
+  the planner only; the site has no investment record (offered, not asked for).
+
+---
+
 # Carryover - 2026-12-04 (Block Planner sprint - DESKTOP, Standard Close)
 
 **Closed 2026-12-04 on the DESKTOP.** All on `master`, pushed and deployed (Netlify +

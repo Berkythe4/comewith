@@ -378,6 +378,14 @@ imported; 248 had to merge them. LEARNINGS §122.
   Come With's bank paid it.** `v_cash_position` counts it (248), and Consulting then owes
   Come With. Keith settles that by offset: mark personal-card Come With costs of the same
   total `reimbursed_at`, with the reason on every row involved. LEARNINGS §122.
+- **The gear is Keith's, not Come With LLC's (Keith, 2026-12-07).** Equipment purchases go on the
+  `consulting` ledger, category Equipment, described "Owned by Keith (Come With Consulting), rented to
+  Come With LLC". Never file a gear purchase on `come_with`. LEARNINGS §139.
+- **Dance Infusion is ELA's fundraiser for tax** (its money flows through the Emerging Leaders
+  Alliance). The `dance_infusion` ledger is an operating book for running the event, not a Come With
+  tax book. "Founder money = sponsorship" (§125) is a display rule, not a tax ruling. §139.
+- **Simplifi exports omit rows Keith marks Excluded** (most big work purchases). When a payment is
+  "not in the export", ask for the Excluded rows. §138.
 - **Barter is income.** Work paid in kind (Hulaween's $1,350 joggers rev-share buy-in) is
   invoiced and recorded as PAID with method `other` / reference "In kind", not comped to
   $0. LEARNINGS §118.
