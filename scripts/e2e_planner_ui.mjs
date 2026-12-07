@@ -159,8 +159,13 @@ try {
   // the two panes split the window in half, both on screen
   const th = (await page.locator('#tasksPane').boundingBox()), bh = (await page.locator('#blocksPane').boundingBox());
   check(Math.abs(th.height - bh.height) < 4 && bh.y + bh.height <= 860 + 1, `pop-out: tasks and blocks each take half (${Math.round(th.height)} / ${Math.round(bh.height)} px)`);
+  await page.selectOption('#fPlan', 'planned');
+  check(await page.locator('.trow').count() === 4, 'blocks filter "in a block": only the 4 planned tasks');
+  check(await page.locator('.tlist >> text=3 not in any block').count() === 1, 'and it says how many unplanned it hid');
+  await page.selectOption('#fPlan', 'unplanned');
   await page.click('[data-showplanned]');
   check(await page.locator('.trow').count() === 7, '"show" brings the planned ones back (7 open)');
+  check((await page.inputValue('#fPlan')) === '', 'and resets the blocks filter to any');
   // owner filter is a multi-select
   await page.click('#fOwnerSum');
   await page.check('#fOwnerPop [data-owner="Keith"]');
@@ -241,6 +246,18 @@ try {
   await page.click('[data-pkb="adm_next"]');
   await settle(page);
   check(last('move').link_ids.join() === 'L4' && last('move').to_block_id === 'adm_next', 're-home moves the deleted block\'s task');
+
+  // ☰ tasks on a block card filters the task list to that block, overriding the other filters
+  await page.selectOption('#fPlan', 'unplanned');
+  await page.click('.blk[data-blk="dev_1"] [data-fblk]');
+  check(await page.isHidden('#sheet'), '☰ tasks does not open the block sheet');
+  check(await page.isVisible('#bFilter') && (await page.textContent('#bFilter')).includes('Dev'), 'a bar names the block being shown');
+  const devN = state.links.filter(l => l.block_gcal_event_id === "dev_1").length;
+  const dTitles = await page.locator('.trow .tt').allTextContents();
+  check(dTitles.length > 0 && dTitles.length <= devN, `only that block's tasks show, even with "not in a block" set (${dTitles.join(', ')})`);
+  await page.click('[data-bfclear]');
+  check(await page.isHidden('#bFilter'), '✕ all tasks clears the block filter');
+  await page.selectOption('#fPlan', '');
 
   // block sheet: complete, reorder, estimate, inline edit, remove
   await page.click('.blk[data-blk="dev_1"]');

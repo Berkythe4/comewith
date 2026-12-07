@@ -83,6 +83,10 @@ test('task filters', () => {
   assert.deepEqual(ids({ due: 'overdue' }), ['1']);
   assert.deepEqual(ids({ due: 'week' }), ['1', '3']);
   assert.deepEqual(ids({ unplanned: true }), ['1', '3']);
+  assert.deepEqual(ids({ plan: 'unplanned' }), ['1', '3']);
+  assert.deepEqual(ids({ plan: 'planned' }), ['2']);
+  assert.deepEqual(ids({ block: 'b1' }), ['2']);
+  assert.deepEqual(ids({ block: 'nope' }), []);
   assert.deepEqual(ids({ q: 'thirty' }), ['2']);
   assert.deepEqual(P.sortTasks(T).map(t => t.id), ['1', '2', '3']);
 });

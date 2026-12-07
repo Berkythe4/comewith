@@ -103,6 +103,7 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .filters { display: flex; gap: 5px; flex-wrap: wrap; padding: 7px 10px; border-bottom: 1px solid var(--border); }
 .filters input[type=search] { flex: 1 1 140px; }
 .filters select { flex: 0 1 auto; font-size: 0.82rem; padding: 4px 5px; }
+.filters.dim { opacity: .45; }
 .filters label { font-size: 0.8rem; display: flex; gap: 4px; align-items: center; color: var(--mid); }
 /* multi-select owner filter: a dropdown of tick boxes */
 .dd { position: relative; }
@@ -128,6 +129,9 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .chip.high { background: var(--red); color: #140A17; border-color: var(--red); }
 .chip.over { border-color: var(--bad); color: var(--bad); }
 .chip.inblk { border-style: dashed; }
+.bfilter { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 0.82rem; background: rgba(232,74,134,.08); }
+.bfilter .grow { flex: 1; min-width: 0; }
+.blk .bm .ftasks { font-size: 0.72rem; padding: 0 5px; line-height: 1.5; }
 .empty { padding: 14px 10px; color: var(--mid); font-size: 0.85rem; }
 .flag { border: 1px dashed var(--amber); color: var(--amber); padding: 10px; margin: 10px; font-size: 0.85rem; border-radius: 3px; }
 
@@ -240,10 +244,11 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
           <select id="fDue" title="Due"><option value="">due: any</option><option value="overdue">overdue</option><option value="week">due ≤ 7 days</option><option value="none">no due date</option></select>
           <details class="dd" id="fOwnerDD" title="Owner (assignee) - tick any number"><summary id="fOwnerSum">owner ▾</summary><div class="dd-pop" id="fOwnerPop"></div></details>
           <label><input type="checkbox" id="fHideDone" checked /> hide done</label>
-          <label title="Tasks you've already put in a block are hidden"><input type="checkbox" id="fUnplanned" /> hide tasks already in a block</label>
+          <select id="fPlan" title="Planned = the task sits in at least one block"><option value="">blocks: any</option><option value="unplanned">not in a block</option><option value="planned">in a block (planned)</option></select>
         </div>
         <div class="bulk hidden" id="bulkBar"><span id="bulkN"></span><span class="spacer"></span>
           <button class="btn tiny red" id="bulkAdd">Add to block…</button><button class="btn tiny ghost" id="bulkClear">clear</button></div>
+        <div class="bfilter hidden" id="bFilter"></div>
         <div class="tlist" id="tlist"></div>
       </div>
     </section>
@@ -318,12 +323,14 @@ const S = {
   // Top-to-bottom list is the default (Keith, 2026-12-04: the grid is too compact).
   // 'view2' so an older remembered 'grid' does not override that once.
   view: saved.view2 || 'list',
-  f: { q: '', project: '', priority: '', due: '', owners: [], hideDone: true, unplanned: saved.unplanned !== false },
+  f: { q: '', project: '', priority: '', due: '', owners: [], hideDone: true, block: null,
+       // 'unplanned' stays the default; a pre-12-07 remembered 'unplanned: false' means any.
+       plan: saved.plan !== undefined ? saved.plan : (saved.unplanned === false ? '' : 'unplanned') },
   tEdit: null,      // task-list row being edited (task key)
   sel: new Set(), open: null, editing: null, dismissed: new Set(saved.dismissed || []),
   syncing: false, collapsed: !!saved.collapsed,
 };
-const persist = () => { try { localStorage.setItem(LS, JSON.stringify({ view2: S.view, span: S.span, unplanned: S.f.unplanned, collapsed: S.collapsed, dismissed: [...S.dismissed].slice(-200) })); } catch { /* private window */ } };
+const persist = () => { try { localStorage.setItem(LS, JSON.stringify({ view2: S.view, span: S.span, plan: S.f.plan, collapsed: S.collapsed, dismissed: [...S.dismissed].slice(-200) })); } catch { /* private window */ } };
 const shownDays = () => P.visibleDays(S.anchor, S.span);
 const tasksByKey = () => { const m = new Map(); for (const src of Object.keys(S.tasks)) for (const t of S.tasks[src]) m.set(P.taskKey(t.source, t.id), t); return m; };
 const blockById = (id) => S.blocks.find(b => b.gcal_event_id === id);
@@ -584,11 +591,12 @@ function readEditor(form, t) {
 // Say what the filters removed, and name the "already in a block" share on its
 // own so a short list never reads as "that's all there is".
 function hiddenNote(list, idx, hidden) {
-  if (!hidden) return '';
-  const planned = S.f.unplanned ? P.filterTasks(list, { ...S.f, unplanned: false }, idx, today()).filter(t => (idx.get(P.taskKey(t.source, t.id)) || []).length).length : 0;
-  const other = hidden - planned;
+  if (!hidden || S.f.block) return '';
+  // what the plan filter alone removed (the other filters still applied)
+  const byPlan = S.f.plan && !S.f.block ? P.filterTasks(list, { ...curFilter(), plan: '' }, idx, today()).length - (list.length - hidden) : 0;
+  const other = hidden - byPlan;
   const bits = [];
-  if (planned) bits.push(`${planned} already in a block <button class="btn tiny ghost" data-showplanned>show</button>`);
+  if (byPlan) bits.push(`${byPlan} ${S.f.plan === 'unplanned' ? 'already in a block' : 'not in any block'} <button class="btn tiny ghost" data-showplanned>show</button>`);
   if (other) bits.push(`${other} hidden by the other filters`);
   return `<div class="empty small">${bits.join(' · ')}</div>`;
 }
@@ -602,6 +610,17 @@ function renderOwnerFilter(names) {
   const n = S.f.owners.length;
   $('fOwnerSum').textContent = n === 0 ? 'owner ▾' : n === 1 ? `${S.f.owners[0]} ▾` : `${n} owners ▾`;
   $('fOwnerDD').classList.toggle('active', n > 0);
+}
+// Filtering to one block is an explicit "show me these": it overrides project /
+// priority / due / owner / planned, keeping only search and hide-done.
+function curFilter() { return S.f.block ? { q: S.f.q, hideDone: S.f.hideDone, block: S.f.block } : S.f; }
+function filterToBlock(id) {
+  const b = blockById(id); if (!b) return;
+  const src = S.links.find(l => l.block_gcal_event_id === id)?.task_source;
+  S.f.block = id; S.collapsed = false; S.sel.clear();
+  if (src && src !== S.tab && S.tasks[src]) { S.tab = src; loadTasks(src).then(renderTasks).catch(err => toast(err.message, 'err')); }
+  closeSheets(); renderTasks();
+  $('tlist').scrollTop = 0;
 }
 function renderTasks() {
   $('tasksPane').classList.toggle('collapsed', S.collapsed);
@@ -625,12 +644,20 @@ function renderTasks() {
     $('tlist').innerHTML = '<div class="empty">Loading tasks…</div>';
   } else {
     const idx = P.taskBlockIndex(S.links);
-    const shown = P.sortTasks(P.filterTasks(list, S.f, idx, today()));
+    // a block's own order beats due-date order when filtered to it
+    const fb = S.f.block;
+    const pos = fb ? new Map(S.links.filter(l => l.block_gcal_event_id === fb).map(l => [P.taskKey(l.task_source, l.task_id), l.position])) : null;
+    const filtered = P.filterTasks(list, curFilter(), idx, today());
+    const shown = fb ? filtered.sort((a, x) => (pos.get(P.taskKey(a.source, a.id)) ?? 0) - (pos.get(P.taskKey(x.source, x.id)) ?? 0)) : P.sortTasks(filtered);
     const hidden = list.length - shown.length;
     $('tlist').innerHTML = shown.length
       ? shown.map(t => taskRow(t, idx)).join('') + hiddenNote(list, idx, hidden)
       : `<div class="empty">No tasks match.</div>` + hiddenNote(list, idx, hidden);
   }
+  const fbB = S.f.block && blockById(S.f.block);
+  $('bFilter').classList.toggle('hidden', !fbB);
+  $('bFilter').innerHTML = fbB ? `<span class="grow">Only tasks in <b>${esc(fbB.title)}</b> · ${esc(fmtBlockWhen(fbB))}</span><button class="btn tiny" data-blkopen="${esc(fbB.gcal_event_id)}">open block</button><button class="btn tiny ghost" data-bfclear>✕ all tasks</button>` : '';
+  document.querySelector('.filters').classList.toggle('dim', !!fbB);
   $('bulkBar').classList.toggle('hidden', !S.sel.size);
   $('bulkN').textContent = `${S.sel.size} selected`;
 }
@@ -655,7 +682,7 @@ function blockCard(b, tk, compact) {
   const flags = [b.deleted_in_gcal ? '<span style="color:var(--bad)">deleted in Google</span>' : '', b.write_error && !b.write_error.startsWith('pending') ? '<span style="color:var(--bad)" title="' + esc(b.write_error) + '">⚠ Google</span>' : '', b.moved_from_start_at ? '<span title="moved in Google Calendar">moved</span>' : ''].filter(Boolean).join(' ');
   return `<div class="blk${b.deleted_in_gcal ? ' gone' : ''}${past ? ' past' : ''}" style="--c:${calColor(b)}" data-blk="${esc(b.gcal_event_id)}" tabindex="0" role="button" aria-label="${esc(b.title)} ${esc(fmtBlockWhen(b))}, ${links.length} tasks">
     <div class="bt">${esc(b.title)}</div>
-    <div class="bm"><span>${esc(P.etTime(b.start_at))}–${esc(P.etTime(b.end_at))}</span><span>${links.length ? `${open}/${links.length} open` : ''} ${flags}</span></div>
+    <div class="bm"><span>${esc(P.etTime(b.start_at))}–${esc(P.etTime(b.end_at))}</span><span>${links.length ? `${open}/${links.length} open <button class="btn tiny ghost ftasks" data-fblk="${esc(b.gcal_event_id)}" title="Show only this block's tasks in the task list, to edit them">☰ tasks</button>` : ''} ${flags}</span></div>
     ${items ? `<ul>${items}</ul>` : ''}
     ${load.pct != null ? `<div class="load" title="${load.assigned} of ${load.capacity} min estimated${load.unestimated ? `, ${load.unestimated} without an estimate` : ''}"><i class="${load.pct > 100 ? 'over' : ''}" style="width:${Math.min(100, load.pct)}%"></i></div>` : ''}
   </div>`;
@@ -735,7 +762,7 @@ function renderSheet() {
       </div>
       ${load.pct != null ? `<div class="load" style="height:6px;margin-bottom:8px"><i class="${load.pct > 100 ? 'over' : ''}" style="width:${Math.min(100, load.pct)}%"></i></div>` : ''}
       <div id="lrows">${rows || '<div class="empty">No tasks yet. Drag one here from the task list, or use “+ block”.</div>'}</div>
-      ${b.planner_key && !b.deleted_in_gcal ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn tiny" data-addhere="${esc(b.gcal_event_id)}">+ Add tasks…</button>${b.write_error ? `<button class="btn tiny" data-rewrite="${esc(b.gcal_event_id)}">Retry Google write</button>` : ''}</div>` : ''}
+      ${b.planner_key && !b.deleted_in_gcal ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn tiny" data-addhere="${esc(b.gcal_event_id)}">+ Add tasks…</button>${links.length ? `<button class="btn tiny" data-fblk="${esc(b.gcal_event_id)}" title="Filter the task list to these tasks">☰ Show in task list</button>` : ''}${b.write_error ? `<button class="btn tiny" data-rewrite="${esc(b.gcal_event_id)}">Retry Google write</button>` : ''}</div>` : ''}
       ${b.description_base ? `<details style="margin-top:12px"><summary class="muted small">original description</summary><pre class="small muted" style="white-space:pre-wrap;margin-top:4px">${esc(b.description_base)}</pre></details>` : ''}
     </div>`;
 }
@@ -817,7 +844,10 @@ document.addEventListener('click', (e) => {
   if (q('[data-ownerclear]')) { S.f.owners = []; renderTasks(); return; }
   // clicking anywhere outside the owner dropdown closes it
   if (!q('#fOwnerDD')) $('fOwnerDD')?.removeAttribute('open');
-  if (q('[data-showplanned]')) { S.f.unplanned = false; $('fUnplanned').checked = false; persist(); renderTasks(); return; }
+  if (q('[data-showplanned]')) { S.f.plan = ''; $('fPlan').value = ''; persist(); renderTasks(); return; }
+  if ((el = q('[data-fblk]'))) { e.stopPropagation(); filterToBlock(el.dataset.fblk); return; }
+  if (q('[data-bfclear]')) { S.f.block = null; renderTasks(); return; }
+  if ((el = q('[data-blkopen]'))) { openSheet(el.dataset.blkopen); return; }
   if ((el = q('[data-tedit]'))) { S.tEdit = S.tEdit === el.dataset.tedit ? null : el.dataset.tedit; renderTasks(); setTimeout(() => document.querySelector('[data-tform] [data-tf=title]')?.focus(), 0); return; }
   if (q('[data-tcancel]')) { S.tEdit = null; renderTasks(); return; }
   if ((el = q('[data-tcleardue]')) || (el = q('[data-tsave]'))) {
@@ -857,7 +887,7 @@ document.addEventListener('change', (e) => {
   const fmap = { fProject: 'project', fPriority: 'priority', fDue: 'due' };
   if (fmap[t.id]) { S.f[fmap[t.id]] = t.value; renderTasks(); return; }
   if (t.id === 'fHideDone') { S.f.hideDone = t.checked; renderTasks(); return; }
-  if (t.id === 'fUnplanned') { S.f.unplanned = t.checked; persist(); renderTasks(); return; }
+  if (t.id === 'fPlan') { S.f.plan = t.value; persist(); renderTasks(); return; }
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'fQ') { S.f.q = e.target.value; renderTasks(); }
@@ -967,7 +997,7 @@ async function boot() {
   (S.status.calendars || []).forEach(c => { S.cals[c.calendar_id] = c; });
   Object.entries(S.status.adapters || {}).forEach(([k, v]) => { S.avail[k] = v; });
   $('fHideDone').checked = S.f.hideDone;
-  $('fUnplanned').checked = S.f.unplanned;
+  $('fPlan').value = S.f.plan;
   render();
   await Promise.all([loadBlocks().catch(e => toast('Blocks: ' + e.message, 'err')), loadTasks('comewith').catch(e => toast('Tasks: ' + e.message, 'err'))]);
   const deep = params.get('block');

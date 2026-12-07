@@ -114,7 +114,13 @@ export function filterTasks(tasks, f, index, today) {
     if (f.due === 'overdue' && !(t.due && t.due < today && !t.done)) return false;
     if (f.due === 'week' && !(t.due && t.due <= weekEnd)) return false;
     if (f.due === 'none' && t.due) return false;
-    if (f.unplanned && (index.get(taskKey(t.source, t.id)) || []).length) return false;
+    // plan: 'unplanned' = not in any block, 'planned' = in at least one block.
+    // (unplanned: true is the pre-2026-12-07 spelling of plan: 'unplanned'.)
+    const inBlocks = index.get(taskKey(t.source, t.id)) || [];
+    const plan = f.plan || (f.unplanned ? 'unplanned' : '');
+    if (plan === 'unplanned' && inBlocks.length) return false;
+    if (plan === 'planned' && !inBlocks.length) return false;
+    if (f.block && !inBlocks.includes(f.block)) return false;
     if (q && !`${t.title} ${t.notes || ''} ${t.context || ''} ${t.project}`.toLowerCase().includes(q)) return false;
     return true;
   });
