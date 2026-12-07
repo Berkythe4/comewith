@@ -201,6 +201,12 @@ async function placeRow(db: any, r: Row, dry: boolean) {
     // Jennifer sends the cash date; this row's `date` is when it was incurred
     // and belongs to the site. See the header.
     if (mine.event_id || mine.settled_at) delete patch.date;
+    // A settled or event-linked row is the site's curation: settledPatch keeps its
+    // vendor/category/description, so a later refresh must not overwrite them with
+    // the bank's wording ("ACH payment to ...") either.
+    if (mine.event_id || mine.settled_at) {
+      delete patch.vendor; delete patch.category; delete patch.description;
+    }
     // Nor re-classify it. Once a cost is filed against an event the site has
     // decided what it is (Consulting's personal-card costs are funded_by
     // 'business', 248), and the sender only knows its own feed. Re-sending

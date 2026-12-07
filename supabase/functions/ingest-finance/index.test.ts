@@ -357,6 +357,24 @@ test("S0: a re-push never re-classifies a cost the site has filed against an eve
   assert.equal(row.ledger, "consulting", "and its books are not changed");
 });
 
+test("S0: a settled cost keeps the site's vendor, category and description", async () => {
+  // settledPatch never touches them ("its own curation - kept"); S0 must not undo that
+  // on the next push by writing the bank's "ACH payment to ..." wording over them.
+  const db = fakeDb([{ id: "fee", date: "2026-09-21", amount: 900, vendor: "Berky",
+                       category: "Contractors", description: "Junxion DJ fee",
+                       external_ref: "bank-900", settled_at: "2026-09-30", status: "paid",
+                       event_id: null, deleted_at: null, ledger: "come_with" }]);
+  await pushWith(db, [{ external_ref: "bank-900", date: "2026-09-30", amount: 900, kind: "expense",
+      vendor: "ACH payment to Keith Berkman", category: "Operations", description: null,
+      cash_source: "bank" }]);
+  const row = db.tables.expenses[0];
+  assert.equal(row.vendor, "Berky");
+  assert.equal(row.category, "Contractors");
+  assert.equal(row.description, "Junxion DJ fee");
+  assert.equal(row.date, "2026-09-21");
+  assert.equal(row.cash_source, "bank", "where the money moved still comes from the sender");
+});
+
 test("S0: a cost with no event still takes the sender's funded_by", async () => {
   const db = fakeDb([{ id: "oh", date: "2026-11-10", amount: 14.14, vendor: "Splice",
                        external_ref: "card-2", event_id: null, event_na: true,
