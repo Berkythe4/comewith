@@ -20,7 +20,7 @@ async function checklistItems(ctx: AdapterCtx, links: any[], asAdmin: boolean): 
   const tasks = new Map<string, PlannerTask>();
   for (const [src, ids] of bySource) {
     const a = ADAPTERS[src];
-    if (!a || !a.status().available) continue;
+    if (!a || !a.status(ctx).available) continue;
     (await a.get(ctx, ids, asAdmin)).forEach((t) => tasks.set(`${src}:${t.id}`, t));
   }
   const items = links.map((l) => {

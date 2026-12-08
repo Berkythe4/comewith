@@ -428,7 +428,13 @@ imported; 248 had to merge them. LEARNINGS §122.
   are blocked by the org's Secure-by-Default policy; `GOOGLE_SA_JSON` still wins if ever set.
 - **Not connected = documented no-op** (`planner_state.last_sync_status`), writes stored as
   pending and caught up by the next sync's checklist reconcile.
-- **A new task source is an adapter (`adapters.ts`), not a migration.** JSD is stubbed on purpose.
+- **A new task source is an adapter (`adapters.ts`), not a migration.** JSD Ops is linked (2026-12-08, §143): the
+  `jsdops` adapter calls JSD's five `public.jsd_planner_*` functions with JSD's public key + a planner key that acts as Keith
+  in JSD (secrets `JSD_OPS_URL` / `JSD_OPS_PUBLISHABLE_KEY` / `JSD_OPS_PLANNER_KEY`; JSD keeps only its SHA-256). **Site owner's
+  planner only** (`ctx.isSiteOwner`): nobody else's planner may read or write JSD tasks with Keith's key. After every write action
+  and every cron sync, `jsdmirror.ts` sends JSD a COPY of the owner's planner blocks (-60..+60 days, planner_key only, no
+  descriptions); it never fails the request (`jsd_mirror` in the reply). JSD only displays the copy. Key made / replaced from the
+  jsd-ops repo: `node scripts/planner/link-comewith.mjs <JSD user id>`; turned off in JSD (`core.planner_bridge_revoke`).
 - **The team sees WHO planned a task and WHEN, through `planner_task_plans()` only (263).** Keith's
   call, 2026-12-07: block title + start/end of real blocks (`planner_key`, not deleted), Come With tasks,
   admins only. Never widen it to descriptions, calendar ids or context events, and never loosen the

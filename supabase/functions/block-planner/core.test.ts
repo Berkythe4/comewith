@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as core from "./core.ts";
 import * as G from "./google.ts";
-import { cwProject, validatePatch, jsdopsAdapter, adapterFor } from "./adapters.ts";
+import { cwProject, validatePatch, jsdopsAdapter, adapterFor, setJsdConfig } from "./adapters.ts";
 
 const CW = "46aa89f63f031880a8f7913033cf2f19d90d9fea72fd262bceeaf1f8ab88191f@group.calendar.google.com";
 const REAL = "Prep week for Keith's next episode. planner_key: cwr-playlist";
@@ -108,8 +108,11 @@ test("adapters: project chips, patch validation, JSD stub refuses clearly", asyn
   assert.throws(() => validatePatch({ title: "  " }));
   assert.throws(() => validatePatch({ priority: "urgent" }));
   assert.throws(() => validatePatch({ due: "12/10" }));
+  // JSD Ops with no link configured: unavailable, and every call refuses
+  setJsdConfig(null);
   assert.equal(jsdopsAdapter.status().available, false);
   await assert.rejects(() => jsdopsAdapter.setDone({} as any, "1", true));
+  setJsdConfig(undefined);
   assert.throws(() => adapterFor("ffbj"));
 });
 

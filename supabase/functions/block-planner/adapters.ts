@@ -4,7 +4,8 @@
 // adapter for everything else, and every edit / completion goes back through
 // the adapter to the table the task lives in. A third source (FFBJ's own
 // scheduler) is one more object in ADAPTERS — no schema change: task_source is
-// free text checked only for shape (258).
+// free text checked only for shape (258). jsdops reads JSD Ops' own project
+// over its planner link (2026-12-08).
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -27,12 +28,14 @@ export interface PlannerTask {
 
 export interface TaskPatch { title?: string; notes?: string | null; due?: string | null; priority?: string | null }
 
-export interface AdapterCtx { user: Db; admin: Db }
+// isSiteOwner / meName: whose planner this is (JSD tasks are the site owner's
+// only) and their Come With name (so "mine" matches across sources).
+export interface AdapterCtx { user: Db; admin: Db; isSiteOwner?: boolean; meName?: string | null }
 
 export interface TaskAdapter {
   source: string;
   label: string;
-  status(): { available: boolean; reason?: string };
+  status(ctx?: AdapterCtx): { available: boolean; reason?: string };
   list(ctx: AdapterCtx): Promise<PlannerTask[]>;
   get(ctx: AdapterCtx, ids: string[], asAdmin?: boolean): Promise<PlannerTask[]>;
   update(ctx: AdapterCtx, id: string, patch: TaskPatch): Promise<PlannerTask>;
@@ -149,24 +152,96 @@ export const comewithAdapter: TaskAdapter = {
 };
 
 // ---------------------------------------------------------------------------
-// JSD Ops — STUBBED (2026-12-04). Flagged, not guessed:
-//   * JSD Ops (Supabase project vjbuvxiwtrdwxheprmhi, org "JSD Drip") has no
-//     general task list. Its only task table is core.run_task: the checklist
-//     steps of a production run, with no priority, due date or owner.
-//   * It is a different org whose data JSD owns; reaching it needs a JSD key
-//     stored in Come With's project, which is JSD's decision to make.
-// When JSD Ops grows a tasks table, implement these five methods against it
-// (REST with a JSD-issued key in a Supabase secret) — nothing else changes.
+// JSD Ops — core.task in JSD's own Supabase project (2026-12-08, Keith).
+// Reached through JSD's planner link: five public.jsd_planner_* functions in
+// JSD's project, called with JSD's PUBLIC key plus a planner key that JSD
+// issued for ONE person (Keith). JSD stores only the key's SHA-256; the key
+// lives only in this project's secrets (JSD_OPS_PLANNER_KEY). Every edit and
+// completion runs in JSD as Keith, through JSD's own task functions and log.
+// Only the site owner's planner may use it: the key is his JSD login, so
+// nobody else's planner may read or write JSD tasks with it.
+// Secrets (all three, or the adapter reports "not linked"):
+//   JSD_OPS_URL, JSD_OPS_PUBLISHABLE_KEY (public by design), JSD_OPS_PLANNER_KEY.
 // ---------------------------------------------------------------------------
-const JSD_REASON = "JSD Ops has no task list yet (only production-run steps, core.run_task). JSD tasks are stubbed until it has one.";
+export interface JsdConfig { url: string; publishableKey: string; plannerKey: string }
+let jsdOverride: JsdConfig | null | undefined;
+/** Tests only: set (or clear with undefined) the JSD connection instead of reading secrets. */
+export function setJsdConfig(c: JsdConfig | null | undefined) { jsdOverride = c; }
+export function jsdConfig(): JsdConfig | null {
+  // deno-lint-ignore no-explicit-any
+  const env = (globalThis as any).Deno?.env;
+  const c = jsdOverride !== undefined ? jsdOverride
+    : { url: env?.get("JSD_OPS_URL"), publishableKey: env?.get("JSD_OPS_PUBLISHABLE_KEY"), plannerKey: env?.get("JSD_OPS_PLANNER_KEY") };
+  return c && c.url && c.publishableKey && c.plannerKey ? { ...c, url: String(c.url).replace(/\/+$/, "") } : null;
+}
+const JSD_APP = "https://jsd-ops.netlify.app";
+const JSD_NOT_LINKED = "JSD Ops is not linked to this planner yet (JSD_OPS_* secrets not set).";
+const JSD_OWNER_ONLY = "JSD tasks are linked to Keith's planner only.";
+const JSD_ID_RE = /^\d{1,18}$/;
+
+/** POST to one of JSD's planner-link functions. Errors carry JSD's own message. */
+export async function jsdRpc(fn: string, args: Record<string, unknown>): Promise<any> {
+  const c = jsdConfig();
+  if (!c) throw new AdapterUnavailable(JSD_NOT_LINKED);
+  const r = await fetch(`${c.url}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: c.publishableKey, Authorization: `Bearer ${c.publishableKey}` },
+    body: JSON.stringify({ p_key: c.plannerKey, ...args }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const text = await r.text();
+  let j: any = null;
+  try { j = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  if (!r.ok) throw new Error(`JSD Ops: ${j?.message || text.slice(0, 200) || `HTTP ${r.status}`}`);
+  return j;
+}
+
+// JSD's planner_task_json -> PlannerTask. JSD names people by their People
+// record ("Keith Berkman"); the planner's "mine" filter compares owners with the
+// Come With name, so the linked person's JSD name is shown as their Come With one.
+// deno-lint-ignore no-explicit-any
+export function jsdNormalize(t: any, jsdMe: string | null, cwMe: string | null): PlannerTask {
+  const owners = [...new Set(((t.owners || []) as string[]).map((o) => (jsdMe && cwMe && o === jsdMe ? cwMe : o)).filter(Boolean))];
+  return {
+    source: "jsdops", id: String(t.id), title: t.title, notes: t.notes ?? null, due: t.due ?? null, priority: t.priority ?? null,
+    status: t.status, done: !!t.done, project: "JSD", owners, context: t.context ?? null,
+    url: t.url || `${JSD_APP}/#/tasks`, updated_at: t.updated_at ?? null,
+  };
+}
+
 export const jsdopsAdapter: TaskAdapter = {
   source: "jsdops",
   label: "JSD Ops",
-  status: () => ({ available: false, reason: JSD_REASON }),
-  list: async () => [],
-  get: async () => [],
-  update: async () => { throw new AdapterUnavailable(JSD_REASON); },
-  setDone: async () => { throw new AdapterUnavailable(JSD_REASON); },
+  status(ctx?: AdapterCtx) {
+    if (!jsdConfig()) return { available: false, reason: JSD_NOT_LINKED };
+    if (ctx && ctx.isSiteOwner === false) return { available: false, reason: JSD_OWNER_ONLY };
+    return { available: true };
+  },
+  async list(ctx) {
+    if (ctx.isSiteOwner === false) throw new AdapterUnavailable(JSD_OWNER_ONLY);
+    const r = await jsdRpc("jsd_planner_tasks", {});
+    return (r?.tasks || []).map((t: any) => jsdNormalize(t, r?.me ?? null, ctx.meName ?? null));
+  },
+  async get(ctx, ids) {
+    if (ctx.isSiteOwner === false) throw new AdapterUnavailable(JSD_OWNER_ONLY);
+    const ok = ids.filter((i) => JSD_ID_RE.test(i));
+    if (!ok.length) return [];
+    const r = await jsdRpc("jsd_planner_tasks", { p_ids: ok });
+    return (r?.tasks || []).map((t: any) => jsdNormalize(t, r?.me ?? null, ctx.meName ?? null));
+  },
+  async update(ctx, id, patch) {
+    if (ctx.isSiteOwner === false) throw new AdapterUnavailable(JSD_OWNER_ONLY);
+    if (!JSD_ID_RE.test(id)) throw new Error("Not a JSD task id");
+    validatePatch(patch); // same rules as a Come With task; JSD checks again
+    const r = await jsdRpc("jsd_planner_task_update", { p_id: id, p_patch: patch });
+    return jsdNormalize(r.task, null, null);
+  },
+  async setDone(ctx, id, done) {
+    if (ctx.isSiteOwner === false) throw new AdapterUnavailable(JSD_OWNER_ONLY);
+    if (!JSD_ID_RE.test(id)) throw new Error("Not a JSD task id");
+    const r = await jsdRpc("jsd_planner_task_done", { p_id: id, p_done: done });
+    return jsdNormalize(r.task, null, null);
+  },
 };
 
 export const ADAPTERS: Record<string, TaskAdapter> = {

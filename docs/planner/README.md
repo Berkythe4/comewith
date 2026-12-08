@@ -52,9 +52,17 @@ Implement the five methods of `TaskAdapter` in `adapters.ts`, add it to
 migration is needed: `planner_block_tasks.task_source` is free text, checked
 only for shape.
 
-## JSD Ops: stubbed
+## JSD Ops: linked (2026-12-08)
 
-JSD Ops has no general task list. Its only task table, `core.run_task`, holds the
-steps of a production run, with no priority, due date or owner. Reading it would
-also need a JSD-issued key stored in Come With's project, which is JSD's call.
-The JSD tab says so. When JSD Ops grows a task table, implement `jsdopsAdapter`.
+Keith's planner is this one; JSD Ops is a task source and gets a copy of his blocks.
+
+- **Tasks:** `jsdopsAdapter` (`adapters.ts`) POSTs to JSD's `public.jsd_planner_tasks / _task_update / _task_done` with JSD's
+  public key and `JSD_OPS_PLANNER_KEY`. In JSD the key acts as Keith (owner or consultant only), through JSD's own task functions
+  and change log. Site owner's planner only. Not configured = the JSD tab says "Not linked".
+- **Blocks:** `jsdmirror.ts` `pushMirror()` runs after every write action and in the cron loop and calls `jsd_planner_push` with
+  every planner block from -60 to +60 days and its tasks (window replace). JSD shows them on its Tasks board (Planned column,
+  calendar) and to Juicy as who + block title + when. Never edited in JSD.
+- **Key:** made / replaced from the jsd-ops repo: `node scripts/planner/link-comewith.mjs <JSD auth user id>` (sets the three
+  `JSD_OPS_*` secrets here via the Management API, stores the hash in JSD, never prints the key). Turned off in JSD
+  (Tasks → "+ block" → "Turn the link off", or `core.planner_bridge_revoke()`).
+- **Opening:** JSD's 🧱 Plan ↗ opens its own `planner.html`, which sends a linked person here (keeping `?block=`).

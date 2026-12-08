@@ -1,3 +1,25 @@
+# Carryover - 2026-12-08 (JSD Ops linked to the Block Planner - DESKTOP, Quick Close)
+
+**Closed 2026-12-08 on the DESKTOP, from a jsd-ops session (Keith approved editing + deploying this repo).** Branch `jsd-bridge`
+merged to `master`, pushed. `block-planner` **v9** deployed. No migration here (repo and prod still top out at 264).
+
+## This session shipped (2026-12-08)
+- **JSD Ops is a real task source** (§143): the planner's JSD tab (site owner only) lists, edits, completes JSD tasks in JSD's own
+  database as Keith. Secrets set: `JSD_OPS_URL`, `JSD_OPS_PUBLISHABLE_KEY`, `JSD_OPS_PLANNER_KEY` (made by jsd-ops
+  `scripts/planner/link-comewith.mjs`; never printed).
+- **JSD gets a copy of Keith's blocks** after every planner change and every 15-min cron sync (`jsdmirror.ts`, `jsd_mirror` in
+  replies / the cron result). JSD shows them; nothing is edited there.
+- `planner.html`: JSD tasks load on open (when linked); the page re-reads blocks + loaded tasks on focus or a `changed`
+  message from an opener (dashboard / JSD Ops); "Not linked" instead of "Stubbed".
+- Tests: `node --test` core + engine + new `jsd.test.ts` = 37/37. `deno check index.ts` shows only the pre-existing
+  Uint8Array/BufferSource typing errors in google.ts / core.ts / engine.ts (same on master before this change).
+
+## Tomorrow's default
+1. Keith: open 🧱 Plan ↗ (here or from JSD Ops), JSD tab: tasks listed; drag one into a block; check JSD's Tasks board shows it.
+2. Then the 12-07 list below (teammate walkthrough, Shane Fonda's $500, DI Bluevine items, B&H lists).
+
+---
+
 # Carryover - 2026-12-07 (later) (Block Planner for the team - DESKTOP, Standard Close)
 
 **Closed 2026-12-07 on the DESKTOP.** All on `master`, pushed (branch `planner-team` merged).

@@ -15,9 +15,10 @@
   * Blocks are Keith's recurring Google Calendar events carrying `planner_key:`.
     They are synced into planner_blocks by the block-planner edge function; this
     page reads that table and never talks to Google itself.
-  * Tasks stay where they live (public.tasks for Come With; JSD Ops is stubbed
-    until it has a task list). Every write goes through the edge function so
-    the source table AND the block's Google description change together.
+  * Tasks stay where they live (public.tasks for Come With; JSD Ops' core.task
+    over JSD's planner link, site owner only, 2026-12-08). Every write goes
+    through the edge function so the source table AND the block's Google
+    description change together, and JSD Ops gets a copy of the blocks.
   * After a change the opener is told via postMessage, only to allowlisted
     origins (assets/planner-core.js), and messages are only accepted from them.
   * All rules are in assets/planner-core.js (node scripts/test_planner_core.mjs).
@@ -332,7 +333,17 @@ function notifyOpener(what = 'changed') {
 window.addEventListener('message', (e) => {
   if (!P.isAllowedOrigin(e.origin)) return;            // allowlist: ignore everyone else
   if (e.data && e.data.type === P.MSG_HELLO) e.source?.postMessage({ type: 'cw-planner:ready' }, e.origin);
+  if (e.data && e.data.type === P.MSG_CHANGED) refreshQuietly(); // the opener (dashboard / JSD Ops) changed tasks
 });
+// Coming back to the pop-out after editing tasks in the dashboard or JSD Ops:
+// re-read blocks and the task lists already loaded (at most every 5 s).
+let lastRefresh = 0;
+async function refreshQuietly() {
+  if (!S.status || Date.now() - lastRefresh < 5000) return;
+  lastRefresh = Date.now();
+  try { await Promise.all([loadBlocks(), ...Object.keys(S.loadedSrc).map(src => loadTasks(src, true))]); render(); } catch { /* next time */ }
+}
+window.addEventListener('focus', refreshQuietly);
 
 // ---------------------------------------------------------------------------
 // state
@@ -682,7 +693,7 @@ function renderTasks() {
   renderOwnerFilter([...new Set(list.flatMap(t => t.owners))].sort());
   const av = S.avail[S.tab];
   if (av && !av.available) {
-    $('tlist').innerHTML = `<div class="flag">⚑ <b>Stubbed.</b> ${esc(av.reason || 'This source is not connected.')}<br><span class="muted small">The planner is built against a task adapter; JSD tasks appear here once JSD Ops has a task list to read.</span></div>`;
+    $('tlist').innerHTML = `<div class="flag">⚑ <b>Not linked.</b> ${esc(av.reason || 'This source is not connected.')}<br><span class="muted small">JSD tasks appear here once JSD Ops' planner link is set up (docs/planner/README.md).</span></div>`;
   } else if (!S.loadedSrc[S.tab]) {
     $('tlist').innerHTML = '<div class="empty">Loading tasks…</div>';
   } else {
@@ -1225,7 +1236,9 @@ async function boot() {
   $('fPlan').value = S.f.plan;
   render();
   if (S.status.setup_step !== 'done') openSetup('wizard');
-  await Promise.all([loadBlocks().catch(e => toast('Blocks: ' + e.message, 'err')), loadTasks('comewith').catch(e => toast('Tasks: ' + e.message, 'err'))]);
+  await Promise.all([loadBlocks().catch(e => toast('Blocks: ' + e.message, 'err')), loadTasks('comewith').catch(e => toast('Tasks: ' + e.message, 'err')),
+    // JSD tasks too (site owner, linked), so blocks show their titles and done state from the start
+    S.avail.jsdops?.available ? loadTasks('jsdops').catch(e => toast('JSD tasks: ' + e.message, 'err')) : null]);
   const deep = params.get('block');
   if (deep && blockById(deep)) { S.anchor = P.etDate(blockById(deep).start_at); openSheet(deep); }
   render();

@@ -11,7 +11,10 @@
 //                   (☐/☑ Task — CW), then the original description, then an
 //                   "Open in planner" link. Instance only, description only,
 //                   allowlisted calendars only (core.ts). No reminders, ever.
-//   * task adapters — comewith (public.tasks) | jsdops (stubbed, flagged).
+//   * task adapters — comewith (public.tasks) | jsdops (JSD Ops' core.task, over
+//                   JSD's planner link; the site owner's planner only).
+//   * JSD copy    — after every change and every sync, the site owner's blocks
+//                   are copied to JSD Ops (jsdmirror.ts) so JSD shows them.
 //
 // Auth: service-role bearer (cron: syncs every planner in turn) OR any active
 // admin's JWT (264). Every admin has their OWN planner, created on first use;
@@ -26,6 +29,7 @@ import * as core from "./core.ts";
 import * as G from "./google.ts";
 import { ADAPTERS, adapterFor, AdapterUnavailable, type AdapterCtx } from "./adapters.ts";
 import { materializeLocal, rewriteBlocks, sync } from "./engine.ts";
+import { pushMirror } from "./jsdmirror.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -111,7 +115,19 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   const action = String(body.action || "");
-  const ctx: AdapterCtx = { user, admin };
+  const { data: meA } = await admin.from("actors").select("display_name").eq("user_id", ownerId).is("deleted_at", null).limit(1);
+  const meName: string | null = meA?.[0]?.display_name || null;
+  const isSiteOwner = !!me?.is_owner;
+  const ctx: AdapterCtx = { user, admin, isSiteOwner, meName };
+  // Every change (and a sync) ends by copying the site owner's blocks to JSD
+  // Ops. It never fails the request: its outcome rides along as jsd_mirror.
+  const WRITES = new Set(["sync", "series_save", "series_delete", "google_push", "set_outcome", "assign", "unassign", "reorder", "move",
+    "update_task", "complete", "set_estimate"]);
+  // deno-lint-ignore no-explicit-any
+  const reply = async (status: number, out: any) => {
+    if (status === 200 && WRITES.has(action) && out?.ok !== false) out.jsd_mirror = await pushMirror(admin, ownerId!, isSiteOwner);
+    return json(status, out);
+  };
   const now = () => new Date().toISOString();
 
   try {
@@ -122,10 +138,9 @@ Deno.serve(async (req) => {
           admin.from("planner_calendars").select("calendar_id,label,bucket,color,sort,kind").eq("owner_user_id", ownerId).order("sort"),
           admin.from("planner_block_series").select("*").eq("owner_user_id", ownerId).eq("active", true).order("created_at"),
         ]);
-        const adapters = Object.fromEntries(Object.values(ADAPTERS).map((a) => [a.source, { label: a.label, ...a.status() }]));
-        const { data: meA } = await admin.from("actors").select("display_name").eq("user_id", ownerId).is("deleted_at", null).limit(1);
+        const adapters = Object.fromEntries(Object.values(ADAPTERS).map((a) => [a.source, { label: a.label, ...a.status(ctx) }]));
         // `state` keeps the 258 shape the page already reads (last_sync_*, google_account).
-        return json(200, { ok: true, me_name: meA?.[0]?.display_name || null, me_email: me?.email || null, is_site_owner: !!me?.is_owner,
+        return json(200, { ok: true, me_name: meName, me_email: me?.email || null, is_site_owner: !!me?.is_owner,
           google_configured: G.configured(), google_mode: G.mode(), oauth_client_ready: G.oauthClientReady(),
           setup_step: prof?.setup_step || "blocks", state: prof, calendars: cals, series: series || [], adapters, planner_keys: core.PLANNER_KEYS });
       }
@@ -138,14 +153,16 @@ Deno.serve(async (req) => {
           const results: Record<string, unknown> = {};
           for (const p of profs || []) {
             try {
-              await useOwner(admin, p.owner_user_id);
-              const r: any = await sync(admin, ctx, p.owner_user_id, fromDays, toDays, String(body.trigger || "service"));
-              results[p.owner_user_id] = { status: r.status, google: r.google !== false, errors: (r.errors || []).length };
+              const pp = await useOwner(admin, p.owner_user_id);
+              const pctx: AdapterCtx = { user: admin, admin, isSiteOwner: !!pp?.is_owner, meName: null };
+              const r: any = await sync(admin, pctx, p.owner_user_id, fromDays, toDays, String(body.trigger || "service"));
+              const mirror: any = await pushMirror(admin, p.owner_user_id, !!pp?.is_owner);
+              results[p.owner_user_id] = { status: r.status, google: r.google !== false, errors: (r.errors || []).length, jsd_mirror: mirror.ok ? (mirror.skipped ? "skipped" : "ok") : mirror.error };
             } catch (e) { results[p.owner_user_id] = { status: "failed", error: (e as Error).message }; }
           }
           return json(200, { ok: true, planners: results });
         }
-        return json(200, await sync(admin, ctx, ownerId, fromDays, toDays, "planner"));
+        return reply(200, await sync(admin, ctx, ownerId, fromDays, toDays, "planner"));
       }
       case "setup_step": {
         const step = String(body.step || "");
@@ -171,7 +188,7 @@ Deno.serve(async (req) => {
           if (error) throw new Error(error.message);
         }
         const local = await materializeLocal(admin, ownerId, new Date());
-        return json(200, { ok: true, local });
+        return reply(200, { ok: true, local });
       }
       case "series_delete": {
         const { data: cur } = await admin.from("planner_block_series").select("*").eq("id", String(body.id || "")).eq("owner_user_id", ownerId).maybeSingle();
@@ -180,7 +197,7 @@ Deno.serve(async (req) => {
         // Retired, not deleted: past instances keep pointing at it (history).
         const { error } = await admin.from("planner_block_series").update({ active: false, updated_at: now() }).eq("id", cur.id);
         if (error) throw new Error(error.message);
-        return json(200, { ok: true, local: await materializeLocal(admin, ownerId, new Date()) });
+        return reply(200, { ok: true, local: await materializeLocal(admin, ownerId, new Date()) });
       }
       case "google_push": {
         // Put this person's planner-only series on their own Google Calendar.
@@ -199,7 +216,7 @@ Deno.serve(async (req) => {
           } catch (e) { errors.push(`${s.title}: ${(e as Error).message}`); if (e instanceof core.PlannerRefusal) break; }
         }
         const r: any = await sync(admin, ctx, ownerId, -7, 35, "google_push");
-        return json(200, { ok: !errors.length, pushed, errors, error: errors[0], sync: { status: r.status, adopted: r.adopted } });
+        return reply(200, { ok: !errors.length, pushed, errors, error: errors[0], sync: { status: r.status, adopted: r.adopted } });
       }
       case "set_outcome": {
         // "Worked on in this block, not finished". The link stays in this block
@@ -209,11 +226,11 @@ Deno.serve(async (req) => {
           .eq("id", String(body.link_id || "")).eq("owner_user_id", ownerId).select("id,block_gcal_event_id,outcome");
         if (error) throw new Error(error.message);
         if (!data?.length) throw new core.PlannerRefusal("no_link", "That task is not in a block of yours");
-        return json(200, { ok: true, link: data[0], gcal: await rewriteBlocks(admin, ctx, ownerId, [data[0].block_gcal_event_id]) });
+        return reply(200, { ok: true, link: data[0], gcal: await rewriteBlocks(admin, ctx, ownerId, [data[0].block_gcal_event_id]) });
       }
       case "tasks": {
         const a = adapterFor(String(body.source || "comewith"));
-        const st = a.status();
+        const st = a.status(ctx);
         if (!st.available) return json(200, { ok: true, source: a.source, available: false, reason: st.reason, tasks: [] });
         return json(200, { ok: true, source: a.source, available: true, tasks: await a.list(ctx) });
       }
@@ -227,7 +244,7 @@ Deno.serve(async (req) => {
         items.forEach((it) => { const s = String(it.source); (bySource.get(s) || bySource.set(s, []).get(s)!).push(String(it.task_id)); });
         for (const [src, ids] of bySource) {
           const a = adapterFor(src);
-          const st = a.status();
+          const st = a.status(ctx);
           if (!st.available) throw new AdapterUnavailable(st.reason || `${a.label} is unavailable`);
           const found = await a.get(ctx, ids);
           const fmap = new Map(found.map((t) => [t.id, t]));
@@ -241,7 +258,7 @@ Deno.serve(async (req) => {
           .upsert(rows, { onConflict: "block_gcal_event_id,task_source,task_id", ignoreDuplicates: true }).select("*");
         if (error) throw new Error(error.message);
         const gcal = await rewriteBlocks(admin, ctx, ownerId, [block.gcal_event_id]);
-        return json(200, { ok: true, added: ins || [], already_there: rows.length - (ins || []).length, gcal });
+        return reply(200, { ok: true, added: ins || [], already_there: rows.length - (ins || []).length, gcal });
       }
       case "unassign": {
         const { data: link } = await admin.from("planner_block_tasks").select("*").eq("id", body.link_id).eq("owner_user_id", ownerId).maybeSingle();
@@ -249,7 +266,7 @@ Deno.serve(async (req) => {
         await ownedBlock(admin, ownerId, link.block_gcal_event_id);
         const { error } = await admin.from("planner_block_tasks").delete().eq("id", link.id);
         if (error) throw new Error(error.message);
-        return json(200, { ok: true, removed: link.id, gcal: await rewriteBlocks(admin, ctx, ownerId, [link.block_gcal_event_id]) });
+        return reply(200, { ok: true, removed: link.id, gcal: await rewriteBlocks(admin, ctx, ownerId, [link.block_gcal_event_id]) });
       }
       case "reorder": {
         const block = await ownedBlock(admin, ownerId, body.block_id);
@@ -258,7 +275,7 @@ Deno.serve(async (req) => {
         const have = new Set((links || []).map((l: any) => l.id));
         if (order.length !== have.size || !order.every((id) => have.has(id))) throw new Error("Order does not match the block's tasks - reload and try again");
         for (let i = 0; i < order.length; i++) await admin.from("planner_block_tasks").update({ position: i }).eq("id", order[i]);
-        return json(200, { ok: true, gcal: await rewriteBlocks(admin, ctx, ownerId, [block.gcal_event_id]) });
+        return reply(200, { ok: true, gcal: await rewriteBlocks(admin, ctx, ownerId, [block.gcal_event_id]) });
       }
       case "move": {
         // Carryover / re-home. Always an explicit request - nothing auto-moves.
@@ -289,13 +306,13 @@ Deno.serve(async (req) => {
             await admin.from("planner_block_tasks").update({ block_gcal_event_id: target.gcal_event_id, position: pos++, completed_at: null }).eq("id", l.id); moved++;
           }
         }
-        return json(200, { ok: true, moved, merged, gcal: await rewriteBlocks(admin, ctx, ownerId, [...touched]) });
+        return reply(200, { ok: true, moved, merged, gcal: await rewriteBlocks(admin, ctx, ownerId, [...touched]) });
       }
       case "update_task": {
         const a = adapterFor(String(body.source));
         const t = await a.update(ctx, String(body.task_id), body.patch || {});
         const blocks = await blocksHoldingTask(admin, ownerId, a.source, t.id);
-        return json(200, { ok: true, task: t, gcal: await rewriteBlocks(admin, ctx, ownerId, blocks) });
+        return reply(200, { ok: true, task: t, gcal: await rewriteBlocks(admin, ctx, ownerId, blocks) });
       }
       case "complete": {
         const a = adapterFor(String(body.source));
@@ -307,7 +324,7 @@ Deno.serve(async (req) => {
           await admin.from("planner_block_tasks").update({ completed_at: null }).eq("owner_user_id", ownerId).eq("task_source", a.source).eq("task_id", t.id);
         }
         const blocks = await blocksHoldingTask(admin, ownerId, a.source, t.id);
-        return json(200, { ok: true, task: t, gcal: await rewriteBlocks(admin, ctx, ownerId, blocks) });
+        return reply(200, { ok: true, task: t, gcal: await rewriteBlocks(admin, ctx, ownerId, blocks) });
       }
       case "set_estimate": {
         const m = body.minutes == null || body.minutes === "" ? null : Math.round(Number(body.minutes));
@@ -315,11 +332,11 @@ Deno.serve(async (req) => {
         const { data, error } = await admin.from("planner_block_tasks").update({ est_minutes: m }).eq("id", body.link_id).eq("owner_user_id", ownerId).select("id,est_minutes");
         if (error) throw new Error(error.message);
         if (!data?.length) throw new core.PlannerRefusal("no_link", "That task is not in a block of yours");
-        return json(200, { ok: true, link: data[0] });
+        return reply(200, { ok: true, link: data[0] });
       }
       case "write_block": {
         const block = await ownedBlock(admin, ownerId, body.block_id);
-        return json(200, { ok: true, gcal: await rewriteBlocks(admin, ctx, ownerId, [block.gcal_event_id]) });
+        return reply(200, { ok: true, gcal: await rewriteBlocks(admin, ctx, ownerId, [block.gcal_event_id]) });
       }
       case "guard_check": {
         // Exercises the same allowlist every write passes through (e2e test).

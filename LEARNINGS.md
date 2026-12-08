@@ -3425,3 +3425,12 @@ link is history, not a plan (`planLinks()` - otherwise "planned" filters and the
 date), and a link is resolved once the task sits in a later block (`carriedOn()` - otherwise the
 "ended with open tasks" prompt repeats forever).
 
+## Section 143 — One planner per person, and the other company gets a copy, not a second planner (2026-12-08)
+
+Keith plans Come With and JSD Ops in time blocks. JSD first got its own planner (a copy of this page), which would have meant
+a second Google connection and two places his week lives. Instead his planner stays HERE (already on his Google Calendar) and
+JSD is a task SOURCE: the `jsdops` adapter reads and edits JSD tasks through JSD's own functions, as Keith, with a key JSD issued
+(JSD stores only its hash, so JSD can turn it off without touching this project). JSD still needs to SHOW his blocks (its
+Planned column, calendar, who-planned-what for Juicy), so this planner sends a read-only copy after every change. Rules that
+fall out: one home per block (the copy is never edited over there); the key is one person's login, so only the site owner's
+planner may use it; and the copy must never fail a planner write (JSD down = `jsd_mirror.ok=false`, the next sync catches up).
