@@ -157,6 +157,16 @@ ever checked the embed.
 `cron.radio-publish-backstop` calls the SQL function on a slower cadence, so a broken
 edge function delays the SoundCloud fix but never blocks the release.
 
+**When the release is scheduled ON SOUNDCLOUD (`ops.radio_sc_autopublic = false`, the
+setting since Ep 9/10):** the edge function does NOT flip the track; it leaves it private
+("SoundCloud owns the release") and waits up to 120 min for SoundCloud to make it public.
+**The backstop does not wait.** `radio_publish_due()` (SQL) publishes anything past its
+`scheduled_go_live` at the next :03/:18/:33/:48 tick, whatever SoundCloud's state. So
+**`scheduled_go_live` must be AT OR AFTER the SoundCloud release time**, or the page goes up
+with a dead SoundCloud player until SoundCloud flips it. Ask for the SC release time and
+compare before the drop; a dry run showing "left alone (SoundCloud owns the release)" is
+expected, not a pass. LEARNINGS §144.
+
 **API trap:** `/resolve?url=` does **NOT** return a private track from its plain
 permalink. Only `/me/tracks` lists an account's private uploads — match on permalink
 there as the fallback. Env names are `SC_CLIENT_ID` / `SC_CLIENT_SECRET`.
@@ -200,6 +210,21 @@ letterboxed with white bars inside its own frame (EP 2: 1151×1542). Ask for a s
 export.
 
 ---
+
+**Make both upload sizes with `render/make_thumbs.py`** (Ep 9/10, 2026-12-10): it writes
+`<name>_sc_1600.jpg` (square) and `<name>_yt_1280x720.jpg` (whole square over a blurred
+fill of itself, never a 16:9 crop). It reads a FOLDER, so copy the art into an empty one first.
+The episode cover Janelle uploads lives on `sc_playlists.cover_url`.
+
+**SoundCloud gets the mastered WAV, not an MP3** (Keith, 2026-12-10). SoundCloud
+transcodes every upload; an MP3 gets compressed twice. The WAV (~1.2 GB for 69 min) is far
+under SoundCloud's 4 GB cap. The MP4's audio is the renderer's `--abitrate` (192k default).
+
+**Two tracks may start together** (Ep 10: tracks 1 + 2 both IN 0:00, 1 OUT 3:20). The
+times sheet allows an equal IN only when the earlier track has an OUT; the renderer then
+gives track 1 no solo card, so the video opens on the blend card with the intro over it.
+A times sheet written against a longer list (V2 with unplayed rows) must be renumbered to
+the played tracks first (`EP10_times17.txt`): cues join times to the tracklist by POSITION.
 
 ## 9 · Before handing anything over
 

@@ -3434,3 +3434,16 @@ JSD is a task SOURCE: the `jsdops` adapter reads and edits JSD tasks through JSD
 Planned column, calendar, who-planned-what for Juicy), so this planner sends a read-only copy after every change. Rules that
 fall out: one home per block (the copy is never edited over there); the key is one person's login, so only the site owner's
 planner may use it; and the copy must never fail a planner write (JSD down = `jsd_mirror.ok=false`, the next sync catches up).
+
+## Section 144 — A release scheduled on SoundCloud only holds if the site's go-live is not earlier (2026-12-10)
+
+Since Ep 9 the radio mix's public release is scheduled on SoundCloud itself (`ops.radio_sc_autopublic = false`), so
+`radio-publish-due` deliberately leaves a private track alone and, if the embed is not live yet, waits up to 120 minutes
+rather than publish a page with a dead player. That wait lives only in the EDGE function. The backstop cron calls the SQL
+`radio_publish_due()`, which publishes everything past `scheduled_go_live` on its next tick with no SoundCloud check at all
+- correctly, because the backstop exists so a broken function can never hold a drop. The two together mean the grace
+window protects nothing when SoundCloud's release is later than `scheduled_go_live`: the page goes up within 15 minutes
+with an embed that 404s, which is the Ep 1 failure by another route. Found on the Ep 10 dry run (12/10): SoundCloud
+private, "left alone", go-live 3:00pm ET. Rule: when SoundCloud owns the release, set `scheduled_go_live` at or after the
+SoundCloud release time and compare the two before every drop. The backstop is not to be taught to wait - a backstop that
+can be held is not a backstop; the fix, if one is wanted, is the go-live itself following the SoundCloud schedule.

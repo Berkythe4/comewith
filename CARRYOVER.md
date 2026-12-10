@@ -1,3 +1,38 @@
+# Carryover - 2026-12-10 (Radio Ep 10 / SHOW 14 released - DESKTOP, Standard Close)
+
+**Closed 2026-12-10 on the DESKTOP.** Covers the 12-09 session too (it closed without a close-out). All on
+`master`, pushed. No migration (repo and prod still top out at 264). No edge function deployed. No branch held.
+
+## State summary
+- **Migrations: repo and prod both 264.** Prod invariants: all five financial views 401
+  (`check_financial_views.py`), anon sweep clean.
+- **LEARNINGS latest: §144.** Roles unchanged. Working tree still carries other machines' files: stage by path.
+
+## This session shipped (2026-12-09 → 12-10)
+- **Come With NYC Radio Ep 10 (SHOW 14), mixed by Berky**, go-live **Thu 12/10 3:00pm ET** (`scheduled_go_live`
+  20:00 UTC). Prod data: 17 played tracks with shows + genres, 42 unplayed logged passed@14, Emmy Adelle's show
+  as `ra_events` `man:2026-12-31-emmy-adelle-arlo-williamsburg` (+ her Posh link on the track), copy in
+  `desc_public` / `desc_sc`, SC + YouTube links (Keith). Dry run: due, no warnings.
+- Render tools (`COMEWITHRADIO/render/`): blend card (two tracks side by side, × between); title-fill lineups
+  ignored by `all_shows.py` and the station sync (Tame Impala / Drom); `&ME`; RA/DICE name dedupe; two tracks may
+  start together (opens on the blend card). Ep 10 files: `COMEWITHRADIO/Episode 10/` (checklist, cues, times).
+- Upload art: `make_thumbs.py` → Ep 10 `CWR_Ep10_cover_{sc_1600,yt_1280x720}.jpg`, Ep 9
+  `CWR_Ep9_thumbnail_{sc_1600,yt_1280x720}.jpg`. SoundCloud now gets the mastered WAV (Keith).
+- Runbook `NOTES_WEEKLY_RELEASE.md` §6 + §8 updated; **§144**: when SoundCloud owns the release, the SQL backstop
+  still publishes at `scheduled_go_live`, so go-live must not precede the SoundCloud release time.
+
+## Tomorrow's default
+1. **Check Ep 10 went out cleanly:** episode page plays on BOTH players (SoundCloud was still private at close and
+   Keith had not confirmed its release time vs 3:00pm); read SHOW 14 `station_notes`.
+2. IG post (Social Calendar, 12/10 6pm placeholder): "Use this", add the reel, tag artists, set stage/time.
+3. Then the 12-08 / 12-07 lists below.
+
+## Parked / next
+- SHOW 13 (Ep 9) has no `mix_youtube_url`. SHOW 16 and SHOW 17 are both named "Ep12" (rename one).
+- Ep 11 (SHOW 15) drops Thu 12/24.
+
+---
+
 # Carryover - 2026-12-08 (JSD Ops linked to the Block Planner - DESKTOP, Quick Close)
 
 **Closed 2026-12-08 on the DESKTOP, from a jsd-ops session (Keith approved editing + deploying this repo).** Branch `jsd-bridge`

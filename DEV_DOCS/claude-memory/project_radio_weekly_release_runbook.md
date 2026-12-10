@@ -47,5 +47,10 @@ Added 2026-10-19 (Ep 7 / SHOW 11):
   Adelle as "Adele"; Keith said don't use it.
 - Compute weekdays, never write them from memory (a draft said "Wed 10/22"; it's a Thursday).
 
+- **SoundCloud-scheduled release (since Ep 9/10, `ops.radio_sc_autopublic=false`): `scheduled_go_live` must be
+  AT/AFTER the SoundCloud release time.** The edge fn waits for SC, but the SQL backstop publishes at go-live
+  regardless (dead SC player). Ask Keith for the SC release time before every drop. LEARNINGS §144 (2026-12-10).
+- SoundCloud gets the mastered WAV, not an MP3 (Keith, 2026-12-10). Upload art via `render/make_thumbs.py`.
+
 Related: [[project_radio_scheduled_release]], [[project_radio_release_pipeline]],
 [[project_beatport_cart_api]].

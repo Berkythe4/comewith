@@ -52,6 +52,7 @@ def main():
     ap.add_argument("--spotlight-prefix", default=SPOT_PREFIX)
     ap.add_argument("--spotlight-line", default=SPOT_LINE)
     ap.add_argument("--only", help="comma list of track numbers")
+    ap.add_argument("--blend", help="blend cards to preview, e.g. 1-2,2-3 (OUT-IN)")
     a = ap.parse_args()
 
     tracks = read_rekordbox(a.txt)
@@ -70,6 +71,13 @@ def main():
         card = card_for(t, s, a.spotlight_prefix, a.spotlight_line)
         out = os.path.join(a.out, "card_%02d%s.png" % (i, "_DI" if card.get("spotlight") else ""))
         R.render_card(bg, cover, card, i, n, a.ep, a.title, i < n, out, progress=i / n)
+        print("wrote", out)
+    for pair in (a.blend.split(",") if a.blend else []):
+        x, y = (int(v) for v in pair.split("-"))
+        cx = card_for(tracks[x - 1], shows[x - 1], a.spotlight_prefix, a.spotlight_line)
+        cy = card_for(tracks[y - 1], shows[y - 1], a.spotlight_prefix, a.spotlight_line)
+        out = os.path.join(a.out, "blend_%02d_%02d.png" % (x, y))
+        R.render_blend_card(bg, cover, cx, cy, x, y, n, a.ep, a.title, out, progress=y / n)
         print("wrote", out)
 
 

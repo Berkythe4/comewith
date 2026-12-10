@@ -804,6 +804,134 @@ def render_card(bg, cover, track, idx, ntracks, ep_label, title_text, nxt, out_p
 
     im.convert("RGB").save(out_png)
 
+def _wrap(d, text, fnt, w, maxlines):
+    """Greedy word wrap to at most maxlines; the last line is truncated."""
+    words, lines, cur = (text or "").split(), [], ""
+    for wd in words:
+        t = (cur + " " + wd).strip()
+        if d.textlength(t, font=fnt) <= w or not cur:
+            cur = t
+        else:
+            lines.append(cur); cur = wd
+    if cur:
+        lines.append(cur)
+    if len(lines) > maxlines:
+        lines = lines[:maxlines - 1] + [" ".join(lines[maxlines - 1:])]
+    return [truncate(d, ln, fnt, w) for ln in lines]
+
+
+def _wrap_names(d, text, fnt, w, maxlines):
+    """Wrap an artist credit at its COMMAS first ("Rødhåd, / Theo Nasa", never
+    "Rødhåd, Theo / Nasa"); a single name too wide for a line falls back to words."""
+    parts = re.split(r"(?<=,)\s+", (text or "").strip())
+    lines, cur = [], ""
+    for p in parts:
+        t = (cur + " " + p).strip()
+        if d.textlength(t, font=fnt) <= w or not cur:
+            cur = t
+        else:
+            lines.append(cur); cur = p
+    if cur:
+        lines.append(cur)
+    if any(d.textlength(ln, font=fnt) > w for ln in lines):
+        return _wrap(d, text, fnt, w, maxlines)
+    if len(lines) > maxlines:
+        lines = lines[:maxlines - 1] + [" ".join(lines[maxlines - 1:])]
+    return [truncate(d, ln, fnt, w) for ln in lines]
+
+
+def _blend_col(d, x, y, w, track, idx, ntracks, chip_y):
+    """One side of a blend card: number, artist, title, its show stacked below.
+    Returns the right edge of the ink it drew, so the X can sit centred in the gap."""
+    num = "%02d / %02d" % (idx, ntracks)
+    d.text((x, y), num, font=F_mono(30), fill=FAINT)
+    r = x + d.textlength(num, font=F_mono(30))
+    y += 52
+    aname = track.get("artist") or "—"
+    asize = 64
+    while asize > 44 and len(_wrap_names(d, aname, F_disp(asize), w, 9)) > 2:
+        asize -= 2
+    for ln in _wrap_names(d, aname, F_disp(asize), w, 2):
+        d.text((x, y), ln, font=F_disp(asize), fill=CREAM)
+        r = max(r, x + d.textlength(ln, font=F_disp(asize)))
+        y += int(asize * 1.12)
+    y += 22                                  # clear the display face's descenders
+    for ln in _wrap(d, track.get("title") or "", F_body(36), w, 2):
+        d.text((x, y), ln, font=F_body(36), fill=DIM)
+        r = max(r, x + d.textlength(ln, font=F_body(36)))
+        y += 44
+    shows = track_shows(track)
+    if not shows:
+        return r
+    y = chip_y                               # chips sit on one line across both sides
+    f, pad = F_mono(30), (24, 12)
+    s = shows[0]
+    chx = chip(d, x, y, fmt_show_date(s.get("date")) or "TBA", f, accent=True, pad=pad)
+    r = max(r, chx)
+    chx += 14
+    ven = (s.get("venue") or "").strip()
+    if ven:
+        if d.textlength(ven, font=f) + 2 * pad[0] > (x + w) - chx:   # no room beside: next row
+            y += chip_h(f, pad) + 12
+            chx = x
+        r = max(r, chip(d, chx, y, truncate(d, ven, f, (x + w) - chx - 2 * pad[0]), f, pad=pad))
+    credit = (track.get("artist") or "").lower()
+    who = ", ".join(a for a in (s.get("artists") or []) if a.lower() not in credit)
+    more = ("+%d more" % (len(shows) - 1)) if len(shows) > 1 else ""
+    tail = "   ".join(p for p in (who, more) if p)
+    if tail:
+        tl = truncate(d, tail, F_mono(28), w)
+        d.text((x, y + chip_h(f, pad) + 12), tl, font=F_mono(28), fill=DIM)
+        r = max(r, x + d.textlength(tl, font=F_mono(28)))
+    return r
+
+
+def render_blend_card(bg, cover, ta, tb, ia, ib, ntracks, ep_label, title_text, out_png,
+                      progress=0.0, with_cover=True):
+    """The card for a long blend: the two tracks SIDE BY SIDE with an X between
+    them, each with its own show. Same frame as render_card (header, cover, band,
+    progress rail, NOW PLAYING), so a blend reads as the same video, not an insert."""
+    im = bg.copy()
+    d = ImageDraw.Draw(im)
+    d.text((BAR_X, HEADER_Y), ("%s  ·  %s" % (title_text.upper(), ep_label)).upper(),
+           font=F_mono(30), fill=FAINT)
+    live = CARD["now_playing"]
+    lw = d.textlength(live, font=F_monob(30))
+    d.text((W - BAR_X - lw, HEADER_Y), live, font=F_monob(30), fill=LIME)
+    cs = 470
+    cx, cy = BAR_X, (CONTENT_TOP + BAND_Y - cs) // 2
+    if with_cover:
+        im.paste(cover, (cx, cy), cover)
+        x0 = cx + cs + 80
+    else:
+        x0 = BAR_X
+    w = W - BAR_X - x0
+    xw = 130                                   # the X's lane
+    colw = (w - xw) // 2
+    chip_y = cy + 372
+    left_r = _blend_col(d, x0, cy + 8, colw, ta, ia, ntracks, chip_y)
+    right_x = x0 + colw + xw
+    _blend_col(d, right_x, cy + 8, colw, tb, ib, ntracks, chip_y)
+    # Centre the X's INK (not its advance box) in the visible gap between the
+    # left side's widest line and the right side's start, on the cover's middle.
+    xf = F_disp(110)
+    xm = "×"
+    bx0, by0, bx1, by1 = d.textbbox((0, 0), xm, font=xf)
+    mx, my = (left_r + right_x) / 2, cy + cs / 2
+    d.text((mx - (bx0 + bx1) / 2, my - (by0 + by1) / 2), xm, font=xf, fill=LIME)
+    draw_band(d)
+    d.rounded_rectangle([BAR_X, BAR_Y, BAR_X + BAR_W, BAR_Y + BAR_H],
+                        radius=BAR_H // 2, fill=(48, 38, 58))
+    fw = int(BAR_W * max(0.0, min(1.0, progress)))
+    if fw > BAR_H:
+        d.rounded_rectangle([BAR_X, BAR_Y, BAR_X + fw, BAR_Y + BAR_H],
+                            radius=BAR_H // 2, fill=LIME)
+    site = CARD["footer"]
+    sw = d.textlength(site, font=F_mono(30))
+    d.text((W - BAR_X - sw, BAR_Y + 40), site, font=F_mono(30), fill=(179, 167, 184))
+    im.convert("RGB").save(out_png)
+
+
 def fmt_genre_release(t):
     """'HOUSE · GARAGE   —   RELEASED 2024' from a track's genres + release_date.
     genres may be a list, a pipe/comma string, or empty; release_date any date-ish
@@ -1285,6 +1413,20 @@ def main():
     work = tempfile.mkdtemp(prefix="cwr_render_")
     bg = BACKDROPS[a.backdrop]()
     cover = rounded_cover(a.cover, 470, 34)
+    # A long blend: `blend_until` on track i (the times sheet's "N = 1:30 > 4:10")
+    # is when track i-1 is fully gone. From track i's start to then, a blend card
+    # shows both; track i's own card takes over at blend_until.
+    solo = []
+    for i, t in enumerate(tracks):
+        b = parse_start(t.get("blend_until")) if (t.get("blend_until") or "").strip() else None
+        if b is not None:
+            if i == 0 or not (starts[i] < b <= ends[i]):
+                raise SystemExit("Track %d: blend end %s must fall after its start %s and before "
+                                 "the next track (%s)." % (i + 1, fmt_clock(b), fmt_clock(starts[i]),
+                                                           fmt_clock(ends[i])))
+            if b >= ends[i]:
+                raise SystemExit("Track %d: blend lasts its whole slot -- no solo card left." % (i + 1))
+        solo.append(b if b is not None else starts[i])
     print("Rendering %d track cards…" % len(tracks))
     cards = []
     for i, t in enumerate(tracks):
@@ -1292,10 +1434,24 @@ def main():
         if i + 1 < len(tracks):
             n = tracks[i + 1]
             nxt = ("%s — %s" % (n.get("artist", ""), n.get("title", ""))).strip(" —")
+        if solo[i] > starts[i]:
+            bpng = os.path.join(work, "blend_%03d.png" % i)
+            render_blend_card(bg, cover, tracks[i - 1], t, i, i + 1, len(tracks), a.ep, a.title,
+                              bpng, progress=starts[i] / total if total else 0)
+            cards.append([bpng, max(0.1, solo[i] - starts[i])])
+            print("  blend %d -> %d: %s - %s" % (i, i + 1, fmt_clock(starts[i]), fmt_clock(solo[i])))
+        if ends[i] - solo[i] <= 0:
+            # came in together with the next track (both at 0:00): it never
+            # stands alone, so it gets no card of its own -- the blend card
+            # that follows carries it, and the intro overlays that.
+            print("  track %d has no solo time -- shown on the blend card only" % (i + 1))
+            continue
         png = os.path.join(work, "card_%03d.png" % i)
         render_card(bg, cover, t, i + 1, len(tracks), a.ep, a.title, nxt, png,
-                    progress=starts[i] / total if total else 0)
-        dur = max(0.1, ends[i] - starts[i])
+                    progress=solo[i] / total if total else 0)
+        # this track's card runs from where it stands alone to where the next one
+        # comes in -- a blend card covers the overlap
+        dur = max(0.1, ends[i] - solo[i])
         cards.append([png, dur])
 
     # Bookends: the intro overlays the OPENING of the mix and the closing overlays

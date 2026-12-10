@@ -230,6 +230,11 @@ def credits_of(row):
     chip answers "why is this song in the show", and NOTES SS4 already says to
     use the other partner's booking when one half has no NYC date."""
     names = [p.strip() for p in SPLIT.split(row["artist"] or "") if len(p.strip()) > 1]
+    # A name that STARTS with "&" ("&ME") is a name, not a separator: the split
+    # leaves "ME", whose key no listing's "&ME" can pass the who-check against.
+    lead = (row["artist"] or "").lstrip()
+    if lead.startswith("&"):
+        names.insert(0, lead.split(",")[0].strip())
     for x in re.findall(r"[\(\[]([^)\]]*?)\s*(?:remix|rework|edit|mix|version|bootleg|flip)[^)\]]*[\)\]]",
                         row["title"] or "", re.I):
         x = re.sub(r"\b(extended|original|radio|club|feat|ft|featuring)\b", " ", x, flags=re.I).strip()
@@ -290,6 +295,10 @@ def show_chips(rows, ref, since="current_date"):
          "    left join venues v on v.id = e.venue_id"
          "    cross join lateral jsonb_array_elements(coalesce(e.lineup,'[]'::jsonb)) l"
          "   where e.event_date >= %s"
+         # 211's title fill is a guess from the event NAME ("LET IT HAPPEN (Tame
+         # Impala Dance Party)" at Drom is a tribute night, not Tame Impala): same
+         # exclusion as all_shows.py and the Scene Map, so card and station agree.
+         "     and coalesce(l->>'via','') <> 'title'"
          "     and coalesce(v.name, e.venue_name) is not null) "
          "select w.k, ev.lname, ev.event_date, ev.venue "
          "  from want w join ev on ev.k = w.k "

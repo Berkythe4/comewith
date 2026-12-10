@@ -52,6 +52,10 @@ def main():
          " cross join lateral jsonb_array_elements(coalesce(e.lineup,'[]'::jsonb)) l "
          "  join want w on w.k = lower(regexp_replace(l->>'name','[^a-zA-Z0-9]','','g')) "
          " where e.event_date >= '%s'::date and coalesce(v.name, e.venue_name) is not null "
+         # 211's title fill ("via":"title") is a guess from the event NAME: it made
+         # "LET IT HAPPEN (Tame Impala Dance Party)" a Tame Impala show (Ep 10).
+         # The Scene Map ignores those entries; so does a card.
+         "   and coalesce(l->>'via','') <> 'title' "
          " order by 2, 3;" % (vals, a.since))
     hits = sql(q, a.ref)
 
@@ -79,7 +83,8 @@ def main():
                                       "url": h["url"], "sources": [], "artists": []})
             if h["source"] not in s["sources"]:
                 s["sources"].append(h["source"])
-            if who.lower() not in [x.lower() for x in s["artists"]]:
+            # by key, not lower(): RA's "Catz 'N Dogz" and DICE's "Catz ’n Dogz"
+            if norm(who).replace(" ", "") not in [norm(x).replace(" ", "") for x in s["artists"]]:
                 s["artists"].append(who)
             if h["source"] == "ra" and h["url"]:
                 s["url"] = h["url"]

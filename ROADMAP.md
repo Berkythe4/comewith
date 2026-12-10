@@ -2080,3 +2080,13 @@ blocks-worked counts (§142); pop-out blocks filter + ☰ tasks per block.
 **Next.** A teammate's first live run (walkthrough + Connect Google). **Backlog:** JSD Ops planner for
 Keith + Juicy (no comewith.org email for Juicy; separate Supabase project).
 
+
+### 2026-12-10 (desktop)
+
+**Done - Radio Ep 10 / SHOW 14 (Berky)**, go-live Thu 12/10 3 PM ET. New blend card (two tracks side by side
+with a ×; the video may open on one when two tracks start together); title-fill lineups no longer put a
+tribute night on a card; SoundCloud now gets the mastered WAV. LEARNINGS §144: when the release is scheduled on
+SoundCloud, `scheduled_go_live` must not precede it (the SQL backstop does not wait).
+
+**Backlog.** Optionally have the pre-drop dry run read SoundCloud's scheduled release time and warn when it is
+later than `scheduled_go_live`. SHOW 13 missing its YouTube link; SHOW 16/17 both named "Ep12".

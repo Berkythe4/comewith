@@ -27,14 +27,45 @@ try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception: pass
 
 
+TIME = r"(\d{1,2}(?::\d{2}){1,2})"
+
+
 def read_times(path):
-    """{n: 'h:mm:ss' or 'mm:ss'} from the fill-in sheet. A '?' is kept off the value."""
-    out = {}
+    """({n: start}, {n: blend_until}) from the fill-in sheet. A '?' is kept off the value.
+
+    "2 = 1:30 > 4:10" is a long blend: track 2 comes in at 1:30 and track 1 is
+    fully gone at 4:10. The render shows both on one card for that stretch.
+
+    The IN / OUT sheet (Ep 10 on) is the other accepted form, one line per track:
+
+        3   in 4:05      out 10:40     Tiga - ...
+
+    IN is when the track starts coming in, OUT when it is fully gone (blank = it
+    ends when the next one comes in). Wherever OUT runs past the NEXT track's IN,
+    that stretch is a blend: it becomes the next track's blend_until."""
+    out, blend, outs = {}, {}, {}
     for ln in io.open(path, encoding="utf-8-sig"):
-        m = re.match(r"^\s*(\d+)\s*=\s*(\d{1,2}(?::\d{2}){1,2})\s*\??", ln)
+        if ln.lstrip().startswith("#"):
+            continue
+        m = re.match(r"^\s*(\d+)\s+in\s*" + TIME + r"?\s+out\s*" + TIME + r"?", ln, re.I)
+        if m:
+            if m.group(2):
+                out[int(m.group(1))] = m.group(2)
+            if m.group(3):
+                outs[int(m.group(1))] = m.group(3)
+            continue
+        m = re.match(r"^\s*(\d+)\s*=\s*" + TIME + r"\s*\??(?:\s*>\s*" + TIME + r")?", ln)
         if m:
             out[int(m.group(1))] = m.group(2)
-    return out
+            if m.group(3):
+                blend[int(m.group(1))] = m.group(3)
+    for n, o in outs.items():
+        if n in out and secs(o) <= secs(out[n]):
+            raise SystemExit("Track %d: OUT %s is not after its IN %s." % (n, o, out[n]))
+        nxt = out.get(n + 1)
+        if nxt and secs(o) > secs(nxt):
+            blend[n + 1] = o
+    return out, blend
 
 
 def secs(v):
@@ -58,14 +89,18 @@ def main():
 
     tracks = read_rekordbox(a.txt)
     shows = json.load(open(a.shows, encoding="utf-8"))
-    times = read_times(a.times)
+    times, blend = read_times(a.times)
     if len(shows) != len(tracks):
         raise SystemExit("shows JSON has %d tracks, export has %d" % (len(shows), len(tracks)))
     blank = [i for i in range(1, len(tracks) + 1) if i not in times]
     if blank:
         raise SystemExit("No start time in the sheet for track(s): %s" % ", ".join(map(str, blank)))
     st = [secs(times[i]) for i in range(1, len(tracks) + 1)]
-    bad = [i + 1 for i in range(1, len(st)) if st[i] <= st[i - 1]]
+    # Two tracks may come in TOGETHER (Ep 10 opens with 1 and 2 both at 0:00) only
+    # when the sheet also says when the earlier one is gone: that makes it a blend,
+    # and the video opens on the blend card. Without an OUT it is a typo.
+    bad = [i + 1 for i in range(1, len(st))
+           if st[i] < st[i - 1] or (st[i] == st[i - 1] and (i + 1) not in blend)]
     if bad:
         raise SystemExit("Start times don't increase at track(s): %s" % ", ".join(map(str, bad)))
 
@@ -88,7 +123,7 @@ def main():
 
     cols = ["idx", "start", "artist", "title", "bpm", "song_key", "camelot", "genres",
             "release_date", "show_date", "show_venue", "duration_ms",
-            "shows", "spotlight", "spotlight_line"]
+            "shows", "spotlight", "spotlight_line", "blend_until"]
     with io.open(a.out, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
@@ -98,8 +133,9 @@ def main():
             w.writerow([i, times[i], t["artist"], t["title"], t["bpm"], "", t["camelot"],
                         c["genres"], dates.get(i, ""), first.get("date", ""), first.get("venue", ""),
                         t["duration_ms"], json.dumps(c["shows"], ensure_ascii=False),
-                        c.get("spotlight", ""), c.get("spotlight_line", "")])
-            print("%2d %8s  %-10s %-3s %s - %s" % (i, times[i], dates.get(i, "-"),
+                        c.get("spotlight", ""), c.get("spotlight_line", ""), blend.get(i, "")])
+            print("%2d %8s%-9s %-10s %-3s %s - %s" % (i, times[i],
+                  (" >" + blend[i]) if i in blend else "", dates.get(i, "-"),
                   "DI" if c.get("spotlight") else "", t["artist"][:28], t["title"][:40]))
     print("wrote", a.out)
 
