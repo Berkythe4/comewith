@@ -21127,28 +21127,38 @@ function raEpisodeReady(s) {
 // YouTube Premiere). Offsets are days from that Thursday: -5=Sat, -3=Mon,
 // -2=Tue (record day, which is what we actually do), -1=Wed, +1=Fri, +3=Sun,
 // +5=the following Tue. Editing this array changes what "Generate episode
-// tasks" creates. Migrations 265+266 seeded Ep11-16 with exactly this list, so a
+// tasks" creates. Migrations 265-267 seeded Ep11-16 with exactly this list, so a
 // change here is a change to the plan, not just to the button.
 // `ms` = milestone (the ONLY tasks drawn on the calendar grid) and is set on
 // PUBLIC POSTINGS ONLY (Keith, 2026-12-11) - production steps stay off the grid.
-// No task for the Premiere chat or for replying to comments (YouTube notifies);
-// the chat and the artist timestamps ride on the Thursday post (266).
+// FOUR TASKS, on purpose (267). Anything that is a public posting other than
+// the drop itself (poll, teaser, Shorts, recap) is a Social Calendar CARD, not a
+// task: RADIO_SOCIAL_RUN below creates them. Tracking it in both places was the
+// same thing twice. No task for the Premiere chat or replying to comments
+// (YouTube notifies); the chat + artist timestamps ride on the Thursday post.
 // `ep` = attach the episode preview link (Janelle's two moments: tracklist
 // final, posting).
 // `who` = default assignee. 'dj' is the episode's DJ and stays a checkbox in the
 // modal, because assigning also puts the task on their own DJ link. 'keith' is
 // the actor linked to the site owner's login, 'janelle' is Janelle, 'both' is
-// Janelle + Keith (the recap goes out on IG and on the YouTube Posts tab).
+// Janelle + Keith.
 const RADIO_CADENCE = [
-  { off: -5, day: 'Sat', title: 'Playlist v1 ready', who: 'dj' },
   { off: -3, day: 'Mon', title: 'Playlist v2 / practice mix — tracklist FINAL, then send to Janelle', ep: true, who: 'dj' },
-  { off: -3, day: 'Mon', title: 'YouTube Posts-tab poll', ms: true, who: 'keith' },
   { off: -2, day: 'Tue', title: 'Record the set + put the highlights / episode copy on the site', who: 'dj' },
   { off: -1, day: 'Wed', title: 'Render, upload + schedule the release — YouTube Premiere, SoundCloud and site all at Thu 3 PM (subscribe graphic, chapters, pinned question, end screen)', who: 'keith' },
-  { off: -1, day: 'Wed', title: 'Premiere teaser (YouTube Posts tab + IG Story) + personal invites to core ~50', ms: true, who: 'keith' },
   { off: 0, day: 'Thu', title: 'Post the episode + YouTube Premiere 3 PM (Keith in the chat; send featured artists their timestamps)', ms: true, ep: true, who: 'both' },
-  { off: 3, day: 'Sun', title: '3 Shorts (Fri–Sun), each linked to the full episode', ms: true, who: 'keith' },
-  { off: 5, day: 'Tue', title: 'Recap post — IG carousel + YouTube Posts tab', ms: true, who: 'both' },
+];
+// The YouTube side of every episode, as Social Calendar ideas owned by Keith.
+// Same titles/times as the cards 265 seeded for Ep11-16, so a run made here
+// looks like those. The IG release + recap cards are Janelle's and are NOT made
+// here (they are created as skeletons through the Social Calendar today).
+const RADIO_SOCIAL_RUN = [
+  { off: -3, title: 'YouTube poll (Posts tab)', fmt: 'post', ch: ['youtube'], brief: 'YouTube Posts-tab poll the Monday of drop week. E.g. which NYC show are you hitting? Drives Premiere reminders.' },
+  { off: -1, title: 'Premiere teaser (YouTube Posts + IG Story)', fmt: 'story', ch: ['youtube', 'instagram'], brief: 'Teaser for tomorrow\'s 3 PM YouTube Premiere. Posts tab + IG Story with the Premiere link; same day, personal invites to the core ~50.' },
+  { off: 1, title: 'Short 1/3', dj: true, fmt: 'reel', ch: ['youtube'], brief: 'YouTube Short from the episode, linked to the full episode. Pick a drop or a transition with a named artist.' },
+  { off: 2, title: 'Short 2/3', dj: true, fmt: 'reel', ch: ['youtube'], brief: 'YouTube Short from the episode, linked to the full episode.' },
+  { off: 3, title: 'Short 3/3', dj: true, fmt: 'reel', ch: ['youtube'], brief: 'YouTube Short from the episode, linked to the full episode.' },
+  { off: 5, title: 'recap (YouTube Posts tab)', fmt: 'post', ch: ['youtube'], brief: 'YouTube Posts-tab recap, matching Janelle\'s IG Tuesday recap.' },
 ];
 
 // Who is the DJ on this episode?
@@ -21211,6 +21221,7 @@ async function raRunAssignees() {
   const out = {};
   const { data: own } = await sb.from('profiles').select('id').eq('is_owner', true).maybeSingle();
   if (own) {
+    out.ownerProfileId = own.id;   // social_posts.owner_id is a PROFILE id, not an actor
     const { data } = await sb.from('actors').select('id,display_name').eq('user_id', own.id).is('deleted_at', null);
     if ((data || []).length === 1) out.keith = data[0];
   }
@@ -21245,7 +21256,7 @@ async function raOpenGenWeek() {
   openKpi('🗓 Generate episode tasks', `${escapeHtml(raRunTag(pl))} · SHOW ${pl?.station_no ?? '—'} · anchored on the drop`, `
     <label class="modal-label">Drop day (Thursday, 3 PM Premiere)</label>
     <input class="modal-input" type="date" name="gw_drop" value="${drop}" data-ra-genweek-date style="max-width:200px;">
-    <div class="kpi-hint" style="margin:8px 0;">${RADIO_CADENCE.length} tasks land on the shared board, bucketed <strong>Radio</strong>, dated off this Thursday (record day is the Tuesday before). ⭐ rows are milestones — they show on the calendar.</div>
+    <div class="kpi-hint" style="margin:8px 0;">${RADIO_CADENCE.length} tasks land on the shared board, bucketed <strong>Radio</strong>, dated off this Thursday (record day is the Tuesday before). ⭐ rows are milestones — they show on the calendar. The YouTube postings (poll, Premiere teaser, 3 Shorts, recap) go on the Social Calendar as ${RADIO_SOCIAL_RUN.length} ideas owned by Keith, not as tasks.</div>
     ${asgNote}
     <div class="hub-list" id="gwPreview">${preview}</div>`,
     raGenWeekRun, `Create ${RADIO_CADENCE.length} tasks`);
@@ -21308,6 +21319,24 @@ async function raGenWeekRun() {
     const id = idOf(s);
     raRunPeople(s, fixed).forEach(a => { if (a && id) asg.push({ task_id: id, actor_id: a.id, role: 'doer' }); else unassigned++; });
   });
+  // The episode's YouTube postings go on the Social Calendar as ideas (they are
+  // not tasks - see RADIO_CADENCE). A card whose title already exists is
+  // skipped, so a re-run or an episode 265 already seeded gets no duplicates.
+  const djName = pl?.mix_by || dj?.display_name || '';
+  const cards = RADIO_SOCIAL_RUN.map(s => ({
+    title: `CWR ${tag} ${s.title}${s.dj && djName ? ` (${djName})` : ''}`,
+    brief: s.brief, channels: s.ch, stage: 'idea', format: s.fmt, phase: 'radio', account: 'come_with',
+    scheduled_for: new Date(raDatePlus(drop, s.off) + 'T12:00').toISOString(),
+    owner_id: fixed.ownerProfileId || null, station_id: pl?.id || null,
+  }));
+  let cardNote = '';
+  const { data: have } = await sb.from('social_posts').select('title').in('title', cards.map(c => c.title)).is('deleted_at', null);
+  const haveSet = new Set((have || []).map(r => r.title));
+  const newCards = cards.filter(c => !haveSet.has(c.title));
+  if (newCards.length) {
+    const { error: ce } = await sb.from('social_posts').insert(newCards);
+    cardNote = ce ? ` — social cards FAILED: ${ce.message}` : ` — ${newCards.length} YouTube cards on the Social Calendar`;
+  } else cardNote = ' — YouTube cards already on the Social Calendar';
   if (asg.length) {
     const { error: ae } = await sb.from('task_assignments').insert(asg);
     // The tasks exist either way. Say so plainly rather than throwing, which
@@ -21320,7 +21349,8 @@ async function raGenWeekRun() {
   }
   closeKpi();
   toast(`${(made || []).length} tasks created for ${tag} (drops ${fmtDate(drop)}) — ${asg.length} assignments`
-        + (unassigned ? `, ${unassigned} left unassigned (owner or Janelle not found)` : ''), unassigned ? 'err' : 'ok');
+        + (unassigned ? `, ${unassigned} left unassigned (owner or Janelle not found)` : '') + cardNote,
+        (unassigned || cardNote.includes('FAILED')) ? 'err' : 'ok');
 }
 // Player lives in #raDock (OUTSIDE the re-rendered body) so it keeps playing while
 // you add tracks / follow / scan — those rebuild raMarketBody, not the dock.
