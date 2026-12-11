@@ -3447,3 +3447,22 @@ with an embed that 404s, which is the Ep 1 failure by another route. Found on th
 private, "left alone", go-live 3:00pm ET. Rule: when SoundCloud owns the release, set `scheduled_go_live` at or after the
 SoundCloud release time and compare the two before every drop. The backstop is not to be taught to wait - a backstop that
 can be held is not a backstop; the fix, if one is wanted, is the go-live itself following the SoundCloud schedule.
+
+## Section 145 — A posting is tracked once, on the Social Calendar; a task is production; a milestone is a public posting (2026-12-11)
+
+Keith's YouTube growth plan arrived as 56 tasks, seven per episode on top of the six the radio run already made. Loaded as
+written, every episode carried a poll, a teaser, three Shorts and a recap as TASKS while the same posts also sat on the
+Social Calendar as cards - the same thing tracked twice, in two places that can disagree. Keith cut it to four tasks per
+episode (tracklist final, record, render + schedule, post + Premiere). Rules that fall out: a public posting other than the
+drop itself lives ONLY as a Social Calendar card, and the generator creates those cards (`RADIO_SOCIAL_RUN`) rather than
+tasks; a calendar milestone is a PUBLIC POSTING ONLY - production steps stay off the grid; and nothing becomes a task that
+the platform already notifies about (comment replies, the Premiere chat). Because the postings left the task layer, the
+calendar's Social layer is on by default, or the grid would show one posting per episode and hide the rest.
+
+## Section 146 — db.py recognises a dry run only by `rollback;` on a line of its own (2026-12-11)
+
+Testing 266, a check query was put on the same line as `rollback;`. The transaction still rolled back, but `db.py`'s
+dry-run detector (`^\s*rollback\s*;`, multiline) did not see it, so it RECORDED `266` in `applied_migrations` as applied
+- the most dangerous direction for that table to be wrong. The real apply overwrote the row minutes later, so nothing
+lasted. Rule: in a dry-run copy, `rollback;` stands alone on its line; any verification query goes on the line(s)
+before it. And read the `[db.py]` line after every dry run: "dry run detected - NOT recording" is the only good answer.

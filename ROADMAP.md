@@ -2090,3 +2090,12 @@ SoundCloud, `scheduled_go_live` must not precede it (the SQL backstop does not w
 
 **Backlog.** Optionally have the pre-drop dry run read SoundCloud's scheduled release time and warn when it is
 later than `scheduled_go_live`. SHOW 13 missing its YouTube link; SHOW 16/17 both named "Ep12".
+
+### 2026-12-11 (keith-comewith machine)
+
+**Done - CWR YouTube growth plan + the 4-task radio run** (265-267, data only). Ep11-16 carry four tasks each
+(tracklist final, record + highlights/copy, render + schedule, post + Premiere) and their YouTube postings as Social
+Calendar ideas; 14 one-time growth tasks dated through 3/6. The generator builds the same run for later episodes;
+Control Center rows show weekday + assignees; the calendar's Social layer is on by default. LEARNINGS §145-146.
+
+**Backlog.** Link Ep14-16's tasks/cards to their stations once those exist. SHOW 17 still named "Ep12".

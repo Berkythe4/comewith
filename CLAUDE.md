@@ -110,6 +110,8 @@ Four Come-With-specific rules on top of whichever variant you run:
   data, then throws it away. This caught a nested-window-function error in 142 that
   re-reading the SQL had not — and with `db.py` now allowlisted for prod, the dry run is
   the only gate left between a typo and production.
+  **`rollback;` must stand alone on its own line** - `db.py` spots a dry run only that way; put
+  a check query on the same line and it RECORDS the migration as applied (266, LEARNINGS §146).
 - **Batch the checks — one query, one call.** Each `db.py` invocation is a separate
   prod approval, so the pre/post checks live as single UNION ALL statements in
   `supabase/checks/`: `pre_apply.sql` (edit its `targets` list, run before writing
@@ -869,6 +871,21 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
   "helpfully" re-add a playlist link.
 - **Phase 1.1/2 pending:** YouTube auto-post at finalize; listener "export my
   saved playlist to my own SoundCloud" (OAuth per listener — designed, not built).
+
+## The radio production run (per episode) - 265-267, 2026-12-11
+
+- **FOUR tasks per episode, anchored on the Thursday 3 PM drop:** Mon tracklist final -> Janelle (DJ),
+  Tue record + highlights / episode copy on the site (DJ), Wed render, upload + schedule the release (Keith),
+  Thu post + YouTube Premiere (Janelle + Keith). `RADIO_CADENCE` in `dashboard.html` is the list; titles are
+  prefixed with the episode (`Ep11: ...`). Keith cut it from 12 on purpose - do not add steps back as tasks.
+- **A public posting is a Social Calendar CARD, not a task** (poll, Premiere teaser, 3 Shorts, recap). The
+  generator creates them from `RADIO_SOCIAL_RUN`, skipping any title that already exists, with the same titles
+  265 seeded for Ep11-16. LEARNINGS §145.
+- **A milestone (the calendar grid) is a PUBLIC POSTING ONLY.** Production steps never get `milestone = true`.
+  The calendar's Social layer is on by default so the cards show beside it.
+- **No task for anything the platform notifies about** (comment replies, being in the Premiere chat).
+- **"Keith" on a task is the actor linked to the owner's login - today named "Berky".** Every task of his is
+  assigned to it; the "Keith Berkman" actor has none. The generator resolves it via `profiles.is_owner`.
 
 ## The DJ workspace (`dj.html` — the link a guest DJ opens)
 

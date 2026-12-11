@@ -1,3 +1,44 @@
+# Carryover - 2026-12-11 (CWR YouTube growth plan + the 4-task radio run - KEITH-COMEWITH machine, Full Close)
+
+**Closed 2026-12-11 on the `C:\Users\keith\comewith` machine** (work done in a worktree, `C:\Users\keith\comewith-cadence`,
+because this checkout's `master` is 111 behind and cannot pull: 4 uncommitted `Radio/` files - `EP4_cues.csv`,
+`make_cues.py`, `render_episode.py`, `templates.json` - collide with origin. Keith to decide: commit or stash them).
+Branch `radio-cadence-v2` merged to `master` (fast-forward), pushed, deployed. No edge function deployed.
+
+## State summary
+- **Migrations: repo and prod both 267** (265-267 are DATA ONLY: tasks + social cards, no schema). Prod invariants:
+  all five financial views 401 (`check_financial_views.py`), anon sweep clean, `applied_migrations` 265/266/267 present.
+- **LEARNINGS latest: §146.** Roles unchanged. `SBP_PAT` on this machine was rotated today (old one was rejected).
+
+## This session shipped (2026-12-11)
+- **Keith's `CWR_YouTube_Tasks.csv` (56 rows, OneDrive `Documents/Comewith`) loaded, then cut down with him.** End state:
+  - **Per episode, 4 tasks** (Ep11-16 on prod): Mon tracklist FINAL -> Janelle (DJ) · Tue record + highlights / episode
+    copy on the site (DJ) · Wed render, upload + schedule release, Premiere + SoundCloud + site all at Thu 3 PM (Keith) ·
+    Thu post the episode + YouTube Premiere, Keith in the chat, artist timestamps (Janelle + Keith, the ONE milestone).
+    Titles are prefixed `Ep11: ...`; description `[Ep11 · per-episode] ...`.
+  - **14 one-time tasks** as the CSV dated them, owner Keith (P2 -> medium, P3 -> low); milestones = the 12/14 poll, the
+    two Ep10 Shorts, the channel trailer.
+  - **45 Social Calendar ideas**: per episode a YouTube poll (Mon), Premiere teaser (Wed, YT + IG Story), 3 Shorts (Fri-Sun),
+    YouTube Posts-tab recap (Tue), owned by Keith; the Ep10 poll + 2 Shorts; and the IG release/recap cards Ep14-16 lacked.
+  - 265 loaded the 12-task version, 266 trimmed to 9, 267 to 4 (removed tasks are soft-deleted, restorable).
+- **Dashboard:** "Generate episode tasks" (Radio Control Center) builds that 4-task run anchored on the Thursday drop,
+  assigns DJ / Keith (owner's actor) / Janelle, and creates the 6 YouTube cards (`RADIO_SOCIAL_RUN`, skipped by title if
+  present). Control Center task rows show weekday + assignees. Calendar **📱 Social layer is on by default**.
+- Backups before 265: `backups/pre265_2026-12-11_{tasks,task_assignments,social_posts}.json` (this machine, untracked).
+
+## Tomorrow's default
+1. Open the dashboard calendar for 12/19-12/29: Ep11's 4 tasks + its YouTube/IG cards should be there.
+2. Ep11 drops on Christmas Eve (Premiere 12/24 3 PM) - Keith may move it; if so move the 4 tasks + cards with it.
+3. Rename SHOW 17 to Ep13 (it is still named "Ep12"; drop 1/21).
+
+## Parked / next
+- **Ep14-16 tasks/cards have no `station_id`** (no station rows yet), so they show on the calendar + board but not in the
+  Control Center. Link them when those stations are created (update by `description ~ '^\[Ep14 '` etc.).
+- IG release cards are at 6 PM; the Premiere is 3 PM. Keith has not said to move them.
+- This checkout's 4 uncommitted `Radio/` files (above). The worktree `../comewith-cadence` can be removed once he's happy.
+
+---
+
 # Carryover - 2026-12-10 (Radio Ep 10 / SHOW 14 released - DESKTOP, Standard Close)
 
 **Closed 2026-12-10 on the DESKTOP.** Covers the 12-09 session too (it closed without a close-out). All on
