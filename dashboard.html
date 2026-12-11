@@ -21122,28 +21122,32 @@ function raEpisodeReady(s) {
   return { missing, ok: missing.length === 0 };
 }
 
-// ---- Weekly radio production cadence ---------------------------------------
-// The repeatable weekly run, anchored on the WEDNESDAY the set is recorded.
-// Offsets are days from that Wednesday (verified: -4=Sat, -2=Mon, +1=Thu,
-// +6=following Tue). Editing this array changes what "Generate week's tasks"
-// creates. `ms` marks the step as a milestone (shows on the calendar grid).
-// `ms` = milestone (calendar grid). `ep` = attach the episode preview link, so
-// the calendar chip opens the episode page (tracklist + copy) for Janelle. The
-// "send to Janelle" step and the "Post" step both get it — the two moments she
-// needs the page.
-// `dj: true` = the DJ's own work, pre-ticked for auto-assignment. It follows the
-// workflow page's own split: phase 2 ("the DJ part") is buying, arranging and
-// recording, so the playlist steps, the record day and the highlights the DJ
-// hands to Janelle are theirs. Posting the episode and the following week's
-// recap post are not — those are the dashboard and marketing. Every row is a
-// checkbox in the modal, so this is a default rather than a decision.
+// ---- Radio production run (v2, 2026-12-11) ---------------------------------
+// The repeatable run for ONE episode, anchored on its THURSDAY DROP (3 PM ET
+// YouTube Premiere). Offsets are days from that Thursday: -5=Sat, -3=Mon,
+// -2=Tue (record day, which is what we actually do), -1=Wed, +1=Fri, +3=Sun,
+// +5=the following Tue. Editing this array changes what "Generate episode
+// tasks" creates. Migration 265 seeded Ep11-16 with exactly this list, so a
+// change here is a change to the plan, not just to the button.
+// `ms` = milestone (the ONLY tasks drawn on the calendar grid). `ep` = attach
+// the episode preview link (Janelle's two moments: tracklist final, posting).
+// `who` = default assignee. 'dj' is the episode's DJ and stays a checkbox in the
+// modal, because assigning also puts the task on their own DJ link. 'keith' is
+// the actor linked to the site owner's login, 'janelle' is Janelle, 'both' is
+// Janelle + Keith (the recap goes out on IG and on the YouTube Posts tab).
 const RADIO_CADENCE = [
-  { off: -4, day: 'Sat', title: 'Playlist v1 ready', dj: true },
-  { off: -2, day: 'Mon', title: 'Playlist v2 / practice mix — tracklist FINAL, then send to Janelle', ms: true, ep: true, dj: true },
-  { off: 0, day: 'Wed', title: 'Record the set', ms: true, dj: true },
-  { off: 1, day: 'Thu', title: 'Post the episode', ms: true, ep: true },
-  { off: 1, day: 'Thu', title: '3 highlights recap due — for THIS week\'s episode (Janelle uses it in the Thursday post)', dj: true },
-  { off: 6, day: 'Tue', title: 'Recap post (following week)' },
+  { off: -5, day: 'Sat', title: 'Playlist v1 ready', who: 'dj' },
+  { off: -3, day: 'Mon', title: 'Playlist v2 / practice mix — tracklist FINAL, then send to Janelle', ms: true, ep: true, who: 'dj' },
+  { off: -3, day: 'Mon', title: 'YouTube Posts-tab poll', who: 'keith' },
+  { off: -2, day: 'Tue', title: 'Record the set', ms: true, who: 'dj' },
+  { off: -1, day: 'Wed', title: 'Render, upload + schedule the release — YouTube Premiere, SoundCloud and site all at Thu 3 PM (subscribe graphic, chapters, pinned question, end screen)', ms: true, who: 'keith' },
+  { off: -1, day: 'Wed', title: '3 highlights recap to Janelle (for the Thursday post)', who: 'dj' },
+  { off: -1, day: 'Wed', title: 'Premiere teaser (YouTube Posts tab + IG Story) + personal invites to core ~50', who: 'keith' },
+  { off: 0, day: 'Thu', title: 'Post the episode', ms: true, ep: true, who: 'janelle' },
+  { off: 0, day: 'Thu', title: 'Be in the Premiere chat, 3 PM (Keith + KRNeY)', who: 'keith' },
+  { off: 1, day: 'Fri', title: 'Reply to every comment + send featured artists their timestamps', who: 'keith' },
+  { off: 3, day: 'Sun', title: '3 Shorts (Fri–Sun), each linked to the full episode', who: 'keith' },
+  { off: 5, day: 'Tue', title: 'Recap post — IG carousel + YouTube Posts tab', ms: true, who: 'both' },
 ];
 
 // Who is the DJ on this episode?
@@ -21179,68 +21183,105 @@ async function raResolveDj(pl) {
   if (!hits.length) return { actor: null, why: `nobody on file is called “${nm}” — add them under People & Orgs, or pick the DJ in ✎ Details` };
   return { actor: null, why: `more than one person is called “${nm}” — pick the DJ explicitly in ✎ Details` };
 }
-// Nearest upcoming Wednesday (today counts as Wednesday), as YYYY-MM-DD.
-function raNextWednesday() {
+// The episode's drop Thursday: its own drop_date while that is still ahead,
+// else the nearest upcoming Thursday (today counts). YYYY-MM-DD, local date.
+function raDefaultDrop(pl) {
   const d = new Date(); d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + ((3 - d.getDay() + 7) % 7)); // 3 = Wed
+  const iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const dd = String(pl?.drop_date || '').slice(0, 10);
+  if (dd && dd >= iso(d)) return dd;
+  d.setDate(d.getDate() + ((4 - d.getDay() + 7) % 7)); // 4 = Thu
+  return iso(d);
+}
+function raDatePlus(iso, off) {
+  const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + off);
   return d.toISOString().slice(0, 10);
 }
-function raDatePlus(isoWed, off) {
-  const d = new Date(isoWed + 'T12:00:00'); d.setDate(d.getDate() + off);
-  return d.toISOString().slice(0, 10);
+// "Ep11" from the episode name, else "SHOW n". It prefixes every title so a
+// calendar chip says which episode it belongs to.
+function raRunTag(pl) {
+  const n = /\bEp\s*(\d+)/i.exec(pl?.name || '')?.[1];
+  return n ? `Ep${n}` : (pl?.station_no != null ? `SHOW ${pl.station_no}` : 'Radio');
+}
+// The fixed assignees. Keith = the one actor linked to the site owner's login
+// (profiles.is_owner); Janelle = the one actor of that exact name. Not exactly
+// one match = that task lands unassigned and the toast says so. Never a guess.
+async function raRunAssignees() {
+  const out = {};
+  const { data: own } = await sb.from('profiles').select('id').eq('is_owner', true).maybeSingle();
+  if (own) {
+    const { data } = await sb.from('actors').select('id,display_name').eq('user_id', own.id).is('deleted_at', null);
+    if ((data || []).length === 1) out.keith = data[0];
+  }
+  const { data: jan } = await sb.from('actors').select('id,display_name').eq('display_name', 'Janelle Sochet').is('deleted_at', null);
+  if ((jan || []).length === 1) out.janelle = jan[0];
+  return out;
+}
+function raRunPeople(s, fixed) {
+  return s.who === 'both' ? [fixed.janelle, fixed.keith] : [fixed[s.who]];
 }
 async function raOpenGenWeek() {
   const pl = raState.playlist;
-  const wed = raNextWednesday();
-  const dj = await raResolveDj(pl);
-  raState.genWeekDj = dj.actor || null;   // raGenWeekRun reads it back
+  const drop = raDefaultDrop(pl);
+  const [dj, fixed] = await Promise.all([raResolveDj(pl), raRunAssignees()]);
+  raState.genWeekDj = dj.actor || null;   // raGenWeekRun reads both back
+  raState.genWeekFixed = fixed;
   const who = dj.actor ? escapeHtml(dj.actor.display_name) : '';
-  const preview = RADIO_CADENCE.map((s, i) => `<div class="hub-li" style="padding:5px 0;display:flex;align-items:flex-start;gap:10px;">
-      <div class="li-main" style="flex:1;min-width:0;"><strong>${escapeHtml(s.title)}</strong>
-        <div class="li-sub">${s.day} · <span data-gw-date="${s.off}">${escapeHtml(fmtDate(raDatePlus(wed, s.off)))}</span></div></div>
-      ${dj.actor ? `<label class="li-sub" style="display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;" title="Assign this task to ${who}">
-        <input type="checkbox" data-gw-dj="${i}"${s.dj ? ' checked' : ''} style="width:auto;margin:0;"> ${who}</label>` : ''}
-    </div>`).join('');
+  const preview = RADIO_CADENCE.map((s, i) => {
+    const right = s.who === 'dj'
+      ? (dj.actor ? `<label class="li-sub" style="display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;" title="Assign this task to ${who}">
+        <input type="checkbox" data-gw-dj="${i}" checked style="width:auto;margin:0;"> ${who}</label>` : '<span class="li-sub" style="white-space:nowrap;">DJ (unassigned)</span>')
+      : `<span class="li-sub" style="white-space:nowrap;">${escapeHtml(raRunPeople(s, fixed).map(a => a ? a.display_name : 'unassigned').join(' + '))}</span>`;
+    return `<div class="hub-li" style="padding:5px 0;display:flex;align-items:flex-start;gap:10px;">
+      <div class="li-main" style="flex:1;min-width:0;"><strong>${s.ms ? '⭐ ' : ''}${escapeHtml(s.title)}</strong>
+        <div class="li-sub">${s.day} · <span data-gw-date="${s.off}">${escapeHtml(fmtDate(raDatePlus(drop, s.off)))}</span></div></div>
+      ${right}
+    </div>`;
+  }).join('');
   const asgNote = dj.actor
-    ? `<div class="kpi-hint" style="margin:8px 0;">Ticked rows are assigned to <strong>${who}</strong> — ${escapeHtml(dj.src || '')}. Assigning also puts the task on their own DJ link, so untick anything they should not see.</div>`
-    : `<div class="kpi-hint" style="margin:8px 0;color:var(--amber);">⚠ No DJ assigned — ${escapeHtml(dj.why || 'the DJ could not be identified')}. The tasks are still created; they just land on nobody.</div>`;
-  openKpi('🗓 Generate week\'s production tasks', `SHOW ${pl?.station_no ?? '—'} · anchored on the record day`, `
-    <label class="modal-label">Record day (Wednesday)</label>
-    <input class="modal-input" type="date" name="gw_wed" value="${wed}" data-ra-genweek-date style="max-width:200px;">
-    <div class="kpi-hint" style="margin:8px 0;">Six tasks land on the shared board, bucketed <strong>Radio</strong>, dated off this Wednesday. Record + Post are milestones (they show on the calendar).</div>
+    ? `<div class="kpi-hint" style="margin:8px 0;">DJ rows are assigned to <strong>${who}</strong> — ${escapeHtml(dj.src || '')}. Assigning also puts the task on their own DJ link, so untick anything they should not see.</div>`
+    : `<div class="kpi-hint" style="margin:8px 0;color:var(--amber);">⚠ No DJ assigned — ${escapeHtml(dj.why || 'the DJ could not be identified')}. The DJ's tasks are still created; they just land on nobody.</div>`;
+  openKpi('🗓 Generate episode tasks', `${escapeHtml(raRunTag(pl))} · SHOW ${pl?.station_no ?? '—'} · anchored on the drop`, `
+    <label class="modal-label">Drop day (Thursday, 3 PM Premiere)</label>
+    <input class="modal-input" type="date" name="gw_drop" value="${drop}" data-ra-genweek-date style="max-width:200px;">
+    <div class="kpi-hint" style="margin:8px 0;">${RADIO_CADENCE.length} tasks land on the shared board, bucketed <strong>Radio</strong>, dated off this Thursday (record day is the Tuesday before). ⭐ rows are milestones — they show on the calendar.</div>
     ${asgNote}
-    <div class="hub-list" id="gwPreview">${preview}</div>
-    <div class="kpi-hint" style="margin-top:8px;color:var(--amber);">⚠ Confirm the “3 highlights recap” — is it for the episode this week, or the previous week's? Tell me and I'll relabel it.</div>`,
-    raGenWeekRun, 'Create 6 tasks');
+    <div class="hub-list" id="gwPreview">${preview}</div>`,
+    raGenWeekRun, `Create ${RADIO_CADENCE.length} tasks`);
   setTimeout(() => {
     const de = document.querySelector('[data-ra-genweek-date]');
     if (de) de.addEventListener('change', () => raGenWeekReprice(de.value));
   }, 0);
 }
-// Live-update the preview dates when the Wednesday changes.
-function raGenWeekReprice(wed) {
-  document.querySelectorAll('#gwPreview [data-gw-date]').forEach(el => { el.textContent = fmtDate(raDatePlus(wed, Number(el.dataset.gwDate))); });
+// Live-update the preview dates when the drop day changes.
+function raGenWeekReprice(drop) {
+  document.querySelectorAll('#gwPreview [data-gw-date]').forEach(el => { el.textContent = fmtDate(raDatePlus(drop, Number(el.dataset.gwDate))); });
 }
 // openKpi's submit plumbing calls this (handles the button's disabled/Saving
 // state and surfaces a thrown error), so it just does the work or throws.
 async function raGenWeekRun() {
-  const wed = (document.querySelector('[data-ra-genweek-date]')?.value) || '';
-  if (!wed) throw new Error('Pick the record Wednesday');
+  const drop = (document.querySelector('[data-ra-genweek-date]')?.value) || '';
+  if (!drop) throw new Error('Pick the drop Thursday');
   const pl = raState.playlist;
-  const epLabel = pl ? `SHOW ${pl.station_no ?? ''}${pl.name ? ' · ' + pl.name : ''}`.trim() : 'Radio';
+  const tag = raRunTag(pl);
   // The episode PREVIEW link (?t=<token>) — works before AND after go-live, so
   // Janelle gets the tracklist + copy while it's still unpublished.
   const epLink = pl?.public_token ? `${ARTIST_ORIGIN}radio.html?t=${encodeURIComponent(pl.public_token)}` : null;
-  // Duplicate guard: a "Record the set" task already on this Wednesday means
-  // this week was generated before.
-  const { data: dupe } = await sb.from('tasks').select('id').eq('due_date', wed).eq('pillar', 'radio').ilike('title', 'Record the set%').limit(1);
-  if (dupe && dupe.length && !confirm('Looks like this week was already generated (a “Record the set” task exists on that date). Create another set anyway?')) throw new Error('Cancelled — already generated');
+  // Duplicate guard: a "Record the set" already scoped to this episode, or
+  // already on this record Tuesday (older runs, and 265's Ep14-16, which were
+  // seeded before their station rows existed).
+  const rec = raDatePlus(drop, -2);
+  let q = sb.from('tasks').select('id').eq('pillar', 'radio').is('deleted_at', null).ilike('title', '%Record the set%');
+  q = pl?.id ? q.or(`station_id.eq.${pl.id},due_date.eq.${rec}`) : q.eq('due_date', rec);
+  const { data: dupe } = await q.limit(1);
+  if (dupe && dupe.length && !confirm(`Looks like ${tag} was already generated (a “Record the set” task exists for it). Create another set anyway?`)) throw new Error('Cancelled — already generated');
+  const desc = `[${tag} · per-episode] Come With Radio${pl?.station_no != null ? ' · SHOW ' + pl.station_no : ''} · drops Thu ${fmtDate(drop)}${pl?.mix_by ? ' · mixed by ' + pl.mix_by : ''}`;
   const rows = RADIO_CADENCE.map(s => ({
-    title: s.title, description: `Radio weekly · ${epLabel} · record ${fmtDate(wed)}`,
-    status: 'todo', source: 'template', pillar: 'radio', milestone: !!s.ms,
+    title: `${tag}: ${s.title}`, description: desc,
+    status: 'todo', priority: 'medium', source: 'template', pillar: 'radio', milestone: !!s.ms,
     link_url: (s.ep && epLink) ? epLink : null,
     station_id: pl?.id || null,   // scope the task to this episode for the Control Center
-    due_date: raDatePlus(wed, s.off),
+    due_date: raDatePlus(drop, s.off),
   }));
   // .select() to get the ids back for assignment. The admin policy on tasks is
   // is_admin() rather than anything row-local, so INSERT..RETURNING is safe here
@@ -21248,16 +21289,23 @@ async function raGenWeekRun() {
   const { data: made, error } = await sb.from('tasks').insert(rows).select('id,title');
   if (error) throw error;
 
-  // Map returned rows by TITLE, not by position. The six titles are unique, and
+  // Map returned rows by TITLE, not by position. The titles are unique, and
   // relying on the insert order coming back unchanged is an assumption that
   // would fail silently and put the wrong task on someone's board.
-  const dj = raState.genWeekDj;
+  const dj = raState.genWeekDj, fixed = raState.genWeekFixed || {};
   const byTitle = new Map((made || []).map(r => [r.title, r.id]));
+  const idOf = s => byTitle.get(`${tag}: ${s.title}`);
   const asg = [];
   document.querySelectorAll('[data-gw-dj]').forEach(cb => {
     if (!cb.checked || !dj) return;
-    const id = byTitle.get(RADIO_CADENCE[Number(cb.dataset.gwDj)]?.title);
+    const id = idOf(RADIO_CADENCE[Number(cb.dataset.gwDj)] || {});
     if (id) asg.push({ task_id: id, actor_id: dj.id, role: 'doer' });
+  });
+  let unassigned = 0;
+  RADIO_CADENCE.forEach(s => {
+    if (s.who === 'dj') return;
+    const id = idOf(s);
+    raRunPeople(s, fixed).forEach(a => { if (a && id) asg.push({ task_id: id, actor_id: a.id, role: 'doer' }); else unassigned++; });
   });
   if (asg.length) {
     const { error: ae } = await sb.from('task_assignments').insert(asg);
@@ -21265,13 +21313,13 @@ async function raGenWeekRun() {
     // would read as "nothing happened" and invite a second run.
     if (ae) {
       closeKpi();
-      toast(`6 tasks created, but assigning ${dj.display_name} failed: ${ae.message}`, 'err');
+      toast(`${(made || []).length} tasks created for ${tag}, but assigning them failed: ${ae.message}`, 'err');
       return;
     }
   }
   closeKpi();
-  toast(`6 production tasks created for the week of ${fmtDate(wed)}`
-        + (asg.length ? ` — ${asg.length} assigned to ${dj.display_name}` : ''), 'ok');
+  toast(`${(made || []).length} tasks created for ${tag} (drops ${fmtDate(drop)}) — ${asg.length} assignments`
+        + (unassigned ? `, ${unassigned} left unassigned (owner or Janelle not found)` : ''), unassigned ? 'err' : 'ok');
 }
 // Player lives in #raDock (OUTSIDE the re-rendered body) so it keeps playing while
 // you add tracks / follow / scan — those rebuild raMarketBody, not the dock.
