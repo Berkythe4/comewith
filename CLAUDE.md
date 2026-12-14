@@ -401,7 +401,7 @@ imported; 248 had to merge them. LEARNINGS §122.
 ## Block Planner (`planner.html`, `block-planner` fn, 258) — added 2026-12-04
 
 - **Google writes go through `engine.ts` / `google.ts` only, and only to calendars
-  `core.isAllowedFor()` passes**: Keith = the 4 in `ALLOWED_CALENDARS`; anyone else = ONLY their own
+  `core.isAllowedFor()` passes**: Keith = the 5 in `ALLOWED_CALENDARS`; anyone else = ONLY their own
   main calendar (calendar id == their @comewith.org sign-in email). Both locks are in code. A patch
   body is `{ description }` only, to the INSTANCE id, `sendUpdates=none`. Never add reminders, never
   edit a series, never write a calendar not allowed - each is a tested refusal. §132.

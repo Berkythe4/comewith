@@ -15,7 +15,9 @@ export const PLANNER_URL = "https://comewith.org/planner";
 export const ALLOWED_CALENDARS: Record<string, { label: string; bucket: string }> = {
   "46aa89f63f031880a8f7913033cf2f19d90d9fea72fd262bceeaf1f8ab88191f@group.calendar.google.com": { label: "Come With", bucket: "come_with" },
   "0274dbf4f76acc16ea7f58a4e1bee7c9944503c98f723adc068e8ead6c498f2c@group.calendar.google.com": { label: "Dance Infusion", bucket: "dance_infusion" },
-  "c_067b1bc199bc02eb4dfca31c63bfa61463e7e63e7a06434a0b1e072be67c1c14@group.calendar.google.com": { label: "Consulting", bucket: "consulting" },
+  "c_067b1bc199bc02eb4dfca31c63bfa61463e7e63e7a06434a0b1e072be67c1c14@group.calendar.google.com": { label: "JSD Consulting", bucket: "consulting" },
+  // 268 (2026-12-14): Keith moved the Dev series off Consulting onto its own calendar.
+  "c_e14a9ebeba2036b9aa7f653290f31900089fd68e467e587809e7ff20f4c98712@group.calendar.google.com": { label: "Dev Work", bucket: "dev" },
   "berky@comewith.org": { label: "Keith", bucket: "keith" },
 };
 
@@ -38,7 +40,7 @@ export function assertWritable(calendarId: unknown): void {
   }
 }
 
-// Who may touch which Google calendar (264). Keith, the site owner: only the four
+// Who may touch which Google calendar (264). Keith, the site owner: only the five
 // calendars above. Everyone else: only their OWN main calendar, whose id is their
 // sign-in email - never a shared calendar, never someone else's. Both locks are
 // in code, so a wrong row in planner_calendars still cannot widen them.

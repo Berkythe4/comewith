@@ -12,7 +12,9 @@ import { cwProject, validatePatch, jsdopsAdapter, adapterFor, setJsdConfig } fro
 const CW = "46aa89f63f031880a8f7913033cf2f19d90d9fea72fd262bceeaf1f8ab88191f@group.calendar.google.com";
 const REAL = "Prep week for Keith's next episode. planner_key: cwr-playlist";
 
-test("allowlist: the four calendars pass, everything else is refused", () => {
+test("allowlist: the five calendars pass, everything else is refused", () => {
+  assert.equal(Object.keys(core.ALLOWED_CALENDARS).length, 5);
+  assert.equal(core.ALLOWED_CALENDARS["c_e14a9ebeba2036b9aa7f653290f31900089fd68e467e587809e7ff20f4c98712@group.calendar.google.com"]?.label, "Dev Work");
   for (const id of Object.keys(core.ALLOWED_CALENDARS)) assert.doesNotThrow(() => core.assertWritable(id));
   for (const bad of ["en.usa#holiday@group.v.calendar.google.com", "someone@gmail.com", "", null, undefined, 42, "BERKY@comewith.org"]) {
     assert.throws(() => core.assertWritable(bad), (e: any) => e.code === "calendar_not_allowed");
@@ -201,7 +203,7 @@ test("google OAuth mode (260): refresh grant, revoked token says what to do, key
 });
 
 // ---- 264 -----------------------------------------------------------------------
-test("scope: Keith keeps his four; a teammate gets only their own comewith.org main calendar", () => {
+test("scope: Keith keeps his five; a teammate gets only their own comewith.org main calendar", () => {
   const keith = { isSiteOwner: true, email: "berky@comewith.org" };
   const martin = { isSiteOwner: false, email: "Martin@comewith.org" };
   assert.equal(core.isAllowedFor(CW, keith), true);

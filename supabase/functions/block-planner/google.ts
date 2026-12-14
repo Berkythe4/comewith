@@ -33,7 +33,7 @@ let oauthRefresh: string | null = null;
 export function setOAuthRefreshToken(t: string | null) { if (t !== oauthRefresh) cached = null; oauthRefresh = t || null; }
 
 // Whose Google this is (264). Every read and write is checked against the
-// account in use: Keith's four calendars for him, the person's own main
+// account in use: Keith's five calendars for him, the person's own main
 // calendar for anyone else. A service-account key (if one is ever set) only
 // ever acts for Keith. The default is Keith, which is what 258-260 assumed.
 let scope: WriteScope | null = { isSiteOwner: true, email: "" };
