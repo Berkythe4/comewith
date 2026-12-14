@@ -185,6 +185,32 @@ test("sync: moved re-keyed in place, deleted/cancelled flagged, tasks kept, chec
   assert.equal(reqs2.filter((q) => q.method === "PATCH").length, 0);
 });
 
+// 268: Keith moved the Dev series from Consulting to Dev Work. Google kept the ids,
+// and the OLD calendar still lists the edited instances as cancelled tombstones.
+// Whichever calendar is read first, the live copy must win and the tasks stay.
+for (const order of ["tombstone first", "live first"]) {
+  test(`a block moved to another calendar is re-homed, not deleted (${order})`, async () => {
+    G._setEnv((k) => (k === "GOOGLE_SA_JSON" ? KEY : undefined));
+    const OLD = CW, NEW = KEITH;
+    const id = "dev_20261214T200000Z";
+    const calList = [{ calendar_id: OLD, label: "Consulting", owner_user_id: OWNER }, { calendar_id: NEW, label: "Dev Work", owner_user_id: OWNER }];
+    if (order === "live first") calList.reverse();
+    fakeGoogle({ [OLD]: [{ id, status: "cancelled" }], [NEW]: [ev(id, 1 * D, 2, "Time block. planner_key: dev", { summary: "Dev" })] });
+    const db = fakeDb({
+      planner_calendars: calList, planner_profiles: [{ owner_user_id: OWNER }], tasks: seed().tasks,
+      planner_blocks: [{ gcal_event_id: id, calendar_id: OLD, planner_key: "dev", title: "Dev", start_at: iso(NOW + 1 * D), end_at: iso(NOW + 1 * D + 2 * H), deleted_in_gcal: false, owner_user_id: OWNER, source: "gcal" }],
+      planner_block_tasks: [{ id: "L9", block_gcal_event_id: id, task_source: "comewith", task_id: T1, position: 0, owner_user_id: OWNER, task_title_cache: "Book Signal", completed_at: null }],
+    });
+    const r: any = await sync(db, { user: db, admin: db } as any, OWNER, -7, 35, "test");
+    const b = db.T.planner_blocks.find((x) => x.gcal_event_id === id);
+    assert.equal(b.calendar_id, NEW);
+    assert.equal(b.deleted_in_gcal, false);
+    assert.deepEqual(r.deleted, []);
+    assert.deepEqual(r.dupes, []);
+    assert.ok(db.T.planner_block_tasks.find((l) => l.id === "L9"));
+  });
+}
+
 test("a partial read never flags anything deleted", async () => {
   G._setEnv((k) => (k === "GOOGLE_SA_JSON" ? KEY : undefined));
   G._setFetch((async (u: any) => String(u).includes("oauth2")

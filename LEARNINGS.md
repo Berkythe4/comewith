@@ -3466,3 +3466,14 @@ dry-run detector (`^\s*rollback\s*;`, multiline) did not see it, so it RECORDED 
 - the most dangerous direction for that table to be wrong. The real apply overwrote the row minutes later, so nothing
 lasted. Rule: in a dry-run copy, `rollback;` stands alone on its line; any verification query goes on the line(s)
 before it. And read the `[db.py]` line after every dry run: "dry run detected - NOT recording" is the only good answer.
+
+## Section 147 — An event moved between calendars leaves a tombstone on the old one (2026-12-14)
+
+Keith moved the recurring Dev block from Consulting (now "JSD Consulting") to a new "Dev Work" calendar. Google keeps an
+event's ids across a move, but the OLD calendar keeps listing every edited instance as a `cancelled` item (the sync reads
+with `showDeleted=true`). The sync acted on the tombstone the moment it saw it: whichever calendar was read first flagged
+the block `deleted_in_gcal`, and the live copy on Dev Work was then discarded as a "dupe". The 3 Dev blocks holding tasks
+read as deleted in Google for four days while sitting on Keith's calendar. Fix (`block-planner` v11): tombstones are
+applied only after every calendar is read, and never to an id seen live anywhere; a dupe means two LIVE copies. Rule: a
+`cancelled` row from one source is evidence about that source only - it cannot outrank a live sighting elsewhere.
+Adding a calendar = `core.ts ALLOWED_CALENDARS` + a `planner_calendars` row (268 is the worked example).

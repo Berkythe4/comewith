@@ -119,7 +119,12 @@ export async function sync(admin: Db, ctx: AdapterCtx, ownerId: string, fromDays
     .lte("start_at", new Date(new Date(timeMax).getTime() + 60 * 864e5).toISOString());
   if (pe) throw new Error(pe.message);
   const prev = new Map<string, any>((prevRows || []).map((r: any) => [r.gcal_event_id, r]));
-  const seen = new Set<string>();
+  const seen = new Set<string>();      // ids Google answered for (live or tombstone)
+  const live = new Set<string>();      // ids seen LIVE on some calendar this run
+  // A tombstone is applied only after every calendar is read: an event MOVED to
+  // another calendar leaves a cancelled copy on the old one, and that must never
+  // beat the live copy (268: the Dev series moved Consulting -> Dev Work).
+  const tombstones: string[] = [];
   const fresh = new Map<string, string>();
   const report: any = { trigger, google: true, local, window: { timeMin, timeMax }, calendars: {}, moved: [], deleted: [], dupes: [], errors: [] };
 
@@ -140,18 +145,15 @@ export async function sync(admin: Db, ctx: AdapterCtx, ownerId: string, fromDays
     for (const ev of res.items) {
       if (ev.status === "cancelled") {
         c.cancelled++;
-        const p = prev.get(ev.id);
-        if (p && !p.deleted_in_gcal) {
-          await admin.from("planner_blocks").update({ deleted_in_gcal: true, deleted_detected_at: nowIso }).eq("gcal_event_id", ev.id);
-          report.deleted.push(ev.id);
-        }
+        tombstones.push(ev.id);
         seen.add(ev.id);
         continue;
       }
-      if (seen.has(ev.id)) { report.dupes.push({ id: ev.id, calendar: cal.label }); continue; }
+      if (live.has(ev.id)) { report.dupes.push({ id: ev.id, calendar: cal.label }); continue; }
       const row = core.toBlockRow(ev, cal.calendar_id, ownerId, nowIso);
       if (!row) continue;
       seen.add(ev.id);
+      live.add(ev.id);
       fresh.set(ev.id, ev.description || "");
       row.planner_key ? c.blocks++ : c.context++;
       const m = core.movedFrom(prev.get(ev.id), row);
@@ -173,7 +175,7 @@ export async function sync(admin: Db, ctx: AdapterCtx, ownerId: string, fromDays
     if (c.complete) {
       const wMin = new Date(timeMin).getTime(), wMax = new Date(timeMax).getTime();
       for (const p of prevRows || []) {
-        if (p.calendar_id !== cal.calendar_id || p.deleted_in_gcal || seen.has(p.gcal_event_id)) continue;
+        if (p.calendar_id !== cal.calendar_id || p.deleted_in_gcal || seen.has(p.gcal_event_id) || live.has(p.gcal_event_id)) continue;
         const st = new Date(p.start_at).getTime();
         if (st < wMin || st > wMax) continue;
         try {
@@ -196,6 +198,15 @@ export async function sync(admin: Db, ctx: AdapterCtx, ownerId: string, fromDays
       }
     } else {
       report.errors.push(`${cal.label}: read incomplete, deletions NOT checked (${c.error || "partial"})`);
+    }
+  }
+
+  for (const id of new Set(tombstones)) {
+    if (live.has(id)) continue; // moved, not deleted: the live copy already won
+    const p = prev.get(id);
+    if (p && !p.deleted_in_gcal) {
+      await admin.from("planner_blocks").update({ deleted_in_gcal: true, deleted_detected_at: nowIso }).eq("gcal_event_id", id);
+      report.deleted.push(id);
     }
   }
 
