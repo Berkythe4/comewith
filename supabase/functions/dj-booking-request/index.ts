@@ -72,7 +72,23 @@ Deno.serve(async (req) => {
     event_date: date, event_name: clip(b.event_name, 160), venue_name: clip(b.venue, 160),
     city: clip(b.city, 80), request_message: clip(b.message, 3000),
   };
-  const { error } = await admin.from("dj_bookings").insert(row);
+  // The sender joins the artist's own contact list (matched on email), so a reply, a booking and an
+  // invoice all point at one person. Never fails the request.
+  let contact_id: string | null = null;
+  try {
+    const { data: c } = await admin.from("dj_contacts").select("id").eq("owner_user_id", a.user_id)
+      .eq("email", sender).is("deleted_at", null).limit(1).maybeSingle();
+    if (c) contact_id = c.id;
+    else {
+      const { data: n } = await admin.from("dj_contacts").insert({
+        owner_user_id: a.user_id, kind: "person", display_name: name, company: row.promoter_company,
+        email: sender, phone: row.promoter_phone, city: row.city, roles: ["promoter"], notes: "Added from a booking request on your profile.",
+      }).select("id").single();
+      contact_id = n?.id ?? null;
+    }
+  } catch (e) { console.error("dj-booking-request contact:", (e as Error).message); }
+
+  const { error } = await admin.from("dj_bookings").insert({ ...row, contact_id });
   if (error) { console.error("dj-booking-request insert:", error.message); return err(500, "Could not send. Please try again."); }
 
   // Notify the DJ. Best effort; a missing secret is reported, never thrown.

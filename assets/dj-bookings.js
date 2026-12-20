@@ -316,3 +316,85 @@ export function profileChecklist(p, { publicGigs = 0 } = {}) {
   ];
   return { items, done: items.filter((i) => i.done).length, total: items.length };
 }
+
+// ---------------------------------------------------------------- future earnings, list groups, invoices, contacts
+
+// Upcoming money: confirmed gigs with a fee (minus what's already in), plus what holds / inquiries would add.
+export function futureEarnings(bookings, payments, today) {
+  let confirmed = 0, confirmedCount = 0, pending = 0, pendingCount = 0, noFee = 0;
+  for (const b of (bookings || []).filter((x) => !x.deleted_at && x.event_date && x.event_date >= today)) {
+    const live = ['confirmed', 'hold', 'inquiry'].includes(b.status);
+    if (!live) continue;
+    if (b.fee == null) { if (b.status === 'confirmed') noFee++; continue; }
+    const left = Math.max(0, Number(b.fee) - paidOf(b.id, payments));
+    if (b.status === 'confirmed') { confirmed += left; if (Number(b.fee) > 0) confirmedCount++; }
+    else { pending += Number(b.fee); pendingCount++; }
+  }
+  const r = (x) => Math.round(x * 100) / 100;
+  return { confirmed: r(confirmed), confirmedCount, pending: r(pending), pendingCount, noFee };
+}
+
+// Which list section a booking belongs in (Bookings tab).
+export const GROUPS = [
+  { key: 'reply', label: 'Waiting on you', hint: 'Inquiries and holds to answer' },
+  { key: 'upcoming', label: 'Coming up', hint: 'Confirmed' },
+  { key: 'settle', label: 'To settle', hint: 'Played but not fully paid, or not marked played yet' },
+  { key: 'history', label: 'History', hint: 'Played and settled' },
+  { key: 'closed', label: 'Declined & cancelled', hint: '' },
+];
+export function groupOf(b, paid, today) {
+  if (b.status === 'declined' || b.status === 'cancelled') return 'closed';
+  if (b.status === 'inquiry' || b.status === 'hold') return 'reply';
+  if (b.status === 'confirmed') return b.event_date && b.event_date < today ? 'settle' : 'upcoming';
+  const bal = balanceOf(b, paid);
+  return b.fee == null || (bal != null && bal > 0) ? 'settle' : 'history';
+}
+
+// Invoice arithmetic - mirrors invoice-doc/template.ts computeTotals() for what the artist tool can make
+// (no discounts, no tax). The emailed PDF is computed there; this is only so the editor shows the same number.
+export function invoiceTotals(lines, payments) {
+  const r = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+  let total = 0;
+  for (const l of lines || []) total += r((Number(l.qty) || 0) * (Number(l.unit_price) || 0));
+  total = r(total);
+  const paid = r((payments || []).reduce((t, p) => t + (Number(p.amount) || 0), 0));
+  return { total, paid, balance: r(total - paid) };
+}
+
+// Contact search: name, company, email, phone, instagram; best (prefix) matches first.
+export function searchContacts(contacts, q) {
+  const s = String(q || '').trim().toLowerCase();
+  const live = (contacts || []).filter((c) => !c.deleted_at);
+  if (!s) return live.slice().sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const scored = [];
+  for (const c of live) {
+    const hay = [c.display_name, c.company, c.email, c.phone, c.instagram].map((x) => String(x || '').toLowerCase());
+    if (!hay.some((h) => h.includes(s))) continue;
+    scored.push({ c, k: hay[0].startsWith(s) ? 0 : hay.some((h) => h.startsWith(s)) ? 1 : 2 });
+  }
+  return scored.sort((a, b) => a.k - b.k || a.c.display_name.localeCompare(b.c.display_name)).map((x) => x.c);
+}
+// Possible duplicate before creating: same email, or same name.
+export function findDuplicateContact(contacts, { display_name, email }) {
+  const e = String(email || '').trim().toLowerCase(), n = String(display_name || '').trim().toLowerCase();
+  return (contacts || []).find((c) => !c.deleted_at && ((e && (c.email || '').toLowerCase() === e) || (n && c.display_name.toLowerCase() === n))) || null;
+}
+
+// "What fans see" editor. shown = v_artist_gigs rows; eventGigs = dj_event_gigs() (Come With gigs incl. hidden).
+// Returns the rows that could be added, each with why it can or cannot be.
+export function fanCandidates(bookings, shown, eventGigs) {
+  const shownBooking = new Set(shown.filter((g) => g.booking_id).map((g) => g.booking_id));
+  const shownEvent = new Set(shown.filter((g) => g.event_id).map((g) => g.event_id));
+  const announced = new Set((eventGigs || []).map((g) => g.event_id));
+  const out = [];
+  for (const g of eventGigs || []) if (g.hidden) out.push({ kind: 'event', id: g.event_id, name: g.event_name, date: g.event_date, venue: g.venue_name, can: true });
+  for (const b of bookings || []) {
+    if (b.deleted_at || shownBooking.has(b.id) || !b.event_date || !['confirmed', 'played'].includes(b.status)) continue;
+    if (b.come_with_event_id && shownEvent.has(b.come_with_event_id)) continue;   // already on via the Come With event
+    if (b.come_with_event_id && announced.has(b.come_with_event_id)) continue;   // hidden Come With gig: listed above
+    const locked = b.come_with_event_id && !announced.has(b.come_with_event_id);
+    out.push({ kind: 'booking', id: b.id, name: b.event_name || b.venue_name, date: b.event_date, venue: b.venue_name,
+      can: !locked, why: locked ? 'Come With hasn’t announced this event yet' : null });
+  }
+  return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}

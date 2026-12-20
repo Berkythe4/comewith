@@ -76,6 +76,11 @@ MUST_BE_EMPTY = [
     # 269: DJ booking tool - a DJ's gigs, fees and promoter contacts (owner-only, anon-revoked).
     ("dj_bookings", "DJs' gigs, fees and promoter contacts"),
     ("dj_booking_payments", "what DJs have been paid"),
+    ("dj_contacts", "a DJ's own contact list"),
+    ("dj_booking_files", "a DJ's invoices / contracts"),
+    ("dj_invoices", "invoices DJs send their clients"),
+    ("dj_settings", "DJ invoice details + calendar tokens"),
+    ("artist_gig_hidden", "which gigs an artist hid"),
     ("planner_oauth_states", "Google sign-in attempts (PKCE verifiers)"),
     ("planner_profiles", "who uses the planner, their Google account"),
     ("planner_block_series", "everyone's repeating time blocks"),

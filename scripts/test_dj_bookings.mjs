@@ -135,3 +135,52 @@ test('engagement normalisation on import', () => {
   const r = D.buildImport(rows, D.guessMapping(rows[0]), { today: '2026-12-20' });
   assert.deepEqual(r.ready.map((x) => x.booking.engagement), ['hosting', 'dj_set']);
 });
+
+test('futureEarnings: confirmed net of deposits, pending separate, no-fee counted', () => {
+  const b = [
+    { id: 'a', status: 'confirmed', fee: 400, event_date: '2027-01-01' },
+    { id: 'b', status: 'hold', fee: 300, event_date: '2027-02-01' },
+    { id: 'c', status: 'confirmed', fee: null, event_date: '2027-03-01' },
+    { id: 'd', status: 'confirmed', fee: 0, event_date: '2027-03-06' },
+    { id: 'e', status: 'confirmed', fee: 999, event_date: '2026-01-01' },
+  ];
+  assert.deepEqual(D.futureEarnings(b, [{ booking_id: 'a', amount: 100 }], '2026-12-20'),
+    { confirmed: 300, confirmedCount: 1, pending: 300, pendingCount: 1, noFee: 1 });
+});
+
+test('groupOf', () => {
+  const t = '2026-12-20';
+  assert.equal(D.groupOf({ status: 'hold' }, 0, t), 'reply');
+  assert.equal(D.groupOf({ status: 'confirmed', event_date: '2027-01-01' }, 0, t), 'upcoming');
+  assert.equal(D.groupOf({ status: 'confirmed', event_date: '2026-12-01' }, 0, t), 'settle');
+  assert.equal(D.groupOf({ status: 'played', fee: null }, 0, t), 'settle');
+  assert.equal(D.groupOf({ status: 'played', fee: 100 }, 50, t), 'settle');
+  assert.equal(D.groupOf({ status: 'played', fee: 0 }, 0, t), 'history');
+  assert.equal(D.groupOf({ status: 'cancelled' }, 0, t), 'closed');
+});
+
+test('invoiceTotals matches the template for qty x rate', () => {
+  assert.deepEqual(D.invoiceTotals([{ qty: 1, unit_price: 400 }, { qty: 2, unit_price: 20.005 }], [{ amount: 100 }]), { total: 440.01, paid: 100, balance: 340.01 });
+});
+
+test('contacts: search ranks prefix first; duplicate by email or name', () => {
+  const cs = [{ id: 1, display_name: 'JSD Drip' }, { id: 2, display_name: 'Frick Frack BlackJack', email: 'x@y.com' }, { id: 3, display_name: 'Adam', company: 'Drip Co' }];
+  assert.deepEqual(D.searchContacts(cs, 'drip').map((c) => c.id), [3, 1].sort((a, b) => a - b).length ? [3, 1] : []);
+  assert.equal(D.findDuplicateContact(cs, { email: 'X@y.com' }).id, 2);
+  assert.equal(D.findDuplicateContact(cs, { display_name: 'jsd drip' }).id, 1);
+  assert.equal(D.findDuplicateContact(cs, { display_name: 'New' }), null);
+});
+
+test('fanCandidates: hidden Come With gigs, own bookings, unannounced events locked', () => {
+  const shown = [{ event_id: 'E1' }, { booking_id: 'B9' }];
+  const eventGigs = [{ event_id: 'E1', hidden: false }, { event_id: 'E2', event_name: 'Hidden one', event_date: '2026-05-01', hidden: true }];
+  const bookings = [
+    { id: 'B1', status: 'played', event_date: '2026-06-01', event_name: 'Mine' },
+    { id: 'B2', status: 'played', event_date: '2026-06-02', come_with_event_id: 'E1' },
+    { id: 'B3', status: 'confirmed', event_date: '2027-03-06', come_with_event_id: 'E404', event_name: 'DI #4' },
+    { id: 'B4', status: 'inquiry', event_date: '2027-01-01' },
+    { id: 'B9', status: 'played', event_date: '2026-01-01' },
+  ];
+  const c = D.fanCandidates(bookings, shown, eventGigs);
+  assert.deepEqual(c.map((x) => [x.id, x.can]), [['B3', false], ['B1', true], ['E2', true]]);
+});

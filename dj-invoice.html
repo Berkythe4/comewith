@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,700&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#EDE7DE;font-family:'DM Sans',Arial,sans-serif;color:#1A1410}
+  .bar{max-width:860px;margin:0 auto;padding:18px 16px;display:flex;gap:10px;justify-content:flex-end}
+  .bar button{background:#1A1410;color:#F2EDE6;border:0;border-radius:999px;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer}
+  .bar button.ghost{background:transparent;color:#1A1410;border:1px solid #1A1410}
+  .paper{max-width:860px;margin:0 auto 40px;background:#fff;box-shadow:0 10px 40px rgba(0,0,0,.12)}
+  .msg{max-width:520px;margin:120px auto;text-align:center;color:#8A7F72}
+  @media print{.bar{display:none}body{background:#fff}.paper{box-shadow:none;margin:0}}
+</style>
+<style id="invCss"></style>
+</head>
+<body>
+<div class="bar" id="bar" hidden><button class="ghost" id="dl">Download PDF</button><button id="pr">Print</button></div>
+<div class="paper" id="paper"><div class="msg">Loading invoice…</div></div>
+<script>
+// An artist's invoice (booking tool), rendered by dj-invoice from the same template as the emailed PDF.
+const FN = 'https://yaytdosxfhcqatmhctzk.supabase.co/functions/v1/dj-invoice';
+const KEY = 'sb_publishable_IkigzWOTU3ZSMK9DxqwwJw_AaQkShCi';
+const t = new URLSearchParams(location.search).get('t') || '';
+const call = (body) => fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify(body) }).then((r) => r.json().then((j) => (r.ok ? j : Promise.reject(new Error(j.error || 'Not found')))));
+call({ action: 'view', token: t }).then((j) => {
+  document.getElementById('invCss').textContent = j.css || '';
+  document.getElementById('paper').innerHTML = j.html;
+  document.title = 'Invoice ' + j.invoice_no;
+  document.getElementById('bar').hidden = false;
+}).catch(() => { document.getElementById('paper').innerHTML = '<div class="msg">This invoice link isn’t valid.</div>'; });
+document.getElementById('pr').onclick = () => print();
+document.getElementById('dl').onclick = async () => {
+  try {
+    const j = await call({ action: 'view', token: t, pdf: true });
+    const a = document.createElement('a'); a.href = 'data:application/pdf;base64,' + j.pdf_base64; a.download = j.filename; a.click();
+  } catch (e) { alert('Could not download: ' + e.message); }
+};
+</script>
+</body>
+</html>

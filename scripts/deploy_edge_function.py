@@ -86,6 +86,24 @@ def deploy(slug, ref, pat):
         p for p in sorted(src_dir.glob("*.ts"))
         if not p.name.endswith(".test.ts")
     ]
+    # shared.txt: modules borrowed from ANOTHER function's folder, one path per line relative to
+    # supabase/functions (e.g. invoice-doc/template.ts). Shipped under their basename, so the borrower
+    # imports "./template.ts". One copy in git, no drift (dj-invoice reuses invoice-doc's renderer).
+    shared = src_dir / "shared.txt"
+    if shared.exists():
+        own = {p.name for p in modules}
+        for line in shared.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            p = (ROOT / "supabase" / "functions" / line).resolve()
+            if not p.exists():
+                print(f"FAIL {slug}: shared.txt names {line}, which does not exist", file=sys.stderr)
+                return False
+            if p.name in own:
+                print(f"FAIL {slug}: shared {line} collides with its own {p.name}", file=sys.stderr)
+                return False
+            modules.append(p)
 
     # Keep whatever the live function already declares — a deploy should ship new
     # code, not silently change who is allowed to call it.
