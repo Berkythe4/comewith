@@ -26,16 +26,23 @@ Deno.serve(async (req) => {
 
   const b = await req.json().catch(() => ({}));
   const token = (b.token || "").toString().trim();
-  if (!token) return err(400, "token required");
 
   const SUPA = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(SUPA, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  const { data: a } = await admin
-    .from("actors")
-    .select("id, display_name, bio, instagram, soundcloud, tiktok, website, photo_path, deleted_at")
-    .eq("edit_token", token)
-    .maybeSingle();
+  // Two ways in, same fields: the private edit link (token), or a signed-in artist from
+  // bookings.html (their JWT; the actor whose user_id is them). 2026-12-20.
+  const cols = "id, display_name, bio, instagram, soundcloud, tiktok, website, photo_path, deleted_at";
+  let a: Record<string, any> | null = null;
+  if (token) {
+    a = (await admin.from("actors").select(cols).eq("edit_token", token).maybeSingle()).data;
+  } else if (b.session === true) {
+    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: who } = await admin.auth.getUser(jwt);
+    if (!who?.user) return err(401, "Please sign in again.");
+    a = (await admin.from("actors").select(cols).eq("user_id", who.user.id).is("deleted_at", null)
+      .order("created_at").limit(1).maybeSingle()).data;
+  } else return err(400, "token required");
   if (!a || a.deleted_at) return err(404, "This link is invalid or has expired.");
 
   const photoUrl = (p: string | null) => p ? `${SUPA}/storage/v1/object/public/event-photos/${p}` : null;

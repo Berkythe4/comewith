@@ -99,3 +99,39 @@ test('set time parsing', () => {
   assert.equal(r.ready[0].booking.set_start, '23:00');
   assert.equal(r.ready[0].booking.set_end, '01:00');
 });
+
+test('homeStats: year counts, next gig, rolling months newest right, needs ranked', () => {
+  const today = '2026-12-20';
+  const bookings = [
+    { id: 'a', status: 'played', engagement: 'dj_set', fee: 0, event_date: '2026-03-01', venue_name: 'Signal', city: 'Brooklyn' },
+    { id: 'b', status: 'played', engagement: 'other', fee: 225, event_date: '2026-10-31', venue_name: 'Refuge' },
+    { id: 'c', status: 'played', engagement: 'dj_set', fee: 400, event_date: '2026-11-14', venue_name: 'Signal', city: 'Brooklyn' },
+    { id: 'd', status: 'confirmed', fee: null, event_date: '2026-12-23' },
+    { id: 'e', status: 'inquiry', source: 'request', event_date: '2027-01-10' },
+    { id: 'f', status: 'confirmed', fee: 100, event_date: '2026-12-01' },
+    { id: 'g', status: 'played', fee: 50, event_date: '2025-06-01', deleted_at: 'x' },
+  ];
+  const pays = [{ booking_id: 'b', amount: 225, paid_on: '2026-12-17' }, { booking_id: 'c', amount: 100, paid_on: '2026-11-20' }];
+  const h = D.homeStats(bookings, pays, today);
+  assert.equal(h.playedYear, 3); assert.equal(h.djYear, 2); assert.equal(h.otherYear, 1);
+  assert.equal(h.next.id, 'd'); assert.equal(h.daysToNext, 3);
+  assert.equal(h.months.length, 12); assert.equal(h.months[11].ym, '2026-12'); assert.equal(h.months[0].ym, '2026-01');
+  assert.equal(h.months[11].received, 225); assert.equal(h.months[10].gigs, 1);
+  assert.deepEqual(h.needs.map((n) => n.kind), ['reply', 'mark', 'owed', 'fee']);
+  assert.deepEqual(h.venues[0], { name: 'Signal', n: 2 });
+  assert.equal(h.allTime.played, 3); assert.equal(h.allTime.since, '2026-03-01');
+});
+
+test('profileChecklist', () => {
+  const c = D.profileChecklist({ photo_url: 'x', bio: 'short', instagram: '@a', booking_requests_open: false }, { publicGigs: 9 });
+  assert.equal(c.done, 3); assert.equal(c.total, 6);
+});
+
+test('engagement normalisation on import', () => {
+  assert.equal(D.normEngagement('DJ Set'), 'dj_set');
+  assert.equal(D.normEngagement('Hosting'), 'hosting');
+  assert.equal(D.normEngagement('blackjack'), 'other');
+  const rows = [['Date', 'Venue', 'Type'], ['2026-01-01', 'X', 'host'], ['2026-01-02', 'Y', '']];
+  const r = D.buildImport(rows, D.guessMapping(rows[0]), { today: '2026-12-20' });
+  assert.deepEqual(r.ready.map((x) => x.booking.engagement), ['hosting', 'dj_set']);
+});

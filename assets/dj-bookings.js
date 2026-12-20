@@ -12,8 +12,8 @@ export const STAGES = [
   { key: 'inquiry', label: 'Inquiry' },
   { key: 'hold', label: 'Hold' },
   { key: 'confirmed', label: 'Confirmed' },
-  { key: 'played', label: 'Played · owed' },
-  { key: 'paid', label: 'Paid' },
+  { key: 'played', label: 'Played · to settle' },
+  { key: 'paid', label: 'Paid / settled' },
   { key: 'closed', label: 'Declined / cancelled' },
 ];
 
@@ -100,6 +100,7 @@ export const FIELDS = [
   { key: 'status', label: 'Status', re: /^(status|stage|state|confirmed\?)$/ },
   { key: 'set_time', label: 'Set time', re: /^(set|set time|time|slot|set times)$/ },
   { key: 'notes', label: 'Notes', re: /^(notes|note|comments|details|info)$/ },
+  { key: 'engagement', label: 'Type (DJ set, hosting…)', re: /^(type|kind|engagement|work|gig type)$/ },
 ];
 
 // Header index for each field, or -1. Each column is used at most once.
@@ -193,7 +194,7 @@ export function buildImport(rows, mapping, { today, existingRefs = new Set() } =
       event_name: str(get(r, 'event_name')), venue_name: str(get(r, 'venue_name')), city: str(get(r, 'city')),
       promoter_name: str(get(r, 'promoter_name')), promoter_company: str(get(r, 'promoter_company')),
       promoter_email: str(get(r, 'promoter_email'))?.toLowerCase() || null, promoter_phone: str(get(r, 'promoter_phone')),
-      notes: str(get(r, 'notes')), source: 'import',
+      notes: str(get(r, 'notes')), source: 'import', engagement: normEngagement(get(r, 'engagement')) || 'dj_set',
       ...parseSetTime(get(r, 'set_time')),
     };
     if (!b.event_name && !b.venue_name) { held.push({ line, values: r, reason: 'no event or venue name' }); continue; }
@@ -224,4 +225,94 @@ export function buildImport(rows, mapping, { today, existingRefs = new Set() } =
 export function fmtMoney(v) {
   if (v == null) return '—';
   return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+}
+
+// ---------------------------------------------------------------- engagement + home
+
+export const ENGAGEMENTS = [
+  { key: 'dj_set', label: 'DJ set' },
+  { key: 'live', label: 'Live / performance' },
+  { key: 'hosting', label: 'Hosting' },
+  { key: 'production', label: 'Production' },
+  { key: 'other', label: 'Other work' },
+];
+export const engagementLabel = (k) => (ENGAGEMENTS.find((e) => e.key === k) || ENGAGEMENTS[0]).label;
+export function normEngagement(v) {
+  const s = String(v || '').trim().toLowerCase();
+  if (!s) return null;
+  if (/dj|set|b2b|mix/.test(s)) return 'dj_set';
+  if (/live|perform|pa\b/.test(s)) return 'live';
+  if (/host|mc/.test(s)) return 'hosting';
+  if (/produc|crew|sound|tech/.test(s)) return 'production';
+  return 'other';
+}
+
+const ymOf = (d) => String(d).slice(0, 7);
+function addMonths(ym, n) { let [y, m] = ym.split('-').map(Number); m += n; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return `${y}-${pad(m)}`; }
+const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+
+// Everything the Home screen shows, from the same rows the other tabs use.
+export function homeStats(bookings, payments, today) {
+  const live = (bookings || []).filter((b) => !b.deleted_at);
+  const year = today.slice(0, 4);
+  const played = live.filter((b) => b.status === 'played');
+  const playedYear = played.filter((b) => b.event_date && b.event_date.startsWith(year));
+  const djYear = playedYear.filter((b) => (b.engagement || 'dj_set') === 'dj_set').length;
+  const t = yearTotals(live, payments, year);
+
+  const upcoming = live.filter((b) => b.event_date && b.event_date >= today && ['inquiry', 'hold', 'confirmed'].includes(b.status))
+    .sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const next = upcoming.find((b) => b.status === 'confirmed') || null;
+
+  // Rolling 12 months ending this month, newest at the right.
+  const endYm = ymOf(today), months = [];
+  for (let i = 11; i >= 0; i--) months.push({ ym: addMonths(endYm, -i), gigs: 0, dj: 0, received: 0 });
+  const idx = Object.fromEntries(months.map((m, i) => [m.ym, i]));
+  for (const b of played) { const i = idx[ymOf(b.event_date || '')]; if (i != null) { months[i].gigs++; if ((b.engagement || 'dj_set') === 'dj_set') months[i].dj++; } }
+  const liveIds = new Set(live.map((b) => b.id));
+  for (const p of payments || []) { if (!liveIds.has(p.booking_id)) continue; const i = idx[ymOf(p.paid_on)]; if (i != null) months[i].received = Math.round((months[i].received + Number(p.amount)) * 100) / 100; }
+
+  // What needs the artist, most urgent first.
+  const needs = [];
+  for (const b of live) {
+    const paid = paidOf(b.id, payments), bal = balanceOf(b, paid);
+    if (b.status === 'inquiry') needs.push({ b, kind: 'reply', rank: 0, text: b.source === 'request' ? 'New request from your profile — reply' : 'Inquiry waiting on you' });
+    else if (b.status === 'confirmed' && b.event_date && b.event_date < today) needs.push({ b, kind: 'mark', rank: 1, text: 'Already happened — mark it played' });
+    else if (b.status === 'played' && bal != null && bal > 0) needs.push({ b, kind: 'owed', rank: 2, text: `${fmtMoney(bal)} still owed` });
+    else if (b.status === 'played' && b.fee == null) needs.push({ b, kind: 'fee', rank: 3, text: 'Played — record what you were paid' });
+    else if (b.status === 'confirmed' && b.deposit_due && b.deposit_amount && paid < Number(b.deposit_amount) && daysBetween(today, b.deposit_due) <= 7)
+      needs.push({ b, kind: 'deposit', rank: 3, text: `Deposit ${fmtMoney(b.deposit_amount)} due ${b.deposit_due < today ? 'and late' : 'soon'}` });
+    else if (b.status === 'confirmed' && b.event_date && b.event_date >= today && b.fee == null) needs.push({ b, kind: 'fee', rank: 4, text: 'No fee agreed yet' });
+  }
+  needs.sort((x, y) => x.rank - y.rank || String(x.b.event_date || '').localeCompare(String(y.b.event_date || '')));
+
+  // Where they've played (all time, played only), by venue then city.
+  const venues = {}, cities = {};
+  for (const b of played) {
+    if (b.venue_name) venues[b.venue_name] = (venues[b.venue_name] || 0) + 1;
+    if (b.city) cities[b.city] = (cities[b.city] || 0) + 1;
+  }
+  const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => ({ name, n }));
+  const firstDate = played.map((b) => b.event_date).filter(Boolean).sort()[0] || null;
+
+  return {
+    year, playedYear: playedYear.length, djYear, otherYear: playedYear.length - djYear,
+    received: t.received, outstanding: t.outstanding, owedCount: t.owedCount,
+    next, daysToNext: next ? daysBetween(today, next.event_date) : null, upcoming,
+    months, needs, venues: top(venues), cities: top(cities),
+    allTime: { played: played.length, venues: Object.keys(venues).length, since: firstDate },
+  };
+}
+
+// How complete the public profile is. Each item: done, and what to do about it.
+export function profileChecklist(p, { publicGigs = 0 } = {}) {
+  const items = [
+    { key: 'photo', label: 'Profile photo', done: !!p.photo_url },
+    { key: 'bio', label: 'A bio of a few lines', done: (p.bio || '').trim().length >= 80 },
+    { key: 'instagram', label: 'Instagram', done: !!p.instagram },
+    { key: 'soundcloud', label: 'SoundCloud (so people can hear you)', done: !!p.soundcloud },
+    { key: 'gigs', label: '3+ gigs showing on your profile', done: publicGigs >= 3 },
+    { key: 'book', label: '“Book me” button switched on', done: !!p.booking_requests_open },
+  ];
+  return { items, done: items.filter((i) => i.done).length, total: items.length };
 }
