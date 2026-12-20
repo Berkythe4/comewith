@@ -454,6 +454,14 @@ imported; 248 had to merge them. LEARNINGS §122.
   to another actor). There is no unlink: `actors.user_id` is also the staff alias link (§ user management).
 - **Paid is DERIVED** (payments reach the fee), never a status. A null fee is "not set", never $0.
 - **Public gigs:** `is_public` + confirmed/played joins `v_artist_gigs` with `event_id` null — date, event, venue only.
+- **Contacts are the artist's own (`dj_contacts`), never Come With's `actors`.** Same shape (person/company/venue + roles)
+  but owner-only. Every place an artist enters a person uses the pick-or-add picker; the booking keeps a `promoter_*`
+  snapshot for the calendar feed. A "Book me" request adds/links its sender by email.
+- **Artist invoices use invoice-doc's renderer, not a copy.** `dj-invoice/shared.txt` lists `invoice-doc/template.ts`
+  + `pdf.ts`; `deploy_edge_function.py` ships them. Change the template there and redeploy BOTH functions.
+  Sent "<Artist> via Come With" from FROM_EMAIL, reply-to the artist. Sending is the artist's action, never ours.
+- **The calendar is a one-way ICS feed (`dj-calendar?t=<calendar_token>`)**: status, event, venue, times, contact name
+  only - never fees, emails, phones or notes. Rotating the token kills the old link.
 - **The "Book me" form** goes through `dj-booking-request` (no JWT, service role): unknown, private and closed
   artists all get the same 404; honeypot + 3/sender/day + 30/artist/day.
 

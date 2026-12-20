@@ -9,7 +9,7 @@ Edge fns deployed: `dj-booking-request` v1 (`--no-verify-jwt`), `dj-account` v1 
   3) user-ready flash drive / Rekordbox catalog tool. **Beta user: Kristen London.**
 
 ## State summary
-- **Migrations: repo and prod both 271** (269-271). Post-apply all PASS; both anon scripts clean
+- **Migrations: repo and prod both 273** (269-273; 272-273 = round 4 below). Post-apply all PASS; both anon scripts clean
   (dj_bookings / dj_booking_payments 401); five financial views 401. RLS smoke-tested on prod (rolled back).
 
 ## This session shipped
@@ -20,6 +20,22 @@ Edge fns deployed: `dj-booking-request` v1 (`--no-verify-jwt`), `dj-account` v1 
 - Dashboard Artists: profile editor "Booking tool login" (master only: 🔑 Give booking login / Email a password link),
   toolbar "🎧 My bookings ↗". CLI equivalent: `scripts/dj_onboard.py` (dry by default).
 - Keith's own login is already linked (actor Berky), so the tool works for him as an artist; so do Martin/Henry/Janelle.
+
+## Round 4 (same day) - migrations 272-273, fns dj-invoice v2 + dj-calendar v1 (both --no-verify-jwt), dj-booking-request v2
+- **Repo and prod both 273.** Post-apply 0 FAIL; anon sweep clean (dj_contacts/files/invoices/settings, artist_gig_hidden 401;
+  dj-files bucket lists [] to anon); five financial views 401. RLS smoke-tested (rolled back): stranger sees 0, can't add/number.
+- **272** artists hide/show their own Come With gigs (`artist_gig_hidden`, `dj_event_gigs()`, `dj_set_gig_hidden()`);
+  `v_artist_gigs` gains `booking_id`. Berky added to Christmas Eve Eve + DI #4 lineups (both events still private).
+- **273** `dj_contacts` (seeded: Come With / Frick Frack BlackJack / JSD Drip - keyed on NAME, they share an inbox),
+  `dj_bookings.contact_id`, `dj_booking_files` + private `dj-files` bucket (`<uid>/...`), `dj_invoices` + `dj_next_invoice_no()`
+  (INV-0001...), `dj_settings` via `dj_my_settings()` (invoice details, payment methods, `calendar_token`).
+- **dj-invoice** reuses `invoice-doc/template.ts` + `pdf.ts` through `shared.txt` (deploy script ships listed shared files).
+  Live-tested view + PDF with a temp invoice (deleted). **Send NOT exercised** - it emails a real client; Keith's first send is the test.
+- **dj-calendar** = one-way ICS feed (Google adds it via `calendar.google.com/calendar/r?cid=webcal://...`). No fees/emails/notes.
+  Two-way Google sync needs an External OAuth app + Google verification: parked.
+- bookings.html: grouped Bookings list replaces the column board; Coming in card; What fans see editor; Contacts tab + pick-or-add
+  picker (booking, invoice); invoice editor/send/mark paid; attach own invoice when adding a payment; Settings tab. 17/17 tests.
+- Keith set Maxwell House + Christmas Eve Eve fees to $0 himself (23:14), so they read as settled.
 
 ## Later the same day (round 2)
 - **270** `dj_bookings.engagement` (dj_set/live/hosting/production/other); public gigs carry it as the role.
