@@ -443,6 +443,20 @@ imported; 248 had to merge them. LEARNINGS §122.
   owner-only RLS on the planner tables to get there. Only the block's owner moves/removes (via the
   edge function); the Tasks board's Planned column and the pop-out's blocks filter are the two readers.
 
+## DJ booking tool (`bookings.html`, 269) — added 2026-12-20
+
+- **The DJ MVP is the priority** (Keith, 2026-12-20): bookings → a user-ready radio search tool → a
+  flash drive / Rekordbox catalog tool. Beta user Kristen London. Build for an outside DJ, not for Come With.
+- **A DJ's gigs are their business, not Come With's.** `dj_bookings` / `dj_booking_payments` are OWNER-only
+  (`owner_user_id = auth.uid()`), anon-revoked, and never joined into `events`, the P&L or KPI views.
+- **The tool is unlocked by `dj_is_artist()`** (a login linked by `actors.user_id`), not by role. New logins stay
+  `customer`. Logins are made by `dj-account` (master only, refuses the owner's email and an account already linked
+  to another actor). There is no unlink: `actors.user_id` is also the staff alias link (§ user management).
+- **Paid is DERIVED** (payments reach the fee), never a status. A null fee is "not set", never $0.
+- **Public gigs:** `is_public` + confirmed/played joins `v_artist_gigs` with `event_id` null — date, event, venue only.
+- **The "Book me" form** goes through `dj-booking-request` (no JWT, service role): unknown, private and closed
+  artists all get the same 404; honeypot + 3/sender/day + 30/artist/day.
+
 ## Mailing segments (brand delineation)
 
 Two-level segments on `subscriber_segments`, established 2026-07-13:

@@ -1,3 +1,37 @@
+# Carryover - 2026-12-20 (DJ MVP: booking tool v1 live, beta Kristen London - DESKTOP, Quick Close)
+
+**Closed 2026-12-20 on the DESKTOP.** Branch `dj-bookings` fast-forwarded to `master`, pushed, deployed.
+Edge fns deployed: `dj-booking-request` v1 (`--no-verify-jwt`), `dj-account` v1 (verify_jwt).
+
+## Direction (Keith, 2026-12-20)
+- **Focus = the DJ MVP, first market DJs.** Portfolio (artist.html) exists. Next tools, in order:
+  1) manage bookings (SHIPPED v1 today), 2) user-ready version of the radio search tool,
+  3) user-ready flash drive / Rekordbox catalog tool. **Beta user: Kristen London.**
+
+## State summary
+- **Migrations: repo and prod both 269** (`269_dj_bookings.sql`). Post-apply all PASS; both anon scripts clean
+  (dj_bookings / dj_booking_payments 401); five financial views 401. RLS smoke-tested on prod (rolled back).
+
+## This session shipped
+- `bookings.html`: pipeline (inquiry/hold/confirmed/played-owed/paid derived), calendar, money by year, CSV/XLSX/paste
+  import (held rows listed, re-import deduped by `external_ref`), settings ("Book me" switch). Logic in
+  `assets/dj-bookings.js` (`node --test scripts/test_dj_bookings.mjs`, 9/9).
+- artist.html "Book <name>" form -> `dj-booking-request` -> inquiry in the DJ's pipeline + email to the DJ.
+- Dashboard Artists: profile editor "Booking tool login" (master only: 🔑 Give booking login / Email a password link),
+  toolbar "🎧 My bookings ↗". CLI equivalent: `scripts/dj_onboard.py` (dry by default).
+- Keith's own login is already linked (actor Berky), so the tool works for him as an artist; so do Martin/Henry/Janelle.
+
+## Tomorrow's default
+1. Keith: open 🎧 My bookings, add/import a few of his own gigs, try the Book me form on his profile.
+2. Keith gives Kristen her login (Artists -> Kristen London -> Give booking login). Nothing sent yet.
+3. **Set up Resend SMTP in Supabase Auth** before more DJs: auth email is 2/hour project-wide.
+
+## Parked / next
+- Not done in v1: contracts / invoices to promoters; self-serve signup; admin view of DJ users.
+- Tool 2 (radio search for DJs) is next in Keith's order.
+
+---
+
 # Carryover - 2026-12-11 (CWR YouTube growth plan + the 4-task radio run - KEITH-COMEWITH machine, Full Close)
 
 **Closed 2026-12-11 on the `C:\Users\keith\comewith` machine** (work done in a worktree, `C:\Users\keith\comewith-cadence`,
