@@ -9,7 +9,7 @@ Edge fns deployed: `dj-booking-request` v1 (`--no-verify-jwt`), `dj-account` v1 
   3) user-ready flash drive / Rekordbox catalog tool. **Beta user: Kristen London.**
 
 ## State summary
-- **Migrations: repo and prod both 269** (`269_dj_bookings.sql`). Post-apply all PASS; both anon scripts clean
+- **Migrations: repo and prod both 271** (269-271). Post-apply all PASS; both anon scripts clean
   (dj_bookings / dj_booking_payments 401); five financial views 401. RLS smoke-tested on prod (rolled back).
 
 ## This session shipped
@@ -20,6 +20,16 @@ Edge fns deployed: `dj-booking-request` v1 (`--no-verify-jwt`), `dj-account` v1 
 - Dashboard Artists: profile editor "Booking tool login" (master only: 🔑 Give booking login / Email a password link),
   toolbar "🎧 My bookings ↗". CLI equivalent: `scripts/dj_onboard.py` (dry by default).
 - Keith's own login is already linked (actor Berky), so the tool works for him as an artist; so do Martin/Henry/Janelle.
+
+## Later the same day (round 2)
+- **270** `dj_bookings.engagement` (dj_set/live/hosting/production/other); public gigs carry it as the role.
+- **271** Keith's history as Berky: 17 bookings (13 DJ sets incl. 2 upcoming, Lost Lands hosting, Hulaween production,
+  2 blackjack shifts), $3,261 received; own events $0 "Own event"; Maxwell House + Christmas Eve Eve fee NULL. Keyed `cw:<event>`.
+- **Home tab** (default): profile hero with in-place editing (artist-self now accepts a signed-in artist,
+  `session:true`; v29), profile strength checklist, Book me toggle, 12-month chart (newest right), Needs you,
+  Coming up, Where you've played, What fans see (reads the same public sources as artist.html).
+- Verified by a local render harness on real data (stub client + headless Edge), desktop + 480px.
+- Not done: Berky isn't a participant on the Christmas Eve Eve / DI #4 events in Come With's own records.
 
 ## Tomorrow's default
 1. Keith: open 🎧 My bookings, add/import a few of his own gigs, try the Book me form on his profile.
