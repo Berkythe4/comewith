@@ -14911,7 +14911,7 @@ function artistDetailTiles(a) {
 async function loadArtists() {
   $('artistsBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading artists…</div>';
   const [roles, parts] = await Promise.all([
-    sb.from('actor_roles').select('role, actor:actors(id, display_name, legal_name, email, phone, instagram, soundcloud, tiktok, website, bio, photo_path, public_profile, collective_rank, edit_token)').in('role', ['artist', 'dj']),
+    sb.from('actor_roles').select('role, actor:actors(id, display_name, legal_name, email, phone, instagram, soundcloud, tiktok, website, bio, photo_path, public_profile, collective_rank, edit_token, user_id)').in('role', ['artist', 'dj']),
     sb.from('event_participants').select('actor_id, role, fee, event:events(id, name, event_date)').in('role', ['dj', 'artist', 'performer', 'headliner', 'opener']),
   ]);
   if (roles.error) { $('artistsBody').innerHTML = `<div class="panel-state err">${escapeHtml(roles.error.message)}</div>`; return; }
@@ -14954,6 +14954,7 @@ function renderArtists() {
       <button type="button" class="hub-mini" data-artists-email title="Email everyone ticked">✉ Email selected</button>
       <button type="button" class="hub-mini" data-artists-copy title="Copy email addresses — ticked artists, or all of them if none ticked. Paste into Google Drive sharing.">⧉ Copy emails</button>
       <button type="button" class="hub-btn" data-new-artist>＋ New artist</button>
+      <a class="hub-mini" href="bookings.html" target="_blank" rel="noopener" title="The DJ booking tool, exactly as an artist sees it, as your own artist profile">🎧 My bookings ↗</a>
     </div>
     <table class="data-table"><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>
     <div class="kpi-hint" style="margin-top:8px;">Roster of everyone with a <strong>dj/artist</strong> role. Click a row to edit their <strong>public profile</strong> (collective visibility, bio, photo, socials) and see bookings.</div>`;
@@ -14990,9 +14991,37 @@ function openArtistProfile(id) {
       <button type="button" class="hub-btn ghost" data-ap-copy="${escapeHtml(editUrl)}">Copy update link</button>
       <button type="button" class="hub-btn ghost" data-ap-send="${escapeHtml(a.id)}"${a.email ? '' : ' disabled title="No email on file"'}>Email update link${a.email ? '' : ' (no email)'}</button>
     </div>
+    ${ME.isMaster ? `<div class="hub-sec-bar" style="margin-top:14px;"><h3>Booking tool login</h3></div>
+    <div class="kpi-hint">Gives this artist their own login to the DJ booking tool (bookings.html): their gigs, fees, a calendar, import, and the "Book me" button on their profile. Their bookings are private to them.</div>
+    <div id="djAcct" data-actor="${escapeHtml(a.id)}" style="margin:8px 0 2px;"><span class="li-sub">Checking…</span></div>` : ''}
     <div class="hub-sec-bar" style="margin-top:14px;"><h3>Bookings</h3></div>
     <div class="hub-list">${evs.length ? evs.map(e => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(e.name || '—')}</strong><div class="li-sub">${escapeHtml(fmtDate(e.event_date))}</div></div></div>`).join('') : '<div class="hub-empty">No bookings yet.</div>'}</div>`,
     () => submitArtistProfile(id), 'Save profile');
+  if (ME.isMaster) djAcctRender(a);
+}
+// Booking tool login (dj-account fn, master only). actors.user_id is the link.
+async function djAcctRender(a) {
+  const el = $('djAcct'); if (!el || el.dataset.actor !== a.id) return;
+  if (!a.user_id) {
+    el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      ${a.email ? `<span class="li-sub">Invite goes to ${escapeHtml(a.email)}</span>` : `<input class="modal-input" id="djAcctEmail" type="email" placeholder="Their email (none on file)" style="max-width:260px;">`}
+      <button type="button" class="hub-btn" data-dj-invite="${escapeHtml(a.id)}">🔑 Give booking login</button></div>`;
+    return;
+  }
+  const { data, error } = await sb.functions.invoke('dj-account', { body: { action: 'status', actor_id: a.id } });
+  if ($('djAcct') !== el) return;
+  if (error || data?.error) { el.innerHTML = `<span class="li-sub">Has a login (status unavailable: ${escapeHtml(data?.error || error.message)})</span>`; return; }
+  const seen = data.last_sign_in_at ? 'last signed in ' + fmtDate(data.last_sign_in_at.slice(0, 10)) : (data.invited_at ? 'invited ' + fmtDate(data.invited_at.slice(0, 10)) + ', not signed in yet' : 'never signed in');
+  el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <span class="badge badge-public">✓ Has a login</span><span class="li-sub">${escapeHtml(data.login_email || '')} · ${escapeHtml(seen)}</span>
+    <button type="button" class="hub-btn ghost" data-dj-resend="${escapeHtml(a.id)}">Email a password link</button></div>`;
+}
+async function djAcctCall(body, okMsg) {
+  const { data, error } = await sb.functions.invoke('dj-account', { body });
+  let m = data?.error;
+  if (!m && error) { try { m = (await error.context.json()).error; } catch (_) { m = error.message; } }
+  if (m) { toast(m, 'err'); return null; }
+  toast(okMsg(data), 'ok'); return data;
 }
 async function submitArtistProfile(id) {
   const a = artistState.rows.find(x => x.id === id); if (!a) return;
@@ -15150,6 +15179,25 @@ document.addEventListener('click', async (e) => {
   if (cp) { try { await navigator.clipboard.writeText(cp.dataset.apCopy); toast('Update link copied', 'ok'); } catch (_) { toast('Copy failed — link: ' + cp.dataset.apCopy, 'err'); } return; }
   const sd = e.target.closest('[data-ap-send]');
   if (sd) { sendArtistEditLink(sd.dataset.apSend); return; }
+  const di = e.target.closest('[data-dj-invite]');
+  if (di) {
+    const a = artistState.rows.find((x) => x.id === di.dataset.djInvite); if (!a) return;
+    const email = a.email || ($('djAcctEmail')?.value || '').trim();
+    if (!email) { toast('Enter their email first', 'err'); return; }
+    if (!confirm(`Give ${a.display_name} a booking login?\n\nIf ${email} has no account yet, Supabase emails them an invite to set a password.`)) return;
+    di.disabled = true;
+    const r = await djAcctCall({ action: 'invite', actor_id: a.id, email }, (d) => d.invite_sent ? `Invite sent to ${email}` : `Linked ${a.display_name} to their existing account`);
+    di.disabled = false;
+    if (r) { await loadArtists(); const fresh = artistState.rows.find((x) => x.id === a.id); if (fresh) djAcctRender(fresh); }
+    return;
+  }
+  const dr = e.target.closest('[data-dj-resend]');
+  if (dr) {
+    if (!confirm('Email them a link to set a new password?')) return;
+    dr.disabled = true;
+    await djAcctCall({ action: 'resend', actor_id: dr.dataset.djResend }, () => 'Password link sent');
+    dr.disabled = false; return;
+  }
   const ic = e.target.closest('[data-intake-copy]');
   if (ic) { try { await navigator.clipboard.writeText(ic.dataset.intakeCopy); toast('Intake link copied', 'ok'); } catch (_) { toast('Copy failed — link: ' + ic.dataset.intakeCopy, 'err'); } return; }
   const is = e.target.closest('[data-intake-send]');
