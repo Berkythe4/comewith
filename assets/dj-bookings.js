@@ -1,0 +1,227 @@
+// assets/dj-bookings.js — the maths and parsing behind bookings.html (the DJ booking tool).
+// Pure functions only: the page loads, renders and writes; every rule lives here and is tested by
+// `node scripts/test_dj_bookings.mjs`.
+//
+// Rules:
+//  * "Paid" is DERIVED: a played gig whose payments reach its fee. Never a stored status.
+//  * A null fee is "not set", never $0. Totals report how many gigs had no fee instead of counting zero.
+//  * Import never guesses a date: a row whose date cannot be read is HELD and listed, not imported.
+
+export const STATUSES = ['inquiry', 'hold', 'confirmed', 'played', 'declined', 'cancelled'];
+export const STAGES = [
+  { key: 'inquiry', label: 'Inquiry' },
+  { key: 'hold', label: 'Hold' },
+  { key: 'confirmed', label: 'Confirmed' },
+  { key: 'played', label: 'Played · owed' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'closed', label: 'Declined / cancelled' },
+];
+
+const num = (v) => (v == null || v === '' ? null : Number(v));
+
+export function paidOf(bookingId, payments) {
+  let s = 0;
+  for (const p of payments || []) if (p.booking_id === bookingId) s += Number(p.amount) || 0;
+  return Math.round(s * 100) / 100;
+}
+
+export function balanceOf(b, paid) {
+  const fee = num(b.fee);
+  if (fee == null) return null;
+  return Math.round((fee - (paid || 0)) * 100) / 100;
+}
+
+export function stageOf(b, paid) {
+  if (b.status === 'declined' || b.status === 'cancelled') return 'closed';
+  if (b.status === 'played') {
+    const bal = balanceOf(b, paid);
+    return bal != null && bal <= 0 ? 'paid' : 'played';
+  }
+  return b.status;
+}
+
+// Money for one calendar year. booked = fees of confirmed/played gigs dated in the year;
+// received = payments dated in the year; outstanding = what played gigs (any year) still owe.
+export function yearTotals(bookings, payments, year) {
+  const live = (bookings || []).filter((b) => !b.deleted_at);
+  const inYear = (d) => d && String(d).slice(0, 4) === String(year);
+  let booked = 0, bookedCount = 0, noFee = 0, received = 0, outstanding = 0, owedCount = 0;
+  for (const b of live) {
+    if (!['confirmed', 'played'].includes(b.status)) continue;
+    if (inYear(b.event_date)) {
+      if (num(b.fee) == null) noFee++; else { booked += Number(b.fee); bookedCount++; }
+    }
+    if (b.status === 'played') {
+      const bal = balanceOf(b, paidOf(b.id, payments));
+      if (bal != null && bal > 0) { outstanding += bal; owedCount++; }
+    }
+  }
+  const liveIds = new Set(live.map((b) => b.id));
+  for (const p of payments || []) if (liveIds.has(p.booking_id) && inYear(p.paid_on)) received += Number(p.amount) || 0;
+  const r = (x) => Math.round(x * 100) / 100;
+  return { booked: r(booked), bookedCount, noFee, received: r(received), outstanding: r(outstanding), owedCount };
+}
+
+// ---------------------------------------------------------------- import
+
+// CSV or TSV (a paste from a spreadsheet is TSV). Handles quoted fields, "" escapes, CRLF.
+export function parseDelimited(text) {
+  text = String(text || '').replace(/^﻿/, '');
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const delim = (first.match(/\t/g) || []).length > (first.match(/,/g) || []).length ? '\t' : ',';
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"' && cell === '') q = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+}
+
+export const FIELDS = [
+  { key: 'event_date', label: 'Date', re: /^(date|day|gig date|event date|show date|when)$/ },
+  { key: 'event_name', label: 'Event', re: /^(event|event name|party|show|gig|name|title)$/ },
+  { key: 'venue_name', label: 'Venue', re: /^(venue|club|location|place|room)$/ },
+  { key: 'city', label: 'City', re: /^(city|town|market)$/ },
+  { key: 'promoter_name', label: 'Promoter / contact', re: /^(promoter|contact|booker|booked by|client|host|promoter name|contact name)$/ },
+  { key: 'promoter_company', label: 'Company', re: /^(company|org|organisation|organization|collective|agency)$/ },
+  { key: 'promoter_email', label: 'Email', re: /^(email|e-mail|contact email|promoter email)$/ },
+  { key: 'promoter_phone', label: 'Phone', re: /^(phone|tel|mobile|cell|number)$/ },
+  { key: 'fee', label: 'Fee', re: /^(fee|rate|pay|price|amount|guarantee|fee \(\$\)|total)$/ },
+  { key: 'paid', label: 'Paid (amount or yes/no)', re: /^(paid|received|amount paid|paid\?|payment)$/ },
+  { key: 'status', label: 'Status', re: /^(status|stage|state|confirmed\?)$/ },
+  { key: 'set_time', label: 'Set time', re: /^(set|set time|time|slot|set times)$/ },
+  { key: 'notes', label: 'Notes', re: /^(notes|note|comments|details|info)$/ },
+];
+
+// Header index for each field, or -1. Each column is used at most once.
+export function guessMapping(headers) {
+  const h = headers.map((x) => String(x || '').trim().toLowerCase().replace(/\s+/g, ' '));
+  const used = new Set(), map = {};
+  for (const f of FIELDS) {
+    const i = h.findIndex((x, j) => !used.has(j) && f.re.test(x));
+    map[f.key] = i; if (i >= 0) used.add(i);
+  }
+  return map;
+}
+
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+const pad = (n) => String(n).padStart(2, '0');
+function ymd(y, m, d) {
+  if (y < 100) y += 2000;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${pad(m)}-${pad(d)}`;
+}
+
+// Returns 'YYYY-MM-DD' or null. US order (M/D/Y) for slashed dates; a year is required
+// (a yearless "Dec 5" is ambiguous across a multi-year sheet, so it is held, not guessed).
+export function parseDate(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) return isNaN(v) ? null : ymd(v.getFullYear(), v.getMonth() + 1, v.getDate());
+  if (typeof v === 'number' && v > 20000 && v < 80000) { // Excel serial
+    const dt = new Date(Date.UTC(1899, 11, 30) + v * 864e5);
+    return ymd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+  const s = String(v).trim().replace(/^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*,?\s+/i, '');
+  let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return ymd(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/))) return ymd(+m[3], +m[1], +m[2]);
+  const mon = (w) => MONTHS[w.slice(0, 3).toLowerCase()] || null;
+  if ((m = s.match(/^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i)) && mon(m[1]))
+    return ymd(+m[3], mon(m[1]), +m[2]);
+  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})$/i)) && mon(m[2]))
+    return ymd(+m[3], mon(m[2]), +m[1]);
+  return null;
+}
+
+// '$1,200.50' -> 1200.5; '' / 'tbd' / 'free?' -> null; '0' -> 0.
+export function parseMoney(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return isFinite(v) ? Math.round(v * 100) / 100 : null;
+  const s = String(v).trim().replace(/[$€£,\s]|usd/gi, '');
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+  return Math.round(Number(s) * 100) / 100;
+}
+
+export function normStatus(v) {
+  const s = String(v || '').trim().toLowerCase();
+  if (!s) return null;
+  if (/cancel/.test(s)) return 'cancelled';
+  if (/declin|pass|no$|^no\b|lost/.test(s)) return 'declined';
+  if (/inquir|enquir|request|lead|pending|asked/.test(s)) return 'inquiry';
+  if (/hold|tentative|pencil/.test(s)) return 'hold';
+  if (/play|done|complete|past|paid/.test(s)) return 'played';
+  if (/confirm|booked|yes|signed|contract/.test(s)) return 'confirmed';
+  return null;
+}
+
+const keyPart = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '');
+export function importRef(b) { return 'imp:' + [b.event_date, keyPart(b.venue_name), keyPart(b.event_name)].join('|'); }
+
+function parseSetTime(v) {
+  const m = String(v || '').match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if (!m) return {};
+  const t = (h, mm, ap) => { h = +h; if (ap) { ap = ap.toLowerCase(); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; } return h > 23 ? null : `${pad(h)}:${pad(+(mm || 0))}`; };
+  return { set_start: t(m[1], m[2], m[3] || m[6]), set_end: t(m[4], m[5], m[6]) };
+}
+
+// rows: array of arrays (header row first). Returns { ready, held, duplicates }.
+//   ready[i] = { booking, paidAmount }   (paidAmount null = no payment row to create)
+//   held[i]  = { line, values, reason }
+// existingRefs: Set of external_ref already stored (incl. deleted) - those count as duplicates.
+export function buildImport(rows, mapping, { today, existingRefs = new Set() } = {}) {
+  const ready = [], held = [], duplicates = [];
+  const seen = new Set();
+  const get = (r, k) => (mapping[k] >= 0 ? r[mapping[k]] : undefined);
+  const str = (v) => { const s = v == null ? '' : String(v).trim(); return s || null; };
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i], line = i + 1;
+    const rawDate = get(r, 'event_date');
+    const event_date = parseDate(rawDate);
+    if (!event_date) { held.push({ line, values: r, reason: rawDate ? `can't read the date "${rawDate}"` : 'no date' }); continue; }
+    const b = {
+      event_date,
+      event_name: str(get(r, 'event_name')), venue_name: str(get(r, 'venue_name')), city: str(get(r, 'city')),
+      promoter_name: str(get(r, 'promoter_name')), promoter_company: str(get(r, 'promoter_company')),
+      promoter_email: str(get(r, 'promoter_email'))?.toLowerCase() || null, promoter_phone: str(get(r, 'promoter_phone')),
+      notes: str(get(r, 'notes')), source: 'import',
+      ...parseSetTime(get(r, 'set_time')),
+    };
+    if (!b.event_name && !b.venue_name) { held.push({ line, values: r, reason: 'no event or venue name' }); continue; }
+    const rawFee = get(r, 'fee');
+    b.fee = parseMoney(rawFee);
+    if (b.fee == null && str(rawFee) && !/^(tbd|tba|\?|-|n\/a)$/i.test(String(rawFee).trim())) {
+      b.notes = [b.notes, `Fee in sheet: ${String(rawFee).trim()}`].filter(Boolean).join('\n');
+    }
+    b.status = normStatus(get(r, 'status')) || (today && event_date < today ? 'played' : 'confirmed');
+    // Paid: an amount, or yes/no. "yes" means the whole fee - only when a fee is known.
+    let paidAmount = null;
+    const rawPaid = get(r, 'paid');
+    const pm = parseMoney(rawPaid);
+    if (pm != null && pm > 0) paidAmount = pm;
+    else if (/^(y|yes|paid|true|x|✓|✔)$/i.test(String(rawPaid || '').trim())) {
+      if (b.fee != null && b.fee > 0) paidAmount = b.fee;
+      else b.notes = [b.notes, 'Marked paid in sheet, amount unknown'].filter(Boolean).join('\n');
+    }
+    if (paidAmount != null && b.status !== 'played' && today && event_date < today) b.status = 'played';
+    b.external_ref = importRef(b);
+    if (existingRefs.has(b.external_ref) || seen.has(b.external_ref)) { duplicates.push({ line, booking: b }); continue; }
+    seen.add(b.external_ref);
+    ready.push({ booking: b, paidAmount });
+  }
+  return { ready, held, duplicates };
+}
+
+export function fmtMoney(v) {
+  if (v == null) return '—';
+  return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+}

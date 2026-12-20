@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bookings — Come With</title>
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#140a17;--bg2:#1d0f22;--panel:#241229;--line:#3a2640;--cream:#EDE4D3;--dim:#b3a7b8;--lime:#a7e02e;--hot:#ff5ca8;--amber:#f0b44c}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--cream);font-family:'DM Sans',system-ui,sans-serif;line-height:1.5;font-size:15px}
+  a{color:var(--lime)} button,input,select,textarea{font:inherit;color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+  .label{font-family:'DM Mono';font-size:.7rem;letter-spacing:.2em;text-transform:uppercase;color:var(--lime)}
+  h1,h2{font-family:'Archivo';font-weight:900;text-transform:uppercase;letter-spacing:-.01em;line-height:1}
+  h1{font-size:1.6rem} h2{font-size:1.05rem;margin:0 0 10px}
+  .muted{color:var(--dim)} .small{font-size:.82rem} .hidden{display:none!important}
+  header{border-bottom:1px solid var(--line);background:var(--bg2);position:sticky;top:0;z-index:20}
+  header .wrap{display:flex;align-items:center;gap:16px;height:64px}
+  header .sp{flex:1}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:18px 0}
+  .tab{background:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;color:var(--dim)}
+  .tab.on{background:var(--lime);border-color:var(--lime);color:#140a17;font-weight:700}
+  .btn{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer}
+  .btn:hover{border-color:var(--dim)} .btn.pri{background:var(--lime);color:#140a17;border-color:var(--lime);font-weight:700}
+  .btn.danger{border-color:#7a2b3d;color:#ff9db0} .btn.sm{padding:4px 10px;font-size:.82rem}
+  input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+  textarea{min-height:80px;resize:vertical}
+  label.f{display:block;font-size:.78rem;color:var(--dim);margin-bottom:10px} label.f>input,label.f>select,label.f>textarea{margin-top:3px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .center{max-width:380px;margin:80px auto}
+  .err{color:#ff9db0;font-size:.85rem;margin-top:8px} .ok{color:var(--lime);font-size:.85rem;margin-top:8px}
+  /* pipeline */
+  .board{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:10px;overflow-x:auto;padding-bottom:10px}
+  .col{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:120px}
+  .col h3{font-family:'DM Mono';font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:8px;display:flex;justify-content:space-between}
+  .bk{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--dim);border-radius:9px;padding:8px 10px;margin-bottom:8px;cursor:pointer}
+  .bk:hover{border-color:var(--dim)} .bk .d{font-family:'DM Mono';font-size:.74rem;color:var(--dim)} .bk .n{font-weight:700;line-height:1.25}
+  .bk .m{font-size:.8rem;color:var(--dim)}
+  .st-inquiry{border-left-color:#8fb8ff}.st-hold{border-left-color:var(--amber)}.st-confirmed{border-left-color:var(--lime)}
+  .st-played{border-left-color:var(--hot)}.st-paid{border-left-color:#6fd3a8}.st-closed{border-left-color:#555;opacity:.7}
+  .pill{display:inline-block;font-family:'DM Mono';font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:1px 7px;border:1px solid var(--line);color:var(--dim)}
+  .pill.req{border-color:#8fb8ff;color:#8fb8ff} .pill.pub{border-color:var(--lime);color:var(--lime)}
+  /* calendar */
+  .calhd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .cal .dow{font-family:'DM Mono';font-size:.7rem;color:var(--dim);text-align:center;padding:4px}
+  .cal .day{background:var(--bg2);border:1px solid var(--line);border-radius:8px;min-height:92px;padding:4px 5px;font-size:.78rem}
+  .cal .day.out{opacity:.35} .cal .day.today{border-color:var(--lime)}
+  .cal .day .num{font-family:'DM Mono';color:var(--dim);font-size:.7rem}
+  .cal .ev{display:block;border-left:3px solid var(--dim);background:var(--panel);border-radius:4px;padding:1px 5px;margin-top:3px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* money */
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:16px}
+  .tile .v{font-family:'Archivo';font-weight:900;font-size:1.8rem}
+  table{width:100%;border-collapse:collapse;font-size:.86rem} th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+  th{font-family:'DM Mono';font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:400}
+  tr.click{cursor:pointer} tr.click:hover td{background:var(--bg2)}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  /* modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:40px 14px;overflow-y:auto;z-index:50}
+  .modal .card{width:100%;max-width:720px}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px} .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .reqmsg{white-space:pre-wrap;border-left:3px solid #8fb8ff;padding:6px 10px;background:var(--bg2);border-radius:6px;margin-bottom:12px;font-size:.88rem}
+  .map{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 12px}
+  @media (max-width:640px){.g2,.g3{grid-template-columns:1fr}.cal .day{min-height:60px}}
+</style>
+</head>
+<body>
+
+<div id="vSignIn" class="wrap hidden"><div class="center card">
+  <div class="label">Come With · for DJs</div><h1 style="margin:6px 0 16px">Bookings</h1>
+  <label class="f">Email<input id="siEmail" type="email" autocomplete="username"></label>
+  <label class="f">Password<input id="siPass" type="password" autocomplete="current-password"></label>
+  <div class="row"><button class="btn pri" id="siGo">Sign in</button><button class="btn sm" id="siForgot" style="margin-left:auto">Forgot password?</button></div>
+  <div id="siMsg"></div>
+</div></div>
+
+<div id="vSetPw" class="wrap hidden"><div class="center card">
+  <div class="label">Welcome</div><h1 style="margin:6px 0 16px">Set your password</h1>
+  <label class="f">New password (8+ characters)<input id="pw1" type="password" autocomplete="new-password"></label>
+  <label class="f">Again<input id="pw2" type="password" autocomplete="new-password"></label>
+  <button class="btn pri" id="pwGo">Save password</button><div id="pwMsg"></div>
+</div></div>
+
+<div id="vNoArtist" class="wrap hidden"><div class="center card">
+  <h2>Not linked to an artist profile</h2>
+  <p class="muted">This account isn't connected to a Come With artist profile yet, so there's nothing to show. Ask Come With to link it.</p>
+  <button class="btn" data-signout style="margin-top:12px">Sign out</button>
+</div></div>
+
+<div id="vApp" class="hidden">
+  <header><div class="wrap">
+    <div><div class="label">Bookings</div><div id="djName" style="font-family:'Archivo';font-weight:900;text-transform:uppercase"></div></div>
+    <div class="sp"></div>
+    <a id="profLink" class="small" target="_blank" rel="noopener">My profile ↗</a>
+    <button class="btn pri" id="newBk">+ New booking</button>
+    <button class="btn sm" data-signout>Sign out</button>
+  </div></header>
+  <div class="wrap">
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-tab="pipeline">Pipeline</button>
+      <button class="tab" data-tab="calendar">Calendar</button>
+      <button class="tab" data-tab="money">Money</button>
+      <button class="tab" data-tab="import">Import</button>
+      <button class="tab" data-tab="settings">Settings</button>
+    </div>
+    <div id="loadErr" class="err"></div>
+    <section id="t-pipeline"><div class="board" id="board"></div></section>
+    <section id="t-calendar" class="hidden">
+      <div class="calhd"><button class="btn sm" id="calPrev">‹</button><h2 id="calTitle" style="margin:0"></h2><button class="btn sm" id="calNext">›</button><button class="btn sm" id="calToday">Today</button></div>
+      <div class="cal" id="cal"></div>
+      <h2 style="margin-top:22px">Coming up</h2><div id="upcoming"></div>
+    </section>
+    <section id="t-money" class="hidden">
+      <div class="row" style="margin-bottom:12px"><span class="muted">Year</span><select id="yr" style="width:auto"></select></div>
+      <div class="tiles" id="tiles"></div>
+      <h2>Still owed</h2><div id="owed"></div>
+      <h2 style="margin-top:22px">Payments received</h2><div id="paidList"></div>
+    </section>
+    <section id="t-import" class="hidden">
+      <div class="card">
+        <h2>Import your bookings</h2>
+        <p class="muted small" style="margin-bottom:12px">Upload a spreadsheet (CSV or Excel), or copy the rows in Google Sheets / Excel / Numbers and paste them below, header row included. Nothing is saved until you press Import. Rows whose date can't be read are held and listed, never guessed. Importing the same sheet twice skips what's already in.</p>
+        <div class="row" style="margin-bottom:10px"><input type="file" id="impFile" accept=".csv,.tsv,.txt,.xlsx,.xls" style="width:auto"></div>
+        <textarea id="impPaste" placeholder="…or paste here"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn" id="impRead">Read</button><span id="impSrc" class="muted small"></span></div>
+      </div>
+      <div id="impMapWrap" class="card hidden" style="margin-top:12px">
+        <h2>Which column is which?</h2><p class="muted small" style="margin-bottom:10px">Guessed from your headers. Fix any that are wrong. Date, and an event or venue, are required on every row.</p>
+        <div class="map" id="impMap"></div>
+        <div id="impPreview" style="margin-top:14px"></div>
+      </div>
+    </section>
+    <section id="t-settings" class="hidden">
+      <div class="card" style="max-width:640px">
+        <h2>Booking requests</h2>
+        <label class="row" style="margin:8px 0"><input type="checkbox" id="reqOpen" style="width:auto"> Show a “Book me” button on my public profile</label>
+        <p class="muted small" id="reqNote"></p>
+        <div id="setMsg"></div>
+        <h2 style="margin-top:20px">Public gigs</h2>
+        <p class="muted small">A booking marked “Show on my profile” appears in the Gigs list on your profile once it is confirmed or played. Only the date, event and venue are shown. Fee, contact and notes never are.</p>
+      </div>
+    </section>
+    <div style="height:60px"></div>
+  </div>
+</div>
+
+<div id="modal" class="modal hidden"><div class="card">
+  <div class="row" style="margin-bottom:12px"><h2 id="mTitle" style="margin:0">Booking</h2><span id="mPills"></span><button class="btn sm" id="mX" style="margin-left:auto">✕</button></div>
+  <div id="mReq"></div>
+  <div class="g3">
+    <label class="f">Status<select id="f_status"></select></label>
+    <label class="f">Date<input id="f_event_date" type="date"></label>
+    <label class="f">City<input id="f_city"></label>
+  </div>
+  <div class="g2">
+    <label class="f">Event<input id="f_event_name"></label>
+    <label class="f">Venue<input id="f_venue_name"></label>
+  </div>
+  <div class="g2">
+    <label class="f">Set starts<input id="f_set_start" type="time"></label>
+    <label class="f">Set ends<input id="f_set_end" type="time"></label>
+  </div>
+  <div class="g2">
+    <label class="f">Promoter / contact<input id="f_promoter_name"></label>
+    <label class="f">Company<input id="f_promoter_company"></label>
+    <label class="f">Email<input id="f_promoter_email" type="email"></label>
+    <label class="f">Phone<input id="f_promoter_phone"></label>
+  </div>
+  <div class="g3">
+    <label class="f">Fee ($) — blank = not agreed yet<input id="f_fee" inputmode="decimal"></label>
+    <label class="f">Deposit ($)<input id="f_deposit_amount" inputmode="decimal"></label>
+    <label class="f">Deposit due<input id="f_deposit_due" type="date"></label>
+  </div>
+  <label class="f">Notes<textarea id="f_notes"></textarea></label>
+  <label class="row small" style="margin-bottom:12px"><input type="checkbox" id="f_is_public" style="width:auto"> Show on my public profile (once confirmed or played)</label>
+  <div id="mPay" class="hidden" style="border-top:1px solid var(--line);padding-top:12px;margin-bottom:12px">
+    <h2>Payments <span id="mBal" class="muted small" style="font-family:'DM Sans';text-transform:none"></span></h2>
+    <div id="payRows"></div>
+    <div class="row" style="margin-top:8px">
+      <input id="p_amount" placeholder="Amount" inputmode="decimal" style="width:110px">
+      <input id="p_paid_on" type="date" style="width:150px">
+      <select id="p_kind" style="width:120px"><option value="deposit">Deposit</option><option value="balance" selected>Balance</option><option value="other">Other</option></select>
+      <input id="p_method" placeholder="How (Venmo, cash…)" style="width:160px">
+      <button class="btn sm" id="pAdd">Add payment</button>
+    </div>
+  </div>
+  <div class="row"><button class="btn pri" id="mSave">Save</button><button class="btn danger sm" id="mDel" style="margin-left:auto">Delete</button></div>
+  <div id="mMsg"></div>
+</div></div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import * as D from './assets/dj-bookings.js';
+
+const SUPABASE_URL = 'https://yaytdosxfhcqatmhctzk.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_IkigzWOTU3ZSMK9DxqwwJw_AaQkShCi';
+const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fmtD = (s, opt) => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-US', opt || { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'No date';
+const fmtT = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
+const show = (id) => ['vSignIn', 'vSetPw', 'vNoArtist', 'vApp'].forEach((v) => $(v).classList.toggle('hidden', v !== id));
+const msg = (el, text, ok) => { $(el).className = ok ? 'ok' : 'err'; $(el).textContent = text || ''; };
+
+const S = { me: null, bookings: [], payments: [], tab: 'pipeline', cal: null, editing: null, imp: null };
+const STATUS_LABEL = { inquiry: 'Inquiry', hold: 'Hold', confirmed: 'Confirmed', played: 'Played', declined: 'Declined', cancelled: 'Cancelled' };
+$('f_status').innerHTML = D.STATUSES.map((s) => `<option value="${s}">${STATUS_LABEL[s]}</option>`).join('');
+
+// ------------------------------------------------------------------ auth
+let recovering = /type=(recovery|invite|signup)/.test(location.hash);
+sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { recovering = true; show('vSetPw'); } });
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return show('vSignIn');
+  if (recovering) return show('vSetPw');
+  const { data: me, error } = await sb.rpc('dj_me');
+  if (error || !me || !me.length) return show('vNoArtist');
+  S.me = me[0];
+  $('djName').textContent = S.me.display_name;
+  $('profLink').href = 'artist.html?id=' + encodeURIComponent(S.me.actor_id);
+  show('vApp');
+  await load();
+}
+
+$('siGo').onclick = async () => {
+  msg('siMsg', '');
+  const { error } = await sb.auth.signInWithPassword({ email: $('siEmail').value.trim(), password: $('siPass').value });
+  if (error) return msg('siMsg', error.message);
+  boot();
+};
+$('siPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('siGo').click(); });
+$('siForgot').onclick = async () => {
+  const email = $('siEmail').value.trim();
+  if (!email) return msg('siMsg', 'Type your email above first.');
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  // Same answer either way: never confirm whether an address has an account.
+  msg('siMsg', error && /rate/i.test(error.message) ? 'Too many emails just now. Try again in an hour, or ask Come With.' : 'If that address has an account, a reset link is on its way.', !error);
+};
+$('pwGo').onclick = async () => {
+  const a = $('pw1').value, b = $('pw2').value;
+  if (a.length < 8) return msg('pwMsg', 'At least 8 characters.');
+  if (a !== b) return msg('pwMsg', "Those don't match.");
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return msg('pwMsg', error.message);
+  recovering = false; history.replaceState(null, '', location.pathname); boot();
+};
+document.querySelectorAll('[data-signout]').forEach((b) => b.onclick = async () => { await sb.auth.signOut(); location.reload(); });
+
+// ------------------------------------------------------------------ data
+// Paged by primary key: PostgREST truncates silently at max_rows (CLAUDE.md, §18).
+async function all(table, cols) {
+  const out = []; const N = 1000;
+  for (let from = 0; ; from += N) {
+    const { data, error } = await sb.from(table).select(cols).order('id').range(from, from + N - 1);
+    if (error) throw error;
+    out.push(...data); if (data.length < N) return out;
+  }
+}
+async function load() {
+  try {
+    const [bk, pay] = await Promise.all([all('dj_bookings', '*'), all('dj_booking_payments', '*')]);
+    S.allBookings = bk; // incl. deleted: their import refs still count as "already imported"
+    S.bookings = bk.filter((b) => !b.deleted_at);
+    const live = new Set(S.bookings.map((b) => b.id));
+    S.payments = pay.filter((p) => live.has(p.booking_id));
+    msg('loadErr', '');
+  } catch (e) { msg('loadErr', 'Could not load your bookings: ' + e.message); }
+  render();
+}
+const paid = (b) => D.paidOf(b.id, S.payments);
+const stage = (b) => D.stageOf(b, paid(b));
+
+// ------------------------------------------------------------------ render
+document.querySelectorAll('#tabs .tab').forEach((t) => t.onclick = () => {
+  S.tab = t.dataset.tab;
+  document.querySelectorAll('#tabs .tab').forEach((x) => x.classList.toggle('on', x === t));
+  document.querySelectorAll('section[id^="t-"]').forEach((s) => s.classList.toggle('hidden', s.id !== 't-' + S.tab));
+  render();
+});
+function render() {
+  if (S.tab === 'pipeline') renderBoard();
+  if (S.tab === 'calendar') renderCal();
+  if (S.tab === 'money') renderMoney();
+  if (S.tab === 'settings') renderSettings();
+}
+const title = (b) => b.event_name || b.venue_name || b.promoter_name || 'Untitled';
+function feeLine(b) {
+  const p = paid(b), bal = D.balanceOf(b, p);
+  if (b.fee == null) return p ? `fee not set · ${D.fmtMoney(p)} received` : 'fee not set';
+  if (b.status === 'played' && bal > 0) return `${D.fmtMoney(bal)} owed of ${D.fmtMoney(b.fee)}`;
+  return D.fmtMoney(b.fee) + (p && bal > 0 ? ` · ${D.fmtMoney(p)} in` : '');
+}
+function cardHtml(b) {
+  const st = stage(b);
+  return `<div class="bk st-${st}" data-open="${b.id}">
+    <div class="d">${esc(fmtD(b.event_date))}${b.set_start ? ' · ' + fmtT(b.set_start) : ''}</div>
+    <div class="n">${esc(title(b))}</div>
+    <div class="m">${esc([b.event_name && b.venue_name ? b.venue_name : '', b.city].filter(Boolean).join(' · '))}</div>
+    <div class="m">${esc(feeLine(b))}</div>
+    <div>${b.source === 'request' && b.status === 'inquiry' ? '<span class="pill req">Request</span> ' : ''}${b.is_public ? '<span class="pill pub">On profile</span>' : ''}</div>
+  </div>`;
+}
+function renderBoard() {
+  const t = todayISO();
+  const by = {}; D.STAGES.forEach((s) => by[s.key] = []);
+  for (const b of S.bookings) by[stage(b)].push(b);
+  // Open work soonest first; history (paid / closed) newest first.
+  const asc = (a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999');
+  for (const k of Object.keys(by)) by[k].sort(['paid', 'closed'].includes(k) ? (a, b) => asc(b, a) : asc);
+  const nudge = by.confirmed.filter((b) => b.event_date && b.event_date < t).length;
+  $('board').innerHTML = D.STAGES.map((s) => `<div class="col"><h3><span>${s.label}</span><span>${by[s.key].length}</span></h3>
+    ${s.key === 'confirmed' && nudge ? `<div class="small" style="color:var(--amber);margin-bottom:6px">${nudge} already happened — mark played?</div>` : ''}
+    ${by[s.key].map(cardHtml).join('') || '<div class="muted small">—</div>'}</div>`).join('');
+  if (!S.bookings.length) $('board').insertAdjacentHTML('afterbegin', '<div class="muted" style="grid-column:1/-1">No bookings yet. Add one with + New booking, or bring your history in from the Import tab.</div>');
+}
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-open]'); if (el) openModal(S.bookings.find((b) => b.id === el.dataset.open)); });
+
+function renderCal() {
+  if (!S.cal) { const d = new Date(); S.cal = { y: d.getFullYear(), m: d.getMonth() }; }
+  const { y, m } = S.cal, first = new Date(y, m, 1), start = new Date(y, m, 1 - first.getDay()), t = todayISO();
+  $('calTitle').textContent = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const byDay = {}; for (const b of S.bookings) if (b.event_date) (byDay[b.event_date] ||= []).push(b);
+  let h = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="dow">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (i >= 35 && d.getMonth() !== m) break;
+    h += `<div class="day ${d.getMonth() !== m ? 'out' : ''} ${iso === t ? 'today' : ''}"><div class="num">${d.getDate()}</div>${(byDay[iso] || []).map((b) => `<span class="ev bk st-${stage(b)}" data-open="${b.id}" title="${esc(title(b))}">${b.set_start ? fmtT(b.set_start) + ' ' : ''}${esc(title(b))}</span>`).join('')}</div>`;
+  }
+  $('cal').innerHTML = h;
+  const up = S.bookings.filter((b) => b.event_date && b.event_date >= t && !['declined', 'cancelled'].includes(b.status)).sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const undated = S.bookings.filter((b) => !b.event_date && !['declined', 'cancelled'].includes(b.status));
+  $('upcoming').innerHTML = up.length ? table(up, true) : '<div class="muted">Nothing upcoming.</div>';
+  if (undated.length) $('upcoming').innerHTML += `<p class="muted small" style="margin-top:8px">${undated.length} booking${undated.length > 1 ? 's have' : ' has'} no date yet and can't go on the calendar (see Pipeline).</p>`;
+}
+$('calPrev').onclick = () => { S.cal.m--; if (S.cal.m < 0) { S.cal.m = 11; S.cal.y--; } renderCal(); };
+$('calNext').onclick = () => { S.cal.m++; if (S.cal.m > 11) { S.cal.m = 0; S.cal.y++; } renderCal(); };
+$('calToday').onclick = () => { S.cal = null; renderCal(); };
+
+function table(rows, withStatus) {
+  return `<table><thead><tr><th>Date</th><th>Event / venue</th><th>Contact</th>${withStatus ? '<th>Status</th>' : ''}<th class="num">Fee</th><th class="num">Owed</th></tr></thead><tbody>${rows.map((b) => {
+    const bal = D.balanceOf(b, paid(b));
+    return `<tr class="click" data-open="${b.id}"><td>${esc(fmtD(b.event_date, { month: 'short', day: 'numeric', year: 'numeric' }))}</td><td>${esc(title(b))}${b.event_name && b.venue_name ? '<span class="muted"> · ' + esc(b.venue_name) + '</span>' : ''}</td><td>${esc(b.promoter_name || '')}</td>${withStatus ? `<td>${STATUS_LABEL[b.status]}</td>` : ''}<td class="num">${b.fee == null ? '<span class="muted">not set</span>' : D.fmtMoney(b.fee)}</td><td class="num">${bal == null ? '—' : bal > 0 ? D.fmtMoney(bal) : '<span class="muted">0</span>'}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+
+function renderMoney() {
+  const years = new Set([new Date().getFullYear()]);
+  S.bookings.forEach((b) => b.event_date && years.add(+b.event_date.slice(0, 4)));
+  S.payments.forEach((p) => years.add(+p.paid_on.slice(0, 4)));
+  const ys = [...years].sort((a, b) => b - a), cur = +$('yr').value || new Date().getFullYear();
+  $('yr').innerHTML = ys.map((y) => `<option ${y === cur ? 'selected' : ''}>${y}</option>`).join('');
+  const t = D.yearTotals(S.bookings, S.payments, cur);
+  $('tiles').innerHTML = `
+    <div class="card tile"><div class="label">Booked in ${cur}</div><div class="v">${D.fmtMoney(t.booked)}</div><div class="muted small">${t.bookedCount} confirmed / played gig${t.bookedCount === 1 ? '' : 's'}${t.noFee ? ` · <span style="color:var(--amber)">${t.noFee} with no fee set, not counted</span>` : ''}</div></div>
+    <div class="card tile"><div class="label">Received in ${cur}</div><div class="v">${D.fmtMoney(t.received)}</div><div class="muted small">payments dated ${cur}</div></div>
+    <div class="card tile"><div class="label">Owed to you</div><div class="v" style="color:${t.outstanding ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(t.outstanding)}</div><div class="muted small">${t.owedCount} played gig${t.owedCount === 1 ? '' : 's'} not fully paid (any year)</div></div>`;
+  const owed = S.bookings.filter((b) => b.status === 'played' && (D.balanceOf(b, paid(b)) ?? 0) > 0).sort((a, b) => (a.event_date || '').localeCompare(b.event_date || ''));
+  $('owed').innerHTML = owed.length ? table(owed) : '<div class="muted">Nobody owes you anything. 🎉</div>';
+  const pays = S.payments.filter((p) => p.paid_on.startsWith(String(cur))).sort((a, b) => b.paid_on.localeCompare(a.paid_on));
+  const bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
+  $('paidList').innerHTML = pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>Kind</th><th>How</th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtD(p.paid_on, { month: 'short', day: 'numeric', year: 'numeric' }))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.kind)}</td><td>${esc(p.method || '')}</td><td class="num">${D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No payments recorded in ' + cur + '.</div>';
+}
+$('yr').onchange = renderMoney;
+
+function renderSettings() {
+  $('reqOpen').checked = !!S.me.booking_requests_open;
+  $('reqNote').innerHTML = !S.me.public_profile
+    ? '<span style="color:var(--amber)">Your profile isn’t public yet, so the button won’t show until Come With publishes it.</span>'
+    : `Requests land here as an Inquiry and you get an email you can reply to directly. <a href="artist.html?id=${encodeURIComponent(S.me.actor_id)}" target="_blank" rel="noopener">See your profile ↗</a>`;
+}
+$('reqOpen').onchange = async () => {
+  const v = $('reqOpen').checked;
+  const { error } = await sb.rpc('dj_set_booking_requests', { p_open: v });
+  if (error) { $('reqOpen').checked = !v; return msg('setMsg', error.message); }
+  S.me.booking_requests_open = v; msg('setMsg', v ? 'Booking requests are on.' : 'Booking requests are off.', true);
+};
+
+// ------------------------------------------------------------------ modal
+const FIELDS = ['status', 'event_date', 'city', 'event_name', 'venue_name', 'set_start', 'set_end', 'promoter_name', 'promoter_company', 'promoter_email', 'promoter_phone', 'fee', 'deposit_amount', 'deposit_due', 'notes'];
+function openModal(b) {
+  S.editing = b || null; msg('mMsg', '');
+  $('mTitle').textContent = b ? title(b) : 'New booking';
+  for (const f of FIELDS) $('f_' + f).value = b && b[f] != null ? (f.startsWith('set_') ? String(b[f]).slice(0, 5) : b[f]) : '';
+  if (!b) $('f_status').value = 'confirmed';
+  $('f_is_public').checked = !!(b && b.is_public);
+  $('mPills').innerHTML = b && b.source !== 'manual' ? ` <span class="pill ${b.source === 'request' ? 'req' : ''}">${b.source === 'request' ? 'From your profile' : 'Imported'}</span>` : '';
+  $('mReq').innerHTML = b && b.request_message ? `<div class="reqmsg">${esc(b.request_message)}</div>` : '';
+  $('mDel').classList.toggle('hidden', !b);
+  $('mPay').classList.toggle('hidden', !b);
+  if (b) renderPayments();
+  $('p_paid_on').value = todayISO();
+  $('modal').classList.remove('hidden');
+}
+function renderPayments() {
+  const b = S.editing, rows = S.payments.filter((p) => p.booking_id === b.id).sort((x, y) => x.paid_on.localeCompare(y.paid_on));
+  const p = paid(b), bal = D.balanceOf(b, p);
+  $('mBal').textContent = b.fee == null ? `· ${D.fmtMoney(p)} received · fee not set` : `· ${D.fmtMoney(p)} of ${D.fmtMoney(b.fee)} received${bal > 0 ? ` · ${D.fmtMoney(bal)} to go` : bal < 0 ? ` · ${D.fmtMoney(-bal)} over` : ' · paid in full'}`;
+  $('payRows').innerHTML = rows.length ? `<table><tbody>${rows.map((r) => `<tr><td>${esc(fmtD(r.paid_on, { month: 'short', day: 'numeric', year: 'numeric' }))}</td><td>${esc(r.kind)}</td><td>${esc(r.method || '')}</td><td class="num">${D.fmtMoney(r.amount)}</td><td class="num"><button class="btn sm" data-delpay="${r.id}">Remove</button></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">No payments yet.</div>';
+}
+$('mX').onclick = () => $('modal').classList.add('hidden');
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal')) $('modal').classList.add('hidden'); });
+$('newBk').onclick = () => openModal(null);
+
+function readForm() {
+  const row = {};
+  for (const f of FIELDS) {
+    const v = $('f_' + f).value.trim();
+    if (f === 'fee' || f === 'deposit_amount') {
+      if (v === '') row[f] = null;
+      else { const n = D.parseMoney(v); if (n == null) throw new Error(`${f === 'fee' ? 'Fee' : 'Deposit'} must be a number (leave blank if not agreed).`); row[f] = n; }
+    } else row[f] = v || null;
+  }
+  row.status = row.status || 'inquiry';
+  row.is_public = $('f_is_public').checked;
+  if (!row.event_name && !row.venue_name && !row.promoter_name) throw new Error('Add an event, a venue or a contact so you can find it again.');
+  return row;
+}
+$('mSave').onclick = async () => {
+  let row; try { row = readForm(); } catch (e) { return msg('mMsg', e.message); }
+  $('mSave').disabled = true;
+  const q = S.editing ? sb.from('dj_bookings').update(row).eq('id', S.editing.id) : sb.from('dj_bookings').insert(row);
+  const { error } = await q;
+  $('mSave').disabled = false;
+  if (error) return msg('mMsg', 'Could not save: ' + error.message);
+  $('modal').classList.add('hidden'); await load();
+};
+$('mDel').onclick = async () => {
+  if (!S.editing || !confirm(`Delete “${title(S.editing)}”?`)) return;
+  const { error } = await sb.from('dj_bookings').update({ deleted_at: new Date().toISOString() }).eq('id', S.editing.id);
+  if (error) return msg('mMsg', error.message);
+  $('modal').classList.add('hidden'); await load();
+};
+$('pAdd').onclick = async () => {
+  const amount = D.parseMoney($('p_amount').value);
+  if (!amount || amount <= 0) return msg('mMsg', 'Payment amount must be a number above 0.');
+  const { error } = await sb.from('dj_booking_payments').insert({ booking_id: S.editing.id, amount, paid_on: $('p_paid_on').value || todayISO(), kind: $('p_kind').value, method: $('p_method').value.trim() || null });
+  if (error) return msg('mMsg', error.message);
+  $('p_amount').value = ''; $('p_method').value = '';
+  await load(); S.editing = S.bookings.find((b) => b.id === S.editing.id); renderPayments(); msg('mMsg', 'Payment added.', true);
+};
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-delpay]'); if (!el) return;
+  if (!confirm('Remove this payment?')) return;
+  const { error } = await sb.from('dj_booking_payments').delete().eq('id', el.dataset.delpay);
+  if (error) return msg('mMsg', error.message);
+  await load(); S.editing = S.bookings.find((b) => b.id === S.editing.id); renderPayments();
+});
+
+// ------------------------------------------------------------------ import
+let XLSX = null;
+$('impFile').onchange = async () => {
+  const f = $('impFile').files[0]; if (!f) return;
+  try {
+    if (/\.xlsx?$/i.test(f.name)) {
+      XLSX ||= await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+      const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).filter((r) => r.some((c) => String(c).trim() !== ''));
+      startImport(rows, `${f.name} · sheet “${wb.SheetNames[0]}”${wb.SheetNames.length > 1 ? ` (first of ${wb.SheetNames.length} sheets)` : ''}`);
+    } else startImport(D.parseDelimited(await f.text()), f.name);
+  } catch (e) { $('impSrc').textContent = 'Could not read that file: ' + e.message; }
+};
+$('impRead').onclick = () => startImport(D.parseDelimited($('impPaste').value), 'pasted rows');
+
+function startImport(rows, src) {
+  if (rows.length < 2) { $('impSrc').textContent = 'Need a header row and at least one booking.'; $('impMapWrap').classList.add('hidden'); return; }
+  S.imp = { rows, map: D.guessMapping(rows[0]) };
+  $('impSrc').textContent = `${src}: ${rows.length - 1} rows`;
+  const opts = (sel) => `<option value="-1">— not in my sheet —</option>` + rows[0].map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('');
+  $('impMap').innerHTML = D.FIELDS.map((f) => `<label class="f">${f.label}<select data-map="${f.key}">${opts(S.imp.map[f.key])}</select></label>`).join('');
+  $('impMap').querySelectorAll('select').forEach((s) => s.onchange = () => { S.imp.map[s.dataset.map] = +s.value; preview(); });
+  $('impMapWrap').classList.remove('hidden');
+  preview();
+}
+function preview() {
+  const refs = new Set((S.allBookings || []).map((b) => b.external_ref).filter(Boolean));
+  const r = D.buildImport(S.imp.rows, S.imp.map, { today: todayISO(), existingRefs: refs });
+  S.imp.result = r;
+  const pays = r.ready.filter((x) => x.paidAmount).length;
+  let h = `<p><b>${r.ready.length}</b> ready to import${pays ? ` (${pays} with a payment)` : ''} · <b>${r.held.length}</b> held · <b>${r.duplicates.length}</b> already in / repeated</p>`;
+  if (S.imp.map.event_date < 0) h += '<p class="err">Pick which column holds the date.</p>';
+  if (r.ready.length) h += `<div style="max-height:320px;overflow:auto;margin:8px 0">${table(r.ready.slice(0, 200).map((x, i) => ({ ...x.booking, id: 'p' + i })), true).replace(/class="click" data-open="[^"]*"/g, '')}</div>${r.ready.length > 200 ? `<p class="muted small">…and ${r.ready.length - 200} more</p>` : ''}`;
+  if (r.held.length) h += `<details style="margin:8px 0"><summary class="small" style="color:var(--amber);cursor:pointer">${r.held.length} held — not imported (fix in your sheet and re-import, or add by hand)</summary><table><tbody>${r.held.map((x) => `<tr><td class="muted">row ${x.line}</td><td>${esc(x.reason)}</td><td class="muted small">${esc(x.values.join(' · ').slice(0, 120))}</td></tr>`).join('')}</tbody></table></details>`;
+  h += `<div class="row"><button class="btn pri" id="impGo" ${r.ready.length && S.imp.map.event_date >= 0 ? '' : 'disabled'}>Import ${r.ready.length} booking${r.ready.length === 1 ? '' : 's'}</button><span id="impMsg"></span></div>`;
+  $('impPreview').innerHTML = h;
+  $('impGo').onclick = runImport;
+}
+async function runImport() {
+  const r = S.imp.result; $('impGo').disabled = true;
+  let made = 0, payMade = 0;
+  try {
+    for (let i = 0; i < r.ready.length; i += 100) {
+      const chunk = r.ready.slice(i, i + 100);
+      const { data, error } = await sb.from('dj_bookings').insert(chunk.map((x) => x.booking)).select('id, external_ref');
+      if (error) throw error;
+      made += data.length;
+      const idOf = Object.fromEntries(data.map((d) => [d.external_ref, d.id]));
+      const payRows = chunk.filter((x) => x.paidAmount).map((x) => ({ booking_id: idOf[x.booking.external_ref], amount: x.paidAmount, paid_on: x.booking.event_date < todayISO() ? x.booking.event_date : todayISO(), kind: 'other', method: 'from import' }));
+      if (payRows.length) { const { error: pe } = await sb.from('dj_booking_payments').insert(payRows); if (pe) throw pe; payMade += payRows.length; }
+    }
+    msg('impMsg', `Imported ${made} booking${made === 1 ? '' : 's'}${payMade ? ` and ${payMade} payment${payMade === 1 ? '' : 's'}` : ''}.`, true);
+  } catch (e) {
+    msg('impMsg', `Stopped after ${made}: ${e.message}. Re-run the import; what's already in is skipped.`);
+  }
+  await load(); preview();
+}
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+// node scripts/test_dj_bookings.mjs  - tests for assets/dj-bookings.js
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as D from '../assets/dj-bookings.js';
+
+test('null fee is not zero: stage stays played, balance null', () => {
+  const b = { id: 'a', status: 'played', fee: null };
+  assert.equal(D.balanceOf(b, 0), null);
+  assert.equal(D.stageOf(b, 0), 'played');
+});
+
+test('paid is derived from payments reaching the fee', () => {
+  const b = { id: 'a', status: 'played', fee: 500 };
+  const pays = [{ booking_id: 'a', amount: 200 }, { booking_id: 'b', amount: 999 }];
+  assert.equal(D.paidOf('a', pays), 200);
+  assert.equal(D.stageOf(b, 200), 'played');
+  assert.equal(D.stageOf(b, 500), 'paid');
+  assert.equal(D.stageOf({ ...b, status: 'confirmed' }, 500), 'confirmed'); // deposit in full before the gig is not "paid"
+  assert.equal(D.stageOf({ ...b, status: 'cancelled' }, 0), 'closed');
+});
+
+test('yearTotals counts no-fee gigs instead of zeroing them; ignores deleted', () => {
+  const bookings = [
+    { id: 'a', status: 'played', fee: 500, event_date: '2026-03-01' },
+    { id: 'b', status: 'confirmed', fee: null, event_date: '2026-05-01' },
+    { id: 'c', status: 'inquiry', fee: 9999, event_date: '2026-05-01' },
+    { id: 'd', status: 'played', fee: 300, event_date: '2025-12-01' },
+    { id: 'e', status: 'played', fee: 100, event_date: '2026-01-01', deleted_at: 'x' },
+  ];
+  const pays = [{ booking_id: 'a', amount: 200, paid_on: '2026-03-02' }, { booking_id: 'e', amount: 100, paid_on: '2026-01-02' }];
+  const t = D.yearTotals(bookings, pays, 2026);
+  assert.deepEqual(t, { booked: 500, bookedCount: 1, noFee: 1, received: 200, outstanding: 600, owedCount: 2 });
+});
+
+test('parseDelimited: CSV quotes, TSV paste, BOM, CRLF', () => {
+  assert.deepEqual(D.parseDelimited('﻿Date,Venue\r\n"12/5/2026","Elsewhere, Rooftop"\r\n'), [['Date', 'Venue'], ['12/5/2026', 'Elsewhere, Rooftop']]);
+  assert.deepEqual(D.parseDelimited('Date\tVenue\n2026-12-05\tNowadays\n\n'), [['Date', 'Venue'], ['2026-12-05', 'Nowadays']]);
+  assert.deepEqual(D.parseDelimited('a,b\n"say ""hi""",2'), [['a', 'b'], ['say "hi"', '2']]);
+});
+
+test('parseDate: formats, invalid dates and yearless dates held', () => {
+  assert.equal(D.parseDate('2026-12-05'), '2026-12-05');
+  assert.equal(D.parseDate('12/5/2026'), '2026-12-05');
+  assert.equal(D.parseDate('12/5/26'), '2026-12-05');
+  assert.equal(D.parseDate('Dec 5, 2026'), '2026-12-05');
+  assert.equal(D.parseDate('Saturday, December 5th 2026'), '2026-12-05');
+  assert.equal(D.parseDate('5 Dec 2026'), '2026-12-05');
+  assert.equal(D.parseDate(46361), '2026-12-05'); // Excel serial
+  assert.equal(D.parseDate('2/30/2026'), null);
+  assert.equal(D.parseDate('Dec 5'), null);
+  assert.equal(D.parseDate('soon'), null);
+});
+
+test('parseMoney', () => {
+  assert.equal(D.parseMoney('$1,200.50'), 1200.5);
+  assert.equal(D.parseMoney('0'), 0);
+  assert.equal(D.parseMoney('TBD'), null);
+  assert.equal(D.parseMoney(''), null);
+  assert.equal(D.parseMoney('300 + drinks'), null);
+});
+
+test('guessMapping uses each column once', () => {
+  const m = D.guessMapping(['Date', 'Club', 'Promoter', 'Email', 'Fee', 'Paid?', 'Notes']);
+  assert.equal(m.event_date, 0); assert.equal(m.venue_name, 1); assert.equal(m.promoter_name, 2);
+  assert.equal(m.fee, 4); assert.equal(m.paid, 5); assert.equal(m.status, -1); assert.equal(m.event_name, -1);
+});
+
+test('buildImport: holds unreadable rows, dedupes, infers status, paid yes = fee', () => {
+  const rows = [
+    ['Date', 'Venue', 'Fee', 'Paid', 'Status'],
+    ['11/1/2026', 'Nowadays', '$400', 'yes', ''],
+    ['1/10/2027', 'Elsewhere', '600', '', ''],
+    ['someday', 'Basement', '200', '', ''],
+    ['11/1/2026', 'nowadays', '400', '', ''],          // same gig again
+    ['12/1/2026', 'Mood Ring', 'TBD', 'yes', 'hold'],   // paid yes with no fee -> note, no payment
+    ['12/2/2026', 'Bossa', '300 + drinks', '150', ''],  // unreadable fee kept in notes, partial payment -> played
+    ['12/3/2026', '', '', '', ''],
+  ];
+  const map = D.guessMapping(rows[0]);
+  const r = D.buildImport(rows, map, { today: '2026-12-20', existingRefs: new Set() });
+  assert.equal(r.ready.length, 4);
+  assert.equal(r.held.length, 2);
+  assert.match(r.held[0].reason, /someday/);
+  assert.equal(r.duplicates.length, 1);
+  const [nowadays, elsewhere, mood, bossa] = r.ready;
+  assert.equal(nowadays.booking.status, 'played'); assert.equal(nowadays.paidAmount, 400);
+  assert.equal(elsewhere.booking.status, 'confirmed'); assert.equal(elsewhere.paidAmount, null);
+  assert.equal(mood.booking.status, 'hold'); assert.equal(mood.booking.fee, null); assert.equal(mood.paidAmount, null);
+  assert.match(mood.booking.notes, /amount unknown/);
+  assert.equal(bossa.booking.fee, null); assert.match(bossa.booking.notes, /300 \+ drinks/); assert.equal(bossa.paidAmount, 150);
+  // re-import against stored refs = all duplicates
+  const again = D.buildImport(rows, map, { today: '2026-12-20', existingRefs: new Set(r.ready.map((x) => x.booking.external_ref)) });
+  assert.equal(again.ready.length, 0);
+});
+
+test('set time parsing', () => {
+  const rows = [['Date', 'Event', 'Set time'], ['2026-12-31', 'NYE', '11pm-1am']];
+  const r = D.buildImport(rows, D.guessMapping(rows[0]), { today: '2026-12-20' });
+  assert.equal(r.ready[0].booking.set_start, '23:00');
+  assert.equal(r.ready[0].booking.set_end, '01:00');
+});

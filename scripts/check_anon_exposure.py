@@ -73,6 +73,9 @@ MUST_BE_EMPTY = [
     ("planner_blocks", "Keith's calendar events, personal ones included"),
     ("planner_block_tasks", "what Keith planned when"),
     ("planner_state", "planner sync status"),
+    # 269: DJ booking tool - a DJ's gigs, fees and promoter contacts (owner-only, anon-revoked).
+    ("dj_bookings", "DJs' gigs, fees and promoter contacts"),
+    ("dj_booking_payments", "what DJs have been paid"),
     ("planner_oauth_states", "Google sign-in attempts (PKCE verifiers)"),
     ("planner_profiles", "who uses the planner, their Google account"),
     ("planner_block_series", "everyone's repeating time blocks"),
