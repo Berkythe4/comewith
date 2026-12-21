@@ -10,6 +10,10 @@
 //   send { invoice_id, to?, message? }        -> emails PDF + link from "<Artist> via Come With",
 //                                                reply-to the artist; marks sent   (owner)
 //   view { token }                            -> { html, css, totals } for dj-invoice.html; stamps viewed_at
+//   file_cw { invoice_id }                    -> an invoice TO Come With becomes ONE bill in Come With's books (276):
+//                                                expenses row, status invoiced, Contractors, on the booking's Come With
+//                                                event; re-filing updates it; a paid bill is never touched  (owner)
+//   unfile_cw { invoice_id }                  -> soft-deletes that bill (external_ref kept, §128) unless paid (owner)
 // Money: the template's computeTotals(), fed the booking's recorded payments, is the only arithmetic.
 // Secrets: RESEND_API_KEY + FROM_EMAIL (the sending domain; the artist's name replaces the display name).
 
@@ -35,7 +39,12 @@ async function buildDoc(a: ReturnType<typeof admin>, inv: Record<string, any>) {
   const [{ data: st }, { data: actor }, { data: pays }, { data: u }] = await Promise.all([
     a.from("dj_settings").select("*").eq("owner_user_id", inv.owner_user_id).maybeSingle(),
     a.from("actors").select("display_name").eq("user_id", inv.owner_user_id).is("deleted_at", null).order("created_at").limit(1).maybeSingle(),
-    inv.booking_id ? a.from("dj_booking_payments").select("amount, paid_on, method").eq("booking_id", inv.booking_id) : Promise.resolve({ data: [] }),
+    // A bill to Come With is paid by Come With, not by whoever paid the booking: its only payment is Come With
+    // settling the bill (276). Booking payments would read as already paid (the client paid Come With).
+    inv.to_come_with
+      ? (inv.cw_expense_id ? a.from("expenses").select("amount, settled_at, status").eq("id", inv.cw_expense_id).eq("status", "paid").is("deleted_at", null)
+          .then((r: any) => ({ data: (r.data || []).map((x: any) => ({ amount: x.amount, paid_on: String(x.settled_at || "").slice(0, 10), method: "Come With" })) })) : Promise.resolve({ data: [] }))
+      : inv.booking_id ? a.from("dj_booking_payments").select("amount, paid_on, method").eq("booking_id", inv.booking_id) : Promise.resolve({ data: [] }),
     a.auth.admin.getUserById(inv.owner_user_id),
   ]);
   const name = st?.business_name || actor?.display_name || "Artist";
@@ -115,6 +124,47 @@ Deno.serve(async (req) => {
     if (!r.ok) { console.error("dj-invoice send", r.status, await r.text()); return err(502, "The email didn't go out. Try again in a minute."); }
     await a.from("dj_invoices").update({ status: inv.status === "draft" ? "sent" : inv.status, sent_at: new Date().toISOString(), sent_to: to }).eq("id", inv.id);
     return ok({ ok: true, sent_to: to, totals });
+  }
+  if (action === "file_cw" || action === "unfile_cw") {
+    if (!inv.to_come_with) return err(400, "This invoice isn't addressed to Come With.");
+    const ref = `dj_invoice:${inv.id}`;
+    const { data: ex } = await a.from("expenses").select("id, status, deleted_at").eq("external_ref", ref).maybeSingle();
+    if (ex && ex.status === "paid" && !ex.deleted_at) return err(409, "Come With has already paid this bill, so it can't be changed. Ask Come With.");
+    if (action === "unfile_cw") {
+      if (ex && !ex.deleted_at) await a.from("expenses").update({ deleted_at: new Date().toISOString() }).eq("id", ex.id);
+      await a.from("dj_invoices").update({ cw_expense_id: null }).eq("id", inv.id);
+      return ok({ ok: true, unfiled: !!ex });
+    }
+    if (inv.status === "void") return err(400, "This invoice is void.");
+    if (!inv.booking_id) return err(400, "Link this invoice to the booking it's for first.");
+    const { data: bk } = await a.from("dj_bookings").select("come_with_event_id").eq("id", inv.booking_id).eq("owner_user_id", who.user.id).maybeSingle();
+    if (!bk?.come_with_event_id) return err(400, "This booking isn't linked to a Come With event, so Come With can't file the bill against one.");
+    const [{ data: ev }, { data: act }, { data: prof }] = await Promise.all([
+      a.from("events").select("id, name, series").eq("id", bk.come_with_event_id).is("deleted_at", null).maybeSingle(),
+      a.from("actors").select("id, display_name").eq("user_id", who.user.id).is("deleted_at", null).order("created_at").limit(1).maybeSingle(),
+      a.from("profiles").select("role, deleted_at").eq("id", who.user.id).maybeSingle(),
+    ]);
+    if (!ev) return err(404, "That Come With event no longer exists.");
+    if (!act) return err(403, "Your login isn't linked to an artist profile.");
+    // Only an artist on that night's lineup (or a Come With admin) can bill Come With for it.
+    const isAdmin = !!prof && !prof.deleted_at && ["master_admin", "sub_admin"].includes(prof.role);
+    const { count } = await a.from("event_participants").select("event_id", { count: "exact", head: true }).eq("event_id", ev.id).eq("actor_id", act.id);
+    if (!isAdmin && !count) return err(403, "You're not on that event's lineup, so it can't be billed to Come With from here.");
+    if (!(totals.total > 0)) return err(400, "The invoice total is $0.");
+    // Same rule as ledgerForSeries() in dashboard.html - change both.
+    const ledger = /dance infusion/i.test(ev.series || "") ? "dance_infusion" : /consulting/i.test(ev.series || "") ? "consulting" : "come_with";
+    const what = (inv.lines || []).map((l: any) => String(l.description || "")).filter(Boolean).join(", ");
+    const row = {
+      date: inv.issue_date, due_date: inv.due_date, amount: totals.total, category: "Contractors", vendor: act.display_name,
+      vendor_actor_id: act.id, event_id: ev.id, ledger, status: "invoiced", funded_by: "business", settled_at: null,
+      description: `${act.display_name} invoice ${inv.invoice_no}${what ? " - " + what : ""} (filed from the booking tool)`.slice(0, 500),
+      external_ref: ref, deleted_at: null,
+    };
+    const r = ex ? await a.from("expenses").update(row).eq("id", ex.id).select("id").single() : await a.from("expenses").insert(row).select("id").single();
+    if (r.error) { console.error("dj-invoice file_cw", r.error); return err(500, "Couldn't file it with Come With: " + r.error.message); }
+    await a.from("dj_invoices").update({ cw_expense_id: r.data.id, status: inv.status === "draft" ? "sent" : inv.status,
+      sent_at: inv.sent_at || new Date().toISOString(), sent_to: inv.sent_to || "Come With (filed in its books)" }).eq("id", inv.id);
+    return ok({ ok: true, expense_id: r.data.id, amount: totals.total, event: ev.name, ledger, updated: !!ex });
   }
   return err(400, "unknown action");
 });

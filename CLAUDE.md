@@ -467,6 +467,12 @@ imported; 248 had to merge them. LEARNINGS §122.
   invoices print the snapshot). Admin-artists can pull a venue from Come With's `venues` / org actors through
   `dj_search_cw_venues()` only (copy keeps `cw_venue_id`). Set times and show times are optional add-on rows; the ICS
   block is the set, else the show.
+- **An invoice TO Come With is the one door into Come With's books (276).** `dj_invoices.to_come_with` + dj-invoice
+  `file_cw` writes ONE `expenses` row (status `invoiced`, Contractors, vendor = the artist's actor, on the booking's
+  `come_with_event_id`, `external_ref 'dj_invoice:<id>'`), only for an artist on that event's lineup or an admin; a paid
+  bill is never touched. Paid flows ONE way: settling the expense marks the invoice paid (trigger). Such an invoice is
+  never netted against the booking's payments (the client paid Come With, not the artist). The ledger rule there is a
+  copy of `ledgerForSeries()` - change both.
 - **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and
   in the booking tool; an artist's own booking opens the booking.
 - **Artist invoices use invoice-doc's renderer, not a copy.** `dj-invoice/shared.txt` lists `invoice-doc/template.ts`
