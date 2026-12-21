@@ -12324,33 +12324,75 @@ async function loadVenues() { venuesState.view = 'list'; venuesState.mode = 'ven
 
 async function renderVenues() {
   if (venuesState.view === 'detail') return renderOwnerDetail();
-  const m = venuesState.mode;
+  const f = venuesState.f || (venuesState.f = { q: '', city: 'all', use: 'all', src: 'all', sort: 'name' });
+  const opt = (v, lbl, cur) => `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(lbl)}</option>`;
   $('venuesBody').innerHTML = `
     <div class="hub-sec-bar"><h3>Venues</h3>
       <span><button class="hub-mini" data-ven-email-selected title="Email everyone you've ticked">✉ Email selected</button> <button class="hub-btn" data-ven-action="add-venue">+ Add venue</button></span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+      <input class="modal-input" id="venQ" type="search" placeholder="Search name / address / contact…" style="max-width:260px;" value="${escapeHtml(f.q)}" autocomplete="off">
+      <select class="modal-select" id="venCity" style="max-width:190px;">${opt('all', 'City: all', f.city)}</select>
+      <select class="modal-select" id="venUse" style="max-width:210px;">${opt('all', 'Show: all venues', f.use)}${opt('events', 'Played / booked with us', f.use)}${opt('contacts', 'Has contacts', f.use)}${opt('email', 'Has an email', f.use)}${opt('partner', 'Partners', f.use)}</select>
+      <select class="modal-select" id="venSrc" style="max-width:200px;">${opt('all', 'Source: all', f.src)}${opt('crm', 'Source: added by us', f.src)}${opt('scene', 'Source: from listings', f.src)}</select>
+      <select class="modal-select" id="venSort" style="max-width:200px;">${opt('name', 'Sort: name A–Z', f.sort)}${opt('events', 'Sort: most events with us', f.sort)}${opt('last', 'Sort: last event with us', f.sort)}${opt('cap', 'Sort: capacity', f.sort)}${opt('new', 'Sort: newest added', f.sort)}</select>
+      <span class="li-sub" id="venCount"></span>
+    </div>
     <div id="venList"><div class="panel-state"><span class="spinner"></span> Loading…</div></div>`;
+  $('venQ').addEventListener('input', () => { f.q = $('venQ').value; drawVenueList(); });
+  for (const [id, k] of [['venCity', 'city'], ['venUse', 'use'], ['venSrc', 'src'], ['venSort', 'sort']])
+    $(id).addEventListener('change', () => { f[k] = $(id).value; drawVenueList(); });
   await renderVenueList();
 }
 
+// Loads once per open, then search / filter / sort run in the browser (223 rows today; paged by PK, §18).
 async function renderVenueList() {
-  const { data, error } = await sb.from('venues')
-    .select('id, name, city, state, capacity, contact_email, venue_contacts(id)').is('deleted_at', null).order('name');
-  if (error) { $('venList').innerHTML = `<div class="panel-state err">${escapeHtml(error.message)}</div>`; return; }
-  const rows = (data || []).length ? data.map(v => {
+  const [vr, er] = await Promise.all([
+    sbAll(() => sb.from('venues').select('id, name, address, city, state, area, capacity, contact_name, contact_email, is_partner, source, created_at, venue_contacts(id)').is('deleted_at', null), 'id'),
+    sbAll(() => sb.from('events').select('id, venue_id, event_date').not('venue_id', 'is', null).is('deleted_at', null), 'id'),
+  ]);
+  if (vr.error) { $('venList').innerHTML = `<div class="panel-state err">${escapeHtml(vr.error.message)}</div>`; return; }
+  const ev = {};
+  for (const e of er.data || []) { const s = ev[e.venue_id] || (ev[e.venue_id] = { n: 0, last: '' }); s.n++; if ((e.event_date || '') > s.last) s.last = e.event_date; }
+  venuesState.rows = (vr.data || []).map(v => ({ ...v, nContacts: (v.venue_contacts || []).length, nEvents: ev[v.id]?.n || 0, lastEvent: ev[v.id]?.last || '' }));
+  const cities = [...new Set(venuesState.rows.map(v => (v.city || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const cur = venuesState.f.city;
+  $('venCity').innerHTML = `<option value="all">City: all</option>${cities.map(c => `<option value="${escapeHtml(c)}"${c === cur ? ' selected' : ''}>City: ${escapeHtml(c)}</option>`).join('')}<option value="none"${cur === 'none' ? ' selected' : ''}>City: not set</option>`;
+  drawVenueList();
+}
+
+function drawVenueList() {
+  const f = venuesState.f, all = venuesState.rows || [];
+  const q = f.q.trim().toLowerCase();
+  let list = all.filter(v =>
+    (!q || [v.name, v.address, v.city, v.state, v.area, v.contact_name, v.contact_email].some(x => (x || '').toLowerCase().includes(q))) &&
+    (f.city === 'all' || (f.city === 'none' ? !(v.city || '').trim() : (v.city || '').trim() === f.city)) &&
+    (f.src === 'all' || v.source === f.src) &&
+    (f.use === 'all' || (f.use === 'events' ? v.nEvents > 0 : f.use === 'contacts' ? v.nContacts > 0 : f.use === 'email' ? !!v.contact_email : !!v.is_partner)));
+  const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
+  const cmp = { name: byName, events: (a, b) => (b.nEvents - a.nEvents) || byName(a, b), last: (a, b) => (b.lastEvent || '').localeCompare(a.lastEvent || '') || byName(a, b),
+    cap: (a, b) => ((b.capacity ?? -1) - (a.capacity ?? -1)) || byName(a, b), new: (a, b) => (b.created_at || '').localeCompare(a.created_at || '') }[f.sort] || byName;
+  list = list.sort(cmp);
+  // A selection may only hold rows this filter shows (pruneSelection, §28).
+  const sel = venuesState.picked || (venuesState.picked = new Set());
+  const dropped = pruneSelection(sel, list);
+  if (dropped) toast(`${dropped} ticked venue${dropped === 1 ? '' : 's'} un-ticked — hidden by the filter`, 'ok');
+  $('venCount').textContent = list.length === all.length ? `${all.length} venues` : `Showing ${list.length} of ${all.length}`;
+  const rows = list.length ? list.map(v => {
     const loc = [v.city, v.state].filter(Boolean).join(', ');
-    const n = (v.venue_contacts || []).length;
+    const n = v.nContacts;
+    const evTxt = v.nEvents ? ` · ${v.nEvents} event${v.nEvents === 1 ? '' : 's'} with us (last ${escapeHtml(v.lastEvent)})` : '';
     return `<div class="hub-li">
       <div class="li-main" style="display:flex;align-items:center;gap:9px;">
-        <input type="checkbox" data-vpick data-kind="venue" data-id="${escapeHtml(v.id)}" data-name="${escapeHtml(v.name)}" data-email="${escapeHtml(v.contact_email || '')}" style="width:auto;margin:0;cursor:pointer;" title="${v.contact_email ? 'select to email' : 'no email on file — add one to email'}">
-        <div><strong>${escapeHtml(v.name)}</strong>
-        <div class="li-sub">${escapeHtml(loc) || '—'}${v.capacity ? (' · cap ' + v.capacity) : ''} · ${n} contact${n === 1 ? '' : 's'}</div></div></div>
+        <input type="checkbox" data-vpick data-kind="venue" data-id="${escapeHtml(v.id)}" data-name="${escapeHtml(v.name)}" data-email="${escapeHtml(v.contact_email || '')}"${sel.has(v.id) ? ' checked' : ''} style="width:auto;margin:0;cursor:pointer;" title="${v.contact_email ? 'select to email' : 'no email on file — add one to email'}">
+        <div><strong>${escapeHtml(v.name)}</strong>${v.is_partner ? ' <span class="li-sub">★ partner</span>' : ''}
+        <div class="li-sub">${escapeHtml(loc) || '—'}${v.address ? ' · ' + escapeHtml(v.address) : ''}${v.capacity ? (' · cap ' + v.capacity) : ''} · ${n} contact${n === 1 ? '' : 's'}${evTxt}</div></div></div>
       <div class="hub-li-actions">
         ${v.contact_email ? `<button class="hub-mini" data-ven-email="venue:${escapeHtml(v.id)}" title="Email ${escapeHtml(v.name)}">✉</button>` : ''}
         <button class="hub-mini" data-ven-open="${escapeHtml(v.id)}">Open</button>
         <button class="hub-mini" data-ven-action="edit-venue" data-id="${escapeHtml(v.id)}">Edit</button>
         <button class="hub-mini danger" data-ven-action="archive-venue" data-id="${escapeHtml(v.id)}">Archive</button>
       </div></div>`;
-  }).join('') : `<div class="hub-empty">No venues yet. Add one →</div>`;
+  }).join('') : `<div class="hub-empty">${all.length ? 'No venue matches these filters.' : 'No venues yet. Add one →'}</div>`;
   $('venList').innerHTML = `<div class="hub-list">${rows}</div>`;
 }
 
@@ -12570,6 +12612,12 @@ async function submitContact(id, existing) {
   closeKpi(); toast('Contact saved', 'ok'); await renderOwnerDetail();
 }
 
+// Delegated events for the venues surface.
+$('panel-venues').addEventListener('change', (e) => {
+  const c = e.target.closest('[data-vpick][data-kind="venue"]'); if (!c) return;
+  const sel = venuesState.picked || (venuesState.picked = new Set());
+  c.checked ? sel.add(c.dataset.id) : sel.delete(c.dataset.id);
+});
 // Delegated events for the venues surface.
 $('panel-venues').addEventListener('click', (e) => {
   const mode = e.target.closest('[data-ven-mode]'); if (mode) { venuesState.mode = mode.dataset.venMode; venuesState.view = 'list'; renderVenues(); return; }
