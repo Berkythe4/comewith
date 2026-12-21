@@ -116,7 +116,7 @@ test('homeStats: year counts, next gig, rolling months newest right, needs ranke
   assert.equal(h.playedYear, 3); assert.equal(h.djYear, 2); assert.equal(h.otherYear, 1);
   assert.equal(h.next.id, 'd'); assert.equal(h.daysToNext, 3);
   assert.equal(h.months.length, 12); assert.equal(h.months[11].ym, '2026-12'); assert.equal(h.months[0].ym, '2026-01');
-  assert.equal(h.months[11].received, 225); assert.equal(h.months[10].gigs, 1);
+  assert.equal(h.months[9].received, 225); assert.equal(h.months[11].received, 0); assert.equal(h.months[10].gigs, 1); // paid in Dec, sits on the Oct gig
   assert.deepEqual(h.needs.map((n) => n.kind), ['reply', 'mark', 'owed', 'fee']);
   assert.deepEqual(h.venues[0], { name: 'Signal', n: 2 });
   assert.equal(h.allTime.played, 3); assert.equal(h.allTime.since, '2026-03-01');
@@ -219,22 +219,6 @@ test('a payment Come With reports is not received until the artist confirms it (
   assert.equal(D.yearTotals(bookings, confirmed, 2026).received, 200);
 });
 
-test('costs and P&L: cash basis, confirmed money only, business costs separate (280)', () => {
-  const bookings = [{ id: 'g', status: 'played', fee: 900, event_date: '2026-09-14' }];
-  const payments = [{ booking_id: 'g', amount: 900, paid_on: '2026-09-30' }, { booking_id: 'g', amount: 50, paid_on: '2026-10-01', confirmed_at: null }];
-  const costs = [
-    { booking_id: 'g', amount: 120, cost_date: '2026-09-13', category: 'Travel' },
-    { booking_id: null, amount: 30, cost_date: '2026-03-02', category: 'Software' },
-    { booking_id: null, amount: 99, cost_date: '2025-12-30', category: 'Music' }, // other year
-    { booking_id: 'g', amount: 10, cost_date: '2026-09-13', category: 'Other', deleted_at: '2026-09-20' },
-  ];
-  assert.deepEqual(D.gigNet(bookings[0], payments, costs), { received: 900, costs: 120, net: 780 });
-  const pl = D.yearPL(bookings, payments, costs, 2026);
-  assert.equal(pl.received, 900); assert.equal(pl.costs, 150); assert.equal(pl.net, 750); assert.equal(pl.businessCosts, 30);
-  assert.equal(pl.months[8].net, 780); assert.equal(pl.months[2].costs, 30);
-  assert.equal(pl.byGig.length, 1);
-});
-
 test('money formatting puts the minus before the dollar sign', () => {
   assert.equal(D.fmtMoney(-14.99), '−$14.99');
   assert.equal(D.fmtMoney(1350), '$1,350');
@@ -252,15 +236,24 @@ test('the import template maps every column with no fixing', () => {
   for (const f of D.FIELDS) assert.ok(m[f.key] >= 0, f.key + ' unmapped');
 });
 
-test('range P&L: month range, gig filter drops business costs, months break down by gig', () => {
+test('money sits on the GIG date: a late cost and a late payment land in the gig month (Keith, 2026-12-21)', () => {
   assert.deepEqual(D.monthsBetween('2025-11', '2026-02'), ['2025-11', '2025-12', '2026-01', '2026-02']);
-  const bookings = [{ id: 'a', status: 'played', event_date: '2026-01-10' }, { id: 'b', status: 'played', event_date: '2026-02-01' }];
-  const payments = [{ booking_id: 'a', amount: 300, paid_on: '2026-01-20' }, { booking_id: 'b', amount: 200, paid_on: '2026-02-05' }];
-  const costs = [{ booking_id: 'a', amount: 50, cost_date: '2026-01-09' }, { booking_id: null, amount: 20, cost_date: '2026-01-15' }];
-  const all = D.rangePL(bookings, payments, costs, '2026-01', '2026-02', null);
-  assert.equal(all.received, 500); assert.equal(all.costs, 70); assert.equal(all.businessCosts, 20);
-  assert.equal(all.months[0].gigs.length, 2); // gig a + business costs
-  const onlyA = D.rangePL(bookings, payments, costs, '2026-01', '2026-02', new Set(['a']));
-  assert.equal(onlyA.received, 300); assert.equal(onlyA.costs, 50); assert.equal(onlyA.net, 250);
-  assert.deepEqual(onlyA.months[0].gigs, [{ id: 'a', received: 300, costs: 50, net: 250 }]);
+  const bookings = [
+    { id: 'v', status: 'played', fee: null, billed: 100, event_date: '2026-10-30' },  // Vampire Ball: invoiced, unpaid, cost entered in Dec
+    { id: 'r', status: 'played', fee: null, billed: 200, event_date: '2026-10-31' },  // Refuge: invoiced, no money moved yet
+    { id: 'h', status: 'played', fee: 1350, event_date: '2026-10-12' },               // paid later, in November
+    { id: 'x', status: 'declined', fee: 500, event_date: '2026-10-05' },              // declined, no money: not shown
+  ];
+  const payments = [{ booking_id: 'h', amount: 1350, paid_on: '2026-11-21' }, { booking_id: 'r', amount: 200, paid_on: '2026-12-22', confirmed_at: null }];
+  const costs = [{ booking_id: 'v', amount: 50, cost_date: '2026-12-21' }, { booking_id: null, amount: 20, cost_date: '2026-12-02' }];
+  const r = D.rangePL(bookings, payments, costs, '2026-10', '2026-12', null);
+  const oct = r.months[0], dec = r.months[2];
+  assert.deepEqual(oct.gigs.map((g) => g.id), ['h', 'v', 'r']);
+  assert.equal(oct.earned, 1650); assert.equal(oct.received, 1350); assert.equal(oct.costs, 50); assert.equal(oct.owed, 300);
+  assert.equal(oct.pending, 200); assert.equal(oct.profit, 1600);
+  assert.equal(r.months[1].received, 0); // November: the payment date does not move money out of October
+  assert.equal(dec.costs, 20); assert.equal(dec.gigs[0].id, null); // only the business cost uses its own date
+  const onlyV = D.rangePL(bookings, payments, costs, '2026-10', '2026-12', new Set(['v']));
+  assert.equal(onlyV.costs, 50); assert.equal(onlyV.businessCosts, 0); assert.equal(onlyV.profit, 50);
+  assert.equal(D.yearTotals(bookings, payments, 2026).received, 1350);
 });

@@ -493,6 +493,12 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **A booking's customer (`client_contact_id`) is who PAYS, when it isn't who booked you**; null = the same person. Invoices
   bill the customer first. Public profile extras (`actors.socials` jsonb, `based_in`, `genres`) are written only by
   `artist-self` (whitelisted keys, http(s) links) and read by artist.html via `v_public_artists`.
+- **A gig's money sits on the GIG's date (Keith, 2026-12-21)** - its worth (fee, else invoiced, else paid), its payments
+  and its costs, whenever they were paid or spent - in `gigMoney()` / `rangePL()` / `yearTotals()` / `homeStats()`. Only
+  business costs (no gig) use their own date. Every played or booked gig shows in its month even with nothing paid yet
+  (Refuge was missing because only money that had MOVED was listed). A gig's new cost defaults to the gig's date.
+- **The tool updates live (288):** the five dj tables are in `supabase_realtime`; the page reloads on any change to the
+  artist's own rows (RLS-scoped) and when a backgrounded tab returns. An open form is never overwritten.
 - **Money is filtered by ONE filter set (month range + gigs / type of work / who pays)** that drives the tiles, chart, every
   tab AND the export (`rangePL()` in assets/dj-bookings.js). Filtering by gig leaves business costs out, and says so.
 - **An artist's own calendars are READ-ONLY and never stored (287, `dj-ext-calendar`).** `dj_settings.ext_calendars` holds
@@ -504,7 +510,7 @@ imported; 248 had to merge them. LEARNINGS §122.
   plus - ordinary invoices only - the booking's unlinked, non-Come-With payments. Partial is DERIVED, never a status. The rule
   is in `invPays()` (bookings.html) AND dj-invoice `buildDoc` - change both. A send after the first is a REMINDER, logged in
   `dj_invoice_sends` (written only by dj-invoice). Ticked files (`dj_invoice_attachments`) ride with the email; an unreadable
-  one fails the send. Costs (`dj_costs`, 280) are the artist's own; P&L is cash basis (confirmed in, costs out).
+  one fails the send. Costs (`dj_costs`, 280) are the artist's own.
 - **Artist invoices use invoice-doc's renderer, not a copy.** `dj-invoice/shared.txt` lists `invoice-doc/template.ts`
   + `pdf.ts`; `deploy_edge_function.py` ships them. Change the template there and redeploy BOTH functions.
   Sent "<Artist> via Come With" from FROM_EMAIL, reply-to the artist. Sending is the artist's action, never ours.

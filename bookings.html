@@ -299,9 +299,9 @@
       <div class="small dim2" id="mfNote" style="margin:0 0 12px"></div>
       <div class="tiles mtiles" id="tiles"></div>
       <div class="card" style="margin-bottom:16px">
-        <div class="row" style="margin-bottom:4px"><span class="lg"><i style="background:#74a81c"></i>Money in</span><span class="lg"><i style="background:#e0488f"></i>Costs</span><span style="flex:1"></span><h2 style="margin:0" id="mcTitle">By month</h2></div>
+        <div class="row" style="margin-bottom:4px"><span class="lg"><i style="background:#74a81c"></i>Earned</span><span class="lg"><i style="background:#e0488f"></i>Costs</span><span style="flex:1"></span><h2 style="margin:0" id="mcTitle">By month</h2></div>
         <div class="mchart" id="mChart"></div>
-        <div class="small dim2" style="text-align:right;margin-top:6px">Money in = payments you’ve confirmed · Costs = what you entered · hover a month for the numbers</div>
+        <div class="small dim2" style="text-align:right;margin-top:6px">Each gig counts in the month it happened · Earned = what the gigs are worth · hover a month for received and owed · click it for the gigs</div>
       </div>
       <div class="seg" id="mSeg" style="margin-bottom:12px"></div>
       <div id="mPanel"></div>
@@ -518,7 +518,7 @@
     <label class="f">Category<select id="k_category"></select></label>
   </div>
   <label class="f">What it was<input id="k_description" placeholder="Uber to the venue, new headphones, Beatport tracks…"></label>
-  <label class="f">For gig<select id="k_booking"></select></label>
+  <label class="f">For gig<select id="k_booking"></select></label><div class="small dim2" id="kGigNote" style="margin:-8px 0 12px"></div>
   <div class="row small" style="margin-bottom:12px"><label class="btn ghost sm" style="cursor:pointer">📎 Receipt <input type="file" id="k_file" class="hidden"></label><span id="k_fileName" class="muted"></span><span id="k_have"></span></div>
   <div class="row"><button class="btn pri" id="kSave">Save</button><button class="btn danger sm" id="kDel" style="margin-left:auto">Delete</button></div>
   <div id="kMsg"></div>
@@ -651,6 +651,28 @@ async function boot() {
   show('vApp');
   sb.rpc('is_admin').then((r) => { S.isAdmin = r.data === true; });
   await Promise.all([load(), loadProfile(), loadFan(), loadSettings()]);
+  liveSync(session.user.id);
+}
+// Live updates (288): any change to this artist's rows - Come With paying a bill, a lineup edit on the dashboard, a
+// change from another device - reloads the data within a second, with no refresh. RLS limits the feed to their own
+// rows. An open form is never overwritten: the lists behind it update, and the form refreshes on its next save.
+function liveSync(uid) {
+  if (S.rt) return;
+  let tmr = null;
+  const again = (why) => { clearTimeout(tmr); tmr = setTimeout(async () => {
+    const before = S.payments.filter((p) => D.isPendingCw(p)).length;
+    await load(); S.loadedAt = Date.now();
+    if (S.tab === 'calendar') loadExt();
+    const after = S.payments.filter((p) => D.isPendingCw(p)).length;
+    if (after > before) toast('Come With just recorded a payment to you — confirm it when it arrives');
+  }, 700); };
+  S.rt = sb.channel('dj-live-' + uid);
+  for (const tb of ['dj_bookings', 'dj_booking_payments', 'dj_invoices', 'dj_costs', 'dj_contacts'])
+    S.rt.on('postgres_changes', { event: '*', schema: 'public', table: tb, filter: `owner_user_id=eq.${uid}` }, () => again(tb));
+  S.rt.subscribe();
+  // Backstop: a tab left in the background (sleeping laptop, phone) catches up when it comes back.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (S.loadedAt || 0) > 60000) again('focus'); });
+  S.loadedAt = Date.now();
 }
 const pubUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'artist.html?id=' + encodeURIComponent(S.me.actor_id);
 $('siGo').onclick = async () => {
@@ -1135,6 +1157,9 @@ function mfGigIds() {
   return new Set(S.bookings.filter((b) => !b.deleted_at && (!f.gigs.size || f.gigs.has(b.id)) && (!f.types.size || f.types.has(b.engagement || 'dj_set')) && (!f.payers.size || f.payers.has(payer(b) || '—'))).map((b) => b.id));
 }
 const mfIn = (d) => { const f = mf(), k = String(d || '').slice(0, 7); return !!k && k >= f.from && k <= f.to; };
+// Gig-date rule: anything tied to a gig is placed on the gig's date; only business costs use their own.
+const gigDateOf = (id) => S.bookings.find((b) => b.id === id)?.event_date || null;
+const placedOn = (row, own) => (row.booking_id && gigDateOf(row.booking_id)) || own;
 const ymLabel = (ym, long) => new Date(ym + '-01T00:00:00').toLocaleDateString('en-US', { month: long ? 'long' : 'short', year: 'numeric' });
 function mfLabel() {
   const f = mf(), names = { year: 'this year', lastyear: 'last year', '12m': 'the last 12 months', month: 'this month', all: 'all time' };
@@ -1179,6 +1204,15 @@ for (const id of ['mFrom', 'mTo']) $(id).onchange = () => {
 $('mfClear').onclick = () => { S.mf = null; renderMoney(); };
 
 // ------------------------------------------------------------------ money: screen
+// One gig, whole: what it is worth, received, still owed, its costs and profit. sub = indented under a month.
+function gigRow(g, sub) {
+  const dash = '<span class="muted">—</span>', m = (v) => v ? D.fmtMoney(v) : dash;
+  if (!g.id) return `<tr class="${sub ? 'sub ' : ''}click" data-mtabgo="costs"><td colspan="2">${sub ? '<span class="dim2">↳</span> ' : ''}<span class="muted">Business costs (not tied to a gig)</span></td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:var(--hot)">${D.fmtMoney(g.profit)}</span></td></tr>`;
+  const b = g.b, tags = [b.status === 'confirmed' ? '<span class="pill">booked</span>' : '', g.pending ? `<span class="pill req">${D.fmtMoney(g.pending)} to confirm</span>` : '', g.noValue ? '<span class="pill">no fee set</span>' : ''].filter(Boolean).join(' ');
+  const first = sub ? `<td colspan="2"><span class="dim2">↳</span> ${engPill(b)}${esc(title(b))} <span class="dim2">· ${esc(fmtShort(b.event_date))}</span> ${tags} <span class="small" style="color:var(--lime)">open ↗</span></td>`
+    : `<td>${esc(fmtShort(b.event_date))}</td><td>${engPill(b)}${esc(title(b))} ${tags}</td>`;
+  return `<tr class="${sub ? 'sub ' : ''}click" data-open="${b.id}">${first}<td class="num">${m(g.earned)}</td><td class="num">${m(g.received)}</td><td class="num">${g.owed ? `<span style="color:var(--hot)">${D.fmtMoney(g.owed)}</span>` : dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:${g.profit < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.profit)}</span></td></tr>`;
+}
 function renderMoney() {
   const f = mf(); drawMoneyFilters();
   const gids = mfGigIds(), inG = (id) => !gids || gids.has(id);
@@ -1186,27 +1220,26 @@ function renderMoney() {
   const pending = S.payments.filter((p) => D.isPendingCw(p) && inG(p.booking_id));
   const owed = S.bookings.filter((b) => !b.deleted_at && inG(b.id) && b.status === 'played' && (D.balanceOf(b, paid(b)) ?? 0) > 0).sort((a, b) => (a.event_date || '').localeCompare(b.event_date || ''));
   const owedSum = owed.reduce((s, b) => s + D.balanceOf(b, paid(b)), 0);
-  const booked = S.bookings.filter((b) => !b.deleted_at && inG(b.id) && ['confirmed', 'played'].includes(b.status) && mfIn(b.event_date)).reduce((s, b) => s + (D.agreedOf(b) || 0), 0);
   const tile = (label, v, sub, color) => `<div class="card tile"><div class="label">${label}</div><div class="v" style="color:${color || 'inherit'}">${v}</div><div class="sub2">${sub}</div></div>`;
-  $('mfNote').textContent = 'Showing ' + mfLabel() + (gids ? ' · business costs (not tied to a gig) are left out while gigs are filtered' : '');
+  $('mfNote').textContent = 'Showing ' + mfLabel() + ' · every gig’s money sits on the gig’s date' + (gids ? ' · business costs are left out while gigs are filtered' : '');
   $('tiles').innerHTML =
-    tile('Received', D.fmtMoney(r.received), pending.length ? `+ ${D.fmtMoney(pending.reduce((s, p) => s + Number(p.amount), 0))} waiting for you to confirm` : `${D.fmtMoney(booked)} booked for gigs in this period`) +
+    tile('Earned', D.fmtMoney(r.earned), `${D.fmtMoney(r.received)} received${r.owed ? ` · ${D.fmtMoney(r.owed)} still owed` : ''}${r.pending ? ` · ${D.fmtMoney(r.pending)} to confirm` : ''}`) +
     tile('Owed to you (today)', D.fmtMoney(owedSum), owedSum ? `${plural(owed.length, 'played gig')} not fully paid` : 'all paid up', owedSum ? 'var(--hot)' : '') +
     tile('Costs', D.fmtMoney(r.costs), r.businessCosts ? `${D.fmtMoney(r.businessCosts)} not tied to a gig` : gids ? 'costs on these gigs' : 'gig and business costs') +
-    tile('Net', D.fmtMoney(r.net), 'received minus costs', r.net < 0 ? 'var(--hot)' : r.net > 0 ? 'var(--mint)' : '');
+    tile('Profit', D.fmtMoney(r.profit), 'earned minus costs', r.profit < 0 ? 'var(--hot)' : r.profit > 0 ? 'var(--mint)' : '');
   // Chart: in vs costs per month across the range, newest on the right; a range running into the future stops at this month.
-  const cm = ymOf(new Date()), shown = r.months.filter((m) => m.ym <= cm || m.received || m.costs);
-  const multiYear = f.from.slice(0, 4) !== f.to.slice(0, 4), max = Math.max(1, ...shown.map((m) => Math.max(m.received, m.costs)));
+  const cm = ymOf(new Date()), shown = r.months.filter((m) => m.ym <= cm || m.earned || m.costs);
+  const multiYear = f.from.slice(0, 4) !== f.to.slice(0, 4), max = Math.max(1, ...shown.map((m) => Math.max(m.earned, m.costs)));
   $('mcTitle').textContent = 'In and out by month';
   $('mChart').innerHTML = shown.length ? shown.map((m) => { const mn = new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short' }) + (multiYear && (m.ym.endsWith('-01') || m === shown[0]) ? ' ’' + m.ym.slice(2, 4) : '');
-    return `<div class="mo" data-mexpgo="${m.ym}"><div class="mtip"><b>${ymLabel(m.ym, true)}</b><br>In ${D.fmtMoney(m.received)}<br>Costs ${D.fmtMoney(m.costs)}<br>Net ${D.fmtMoney(m.net)}${m.gigs.length ? '<br><span class="dim2">click for the gigs</span>' : ''}</div>
-      <div class="pair"><i style="height:${(m.received / max) * 100}%;background:#74a81c"></i><i style="height:${(m.costs / max) * 100}%;background:#e0488f"></i></div>
+    return `<div class="mo" data-mexpgo="${m.ym}"><div class="mtip"><b>${ymLabel(m.ym, true)}</b><br>Earned ${D.fmtMoney(m.earned)}<br>Received ${D.fmtMoney(m.received)}${m.owed ? '<br>Owed ' + D.fmtMoney(m.owed) : ''}<br>Costs ${D.fmtMoney(m.costs)}<br>Profit ${D.fmtMoney(m.profit)}${m.gigs.length ? '<br><span class="dim2">click for the gigs</span>' : ''}</div>
+      <div class="pair"><i style="height:${(m.earned / max) * 100}%;background:#74a81c"></i><i style="height:${(m.costs / max) * 100}%;background:#e0488f"></i></div>
       <div class="base"></div><div class="ml">${mn}</div></div>`; }).join('') : '<div class="muted small" style="align-self:center;margin:auto">Nothing in this period.</div>';
   $('mChart').classList.toggle('dense', shown.length > 18);
   // Lists, all narrowed by the same filters.
-  const invs = S.invoices.filter((i) => mfIn(i.issue_date) && (!gids || (i.booking_id && gids.has(i.booking_id)))).sort((a, b) => b.issue_date.localeCompare(a.issue_date) || b.invoice_no.localeCompare(a.invoice_no));
-  const pays = S.payments.filter((p) => mfIn(p.paid_on) && inG(p.booking_id)).sort((a, b) => b.paid_on.localeCompare(a.paid_on));
-  const cs = S.costs.filter((c) => !c.deleted_at && mfIn(c.cost_date) && (c.booking_id ? inG(c.booking_id) : !gids)).sort((x, y) => y.cost_date.localeCompare(x.cost_date));
+  const invs = S.invoices.filter((i) => mfIn(placedOn(i, i.issue_date)) && (!gids || (i.booking_id && gids.has(i.booking_id)))).sort((a, b) => b.issue_date.localeCompare(a.issue_date) || b.invoice_no.localeCompare(a.invoice_no));
+  const pays = S.payments.filter((p) => mfIn(placedOn(p, p.paid_on)) && inG(p.booking_id)).sort((a, b) => b.paid_on.localeCompare(a.paid_on));
+  const cs = S.costs.filter((c) => !c.deleted_at && mfIn(placedOn(c, c.cost_date)) && (c.booking_id ? inG(c.booking_id) : !gids)).sort((x, y) => y.cost_date.localeCompare(x.cost_date));
   const openInv = invs.filter((i) => ['sent', 'partial', 'overdue'].includes(invState(i))).length;
   const TABS = [['invoices', 'Invoices', openInv ? `${openInv} open` : invs.length], ['owed', 'Owed to you', owed.length], ['payments', 'Payments', pays.length], ['costs', 'Costs', cs.length], ['gigs', 'By gig', r.byGig.length], ['months', 'By month', '']];
   S.mTab = S.mTab || (pending.length || owed.length ? 'owed' : 'invoices');
@@ -1224,17 +1257,15 @@ function renderMoney() {
       : '<div class="muted">No payments in this period.</div>',
     costs: () => cs.length ? `<table><thead><tr><th>Date</th><th>Category</th><th>What</th><th></th><th class="num">Amount</th></tr></thead><tbody>${cs.map((c) => costRow(c, true)).join('')}</tbody></table>`
       : '<div class="muted small">No costs in this period. Add travel, gear, music you bought for gigs, software — whatever running your DJ business costs.</div>',
-    gigs: () => r.byGig.length ? `<table><thead><tr><th>Date</th><th>Gig</th><th class="num">Received</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${r.byGig.map((g) => `<tr class="click" data-open="${g.b.id}"><td>${esc(fmtShort(g.b.event_date))}</td><td>${engPill(g.b)}${esc(title(g.b))}</td><td class="num">${D.fmtMoney(g.received)}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num">${money(g.net, true)}</td></tr>`).join('')}</tbody></table>`
-      : '<div class="muted">No money in or out on gigs in this period yet.</div>',
+    gigs: () => r.byGig.length ? `<table><thead><tr><th>Date</th><th>Gig</th><th class="num">Worth</th><th class="num">Received</th><th class="num">Owed</th><th class="num">Costs</th><th class="num">Profit</th></tr></thead><tbody>${r.byGig.map((g) => gigRow(g, false)).join('')}</tbody></table>`
+      : '<div class="muted">No gigs with money in this period.</div>',
     // A month row opens to show the gigs behind its numbers; each gig opens its booking.
-    months: () => { const act = r.months.filter((m) => m.received || m.costs);
+    months: () => { const act = r.months.filter((m) => m.gigs.length);
       if (!act.length) return '<div class="muted">Nothing in or out in this period.</div>';
-      const rows = act.slice().reverse().map((m) => { const o = S.mOpen.has(m.ym);
-        const kids = o ? m.gigs.slice().sort((a, b) => (a.id ? 0 : 1) - (b.id ? 0 : 1) || b.net - a.net).map((g) => { const b = g.id ? bk[g.id] : null;
-          return `<tr class="sub ${b ? 'click' : 'click'}" ${b ? `data-open="${b.id}"` : 'data-mtabgo="costs"'}><td><span class="dim2">↳</span> ${b ? `${engPill(b)}${esc(title(b))} <span class="dim2">· ${esc(fmtShort(b.event_date))}</span> <span class="small" style="color:var(--lime)">open ↗</span>` : '<span class="muted">Business costs (not tied to a gig)</span>'}</td><td class="num">${g.received ? D.fmtMoney(g.received) : '<span class="muted">—</span>'}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num">${money(g.net, true)}</td></tr>`; }).join('') : '';
-        return `<tr class="click mrow" data-mexp="${m.ym}"><td><span class="caret">${o ? '▾' : '▸'}</span> <b>${esc(ymLabel(m.ym, true))}</b> <span class="dim2 small">${plural(m.gigs.filter((g) => g.id).length, 'gig')}</span></td><td class="num">${D.fmtMoney(m.received)}</td><td class="num">${m.costs ? D.fmtMoney(m.costs) : '<span class="muted">—</span>'}</td><td class="num">${money(m.net, true)}</td></tr>${kids}`; }).join('');
-      return `<div class="row small" style="margin-bottom:6px"><span class="muted">Click a month to see its gigs, then a gig to open it.</span><span style="flex:1"></span><a data-mexpall>${act.every((m) => S.mOpen.has(m.ym)) ? 'Collapse all' : 'Expand all'}</a></div>
-        <table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${rows}<tr><td><b>Total</b></td><td class="num"><b>${D.fmtMoney(r.received)}</b></td><td class="num"><b>${D.fmtMoney(r.costs)}</b></td><td class="num"><b>${money(r.net, true)}</b></td></tr></tbody></table>`; },
+      const rows = act.slice().reverse().map((m) => { const o = S.mOpen.has(m.ym), n = m.gigs.filter((g) => g.id).length;
+        return `<tr class="click mrow" data-mexp="${m.ym}"><td colspan="2"><span class="caret">${o ? '▾' : '▸'}</span> <b>${esc(ymLabel(m.ym, true))}</b> <span class="dim2 small">${plural(n, 'gig')}</span></td><td class="num">${D.fmtMoney(m.earned)}</td><td class="num">${D.fmtMoney(m.received)}</td><td class="num">${m.owed ? `<span style="color:var(--hot)">${D.fmtMoney(m.owed)}</span>` : '<span class="muted">—</span>'}</td><td class="num">${m.costs ? D.fmtMoney(m.costs) : '<span class="muted">—</span>'}</td><td class="num">${money(m.profit, true)}</td></tr>${o ? m.gigs.map((g) => gigRow(g, true)).join('') : ''}`; }).join('');
+      return `<div class="row small" style="margin-bottom:6px"><span class="muted">Each gig sits in its own month with all of its money, whenever it was paid or spent. Click a month, then a gig to open it.</span><span style="flex:1"></span><a data-mexpall>${act.every((m) => S.mOpen.has(m.ym)) ? 'Collapse all' : 'Expand all'}</a></div>
+        <table><thead><tr><th colspan="2">Month</th><th class="num">Earned</th><th class="num">Received</th><th class="num">Owed</th><th class="num">Costs</th><th class="num">Profit</th></tr></thead><tbody>${rows}<tr><td colspan="2"><b>Total</b></td><td class="num"><b>${D.fmtMoney(r.earned)}</b></td><td class="num"><b>${D.fmtMoney(r.received)}</b></td><td class="num"><b>${r.owed ? D.fmtMoney(r.owed) : '—'}</b></td><td class="num"><b>${D.fmtMoney(r.costs)}</b></td><td class="num"><b>${money(r.profit, true)}</b></td></tr></tbody></table>`; },
   };
   $('mPanel').innerHTML = P[S.mTab]();
   S.mView = { r, invs, pays, cs, gids };
@@ -1242,7 +1273,7 @@ function renderMoney() {
 $('mSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-mtab]'); if (!b) return; S.mTab = b.dataset.mtab; renderMoney(); });
 $('mPanel').addEventListener('click', (e) => {
   const x = e.target.closest('[data-mexp]'); if (x) { const k = x.dataset.mexp; S.mOpen.has(k) ? S.mOpen.delete(k) : S.mOpen.add(k); renderMoney(); return; }
-  if (e.target.closest('[data-mexpall]')) { const act = S.mView.r.months.filter((m) => m.received || m.costs), all = act.every((m) => S.mOpen.has(m.ym)); S.mOpen = all ? new Set() : new Set(act.map((m) => m.ym)); renderMoney(); return; }
+  if (e.target.closest('[data-mexpall]')) { const act = S.mView.r.months.filter((m) => m.gigs.length), all = act.every((m) => S.mOpen.has(m.ym)); S.mOpen = all ? new Set() : new Set(act.map((m) => m.ym)); renderMoney(); return; }
   const t = e.target.closest('[data-mtabgo]'); if (t) { S.mTab = t.dataset.mtabgo; renderMoney(); }
 });
 $('mChart').addEventListener('click', (e) => { const m = e.target.closest('[data-mexpgo]'); if (!m) return; S.mTab = 'months'; S.mOpen = new Set([m.dataset.mexpgo]); renderMoney(); $('mPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
@@ -1263,8 +1294,9 @@ const XCOLS = {
     cols: [['date', 'Date', 1, (b) => b.event_date], ['event', 'Event', 1, (b) => b.event_name], ['venue', 'Venue', 1, (b) => b.venue_name], ['city', 'City', 1, (b) => b.city],
       ['type', 'Type of work', 1, (b) => D.engagementLabel(b.engagement || 'dj_set')], ['status', 'Status', 1, (b) => b.status], ['reason', 'Status reason', 1, (b) => b.status_reason ? D.reasonLabel(b.status_reason) + (b.status_note ? ' — ' + b.status_note : '') : ''],
       ['booked_by', 'Booked by', 1, (b) => b.promoter_company || b.promoter_name], ['customer', 'Who pays', 1, (b) => payer(b)], ['fee', 'Fee', 1, (b) => b.fee],
-      ['invoiced', 'Invoiced', 1, (b) => b.billed || ''], ['received', 'Received', 1, (b) => D.gigNet(b, S.payments, S.costs).received], ['costs', 'Costs', 1, (b) => D.gigNet(b, S.payments, S.costs).costs],
-      ['net', 'Net', 1, (b) => D.gigNet(b, S.payments, S.costs).net], ['owed', 'Owed', 1, (b) => b.status === 'played' ? D.balanceOf(b, paid(b)) ?? '' : ''],
+      ['invoiced', 'Invoiced', 1, (b) => b.billed || ''], ['worth', 'Worth', 1, (b) => D.gigMoney(b, S.payments, S.costs).earned], ['received', 'Received', 1, (b) => D.gigMoney(b, S.payments, S.costs).received],
+      ['pending', 'To confirm', 0, (b) => D.gigMoney(b, S.payments, S.costs).pending || ''], ['owed', 'Owed', 1, (b) => D.gigMoney(b, S.payments, S.costs).owed || ''], ['costs', 'Costs', 1, (b) => D.gigMoney(b, S.payments, S.costs).costs],
+      ['net', 'Profit', 1, (b) => D.gigMoney(b, S.payments, S.costs).profit],
       ['set', 'Set time', 0, (b) => [b.set_start, b.set_end].filter(Boolean).join('–')], ['cw', 'Come With event', 0, (b) => b.come_with_event_id ? 'yes' : ''], ['notes', 'Notes', 0, (b) => b.notes],
       ['created', 'Created at', 1, (b) => ts(b.created_at)], ['updated', 'Last changed at', 1, (b) => ts(b.updated_at)]] },
   payments: { label: 'Payments', rows: () => S.mView.pays.slice().reverse(),
@@ -1280,7 +1312,7 @@ const XCOLS = {
       ['total', 'Total', 1, (i) => D.invoiceTotals(i.lines, invPays(i)).total], ['paid', 'Paid', 1, (i) => D.invoiceTotals(i.lines, invPays(i)).paid], ['balance', 'Due now', 1, (i) => i.status === 'void' ? 0 : D.invoiceTotals(i.lines, invPays(i)).balance],
       ['created', 'Created at', 1, (i) => ts(i.created_at)], ['sent_at', 'Sent at', 1, (i) => ts(i.sent_at)], ['viewed_at', 'First viewed at', 1, (i) => ts(i.viewed_at)], ['paid_at', 'Paid at', 1, (i) => ts(i.paid_at)], ['updated', 'Last changed at', 0, (i) => ts(i.updated_at)]] },
   costs: { label: 'Costs', rows: () => S.mView.cs.slice().reverse(),
-    cols: [['date', 'Date', 1, (c) => c.cost_date], ['category', 'Category', 1, (c) => c.category], ['what', 'What', 1, (c) => c.description],
+    cols: [['date', 'Date', 1, (c) => c.cost_date], ['gig_date', 'Gig date (counts in)', 1, (c) => c.booking_id ? gigDateOf(c.booking_id) : ''], ['category', 'Category', 1, (c) => c.category], ['what', 'What', 1, (c) => c.description],
       ['gig', 'Gig', 1, (c) => c.booking_id ? title(S.bookings.find((b) => b.id === c.booking_id) || {}) : 'business cost'], ['receipt', 'Receipt', 1, (c) => S.files.some((f) => f.cost_id === c.id) ? 'yes' : ''],
       ['amount', 'Amount', 1, (c) => Number(c.amount)], ['created', 'Recorded at', 1, (c) => ts(c.created_at)], ['updated', 'Last changed at', 0, (c) => ts(c.updated_at)]] },
   activity: { label: 'Change history', async: true,
@@ -1527,15 +1559,19 @@ let kFor = null;
 function openCost(c, bookingId) {
   S.cost = c || null; kFor = c ? c.booking_id : (bookingId || null); msg('kMsg', '');
   $('kTitle').textContent = c ? 'Cost' : 'Add a cost';
-  $('k_date').value = c?.cost_date || todayISO(); $('k_amount').value = c ? c.amount : ''; $('k_description').value = c?.description || '';
+  // A gig's cost starts on the gig's date (that is the month it counts in); a business cost starts today.
+  S.kDateTouched = !!c; $('k_date').value = c?.cost_date || (kFor && gigDateOf(kFor)) || todayISO(); $('k_amount').value = c ? c.amount : ''; $('k_description').value = c?.description || '';
   $('k_category').innerHTML = '<option value="">— pick a category —</option>' + D.COST_CATEGORIES.map((x) => `<option ${x === c?.category ? 'selected' : ''}>${esc(x)}</option>`).join('');
   $('k_booking').innerHTML = '<option value="">— none: a business cost —</option>' + S.bookings.slice().sort((a, x) => (x.event_date || '').localeCompare(a.event_date || '')).map((x) => `<option value="${x.id}" ${x.id === kFor ? 'selected' : ''}>${esc(fmtShort(x.event_date))} · ${esc(title(x))}</option>`).join('');
   $('k_file').value = ''; $('k_fileName').textContent = '';
   const fl = c ? S.files.filter((f) => f.cost_id === c.id) : [];
   $('k_have').innerHTML = fl.map((f) => ` <a data-dl="${f.id}">📄 ${esc(f.file_name)}</a>`).join('');
   $('kDel').classList.toggle('hidden', !c);
+  const gd = kFor && gigDateOf(kFor); $('kGigNote').textContent = gd ? `Counts in ${ymLabel(gd.slice(0, 7), true)} with the gig, whatever date it was paid.` : 'A business cost counts in the month of its own date.';
   $('kModal').classList.remove('hidden');
 }
+$('k_date').addEventListener('input', () => { S.kDateTouched = true; });
+$('k_booking').addEventListener('change', () => { const d = gigDateOf($('k_booking').value); if (!S.kDateTouched) $('k_date').value = d || todayISO(); $('kGigNote').textContent = d ? `Counts in ${ymLabel(d.slice(0, 7), true)} with the gig, whatever date it was paid.` : 'A business cost counts in the month of its own date.'; });
 $('k_file').onchange = () => { $('k_fileName').textContent = $('k_file').files[0]?.name || ''; };
 $('kSave').onclick = async () => {
   const amount = D.parseMoney($('k_amount').value);
