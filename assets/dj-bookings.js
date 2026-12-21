@@ -4,6 +4,8 @@
 //
 // Rules:
 //  * "Paid" is DERIVED: a played gig whose payments reach its fee. Never a stored status.
+//  * Only CONFIRMED payments count (279). A payment Come With reports (confirmed_at null) is money the artist
+//    has not yet confirmed receiving: it is listed for them to confirm, never added to received / paid.
 //  * A null fee is "not set", never $0. Totals report how many gigs had no fee instead of counting zero.
 //  * What a gig is WORTH is agreedOf(b): the fee if one was agreed, else what was actually invoiced for it
 //    (b.billed = live sent/paid invoice totals, attached by the page from dj_invoices). Every money figure
@@ -34,9 +36,11 @@ export function billedByBooking(invoices) {
   return out;
 }
 
+export const isConfirmed = (p) => !!p && p.confirmed_at !== null;   // undefined (older rows, tests) = confirmed
+export const isPendingCw = (p) => !!p && p.confirmed_at === null && !p.disputed_at;
 export function paidOf(bookingId, payments) {
   let s = 0;
-  for (const p of payments || []) if (p.booking_id === bookingId) s += Number(p.amount) || 0;
+  for (const p of payments || []) if (p.booking_id === bookingId && isConfirmed(p)) s += Number(p.amount) || 0;
   return Math.round(s * 100) / 100;
 }
 
@@ -72,7 +76,7 @@ export function yearTotals(bookings, payments, year) {
     }
   }
   const liveIds = new Set(live.map((b) => b.id));
-  for (const p of payments || []) if (liveIds.has(p.booking_id) && inYear(p.paid_on)) received += Number(p.amount) || 0;
+  for (const p of payments || []) if (liveIds.has(p.booking_id) && isConfirmed(p) && inYear(p.paid_on)) received += Number(p.amount) || 0;
   const r = (x) => Math.round(x * 100) / 100;
   return { booked: r(booked), bookedCount, noFee, received: r(received), outstanding: r(outstanding), owedCount };
 }
@@ -285,10 +289,16 @@ export function homeStats(bookings, payments, today) {
   const idx = Object.fromEntries(months.map((m, i) => [m.ym, i]));
   for (const b of played) { const i = idx[ymOf(b.event_date || '')]; if (i != null) { months[i].gigs++; if ((b.engagement || 'dj_set') === 'dj_set') months[i].dj++; } }
   const liveIds = new Set(live.map((b) => b.id));
-  for (const p of payments || []) { if (!liveIds.has(p.booking_id)) continue; const i = idx[ymOf(p.paid_on)]; if (i != null) months[i].received = Math.round((months[i].received + Number(p.amount)) * 100) / 100; }
+  for (const p of payments || []) { if (!liveIds.has(p.booking_id) || !isConfirmed(p)) continue; const i = idx[ymOf(p.paid_on)]; if (i != null) months[i].received = Math.round((months[i].received + Number(p.amount)) * 100) / 100; }
 
   // What needs the artist, most urgent first.
   const needs = [];
+  const byId = Object.fromEntries(live.map((b) => [b.id, b]));
+  for (const p of payments || []) {
+    if (!byId[p.booking_id]) continue;
+    if (isPendingCw(p)) needs.push({ b: byId[p.booking_id], p, kind: 'confirm', rank: -1, text: `Come With reports paying you ${fmtMoney(p.amount)} — confirm you received it` });
+    else if (p.disputed_at) needs.push({ b: byId[p.booking_id], p, kind: 'disputed', rank: 1, text: `You flagged ${fmtMoney(p.amount)} as not received — waiting on Come With` });
+  }
   for (const b of live) {
     const paid = paidOf(b.id, payments), bal = balanceOf(b, paid);
     if (b.status === 'inquiry') needs.push({ b, kind: 'reply', rank: 0, text: b.source === 'request' ? 'New request from your profile — reply' : 'Inquiry waiting on you' });

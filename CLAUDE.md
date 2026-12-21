@@ -475,7 +475,9 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **An invoice TO Come With is the one door into Come With's books (276).** `dj_invoices.to_come_with` + dj-invoice
   `file_cw` writes ONE `expenses` row (status `invoiced`, Contractors, vendor = the artist's actor, on the booking's
   `come_with_event_id`, `external_ref 'dj_invoice:<id>'`), only for an artist on that event's lineup or an admin; a paid
-  bill is never touched. Paid flows ONE way: settling the expense marks the invoice paid (trigger). Such an invoice is
+  bill is never touched. Settling the expense does NOT mark anything paid: it lands on the booking as an UNCONFIRMED
+  payment carrying Come With's details, and only the artist's "I received it" (`dj_confirm_payment`, 279) counts it and
+  pays the invoice; "Not received" writes the dispute onto the expense. A contractor confirms receipt. Such an invoice is
   never netted against the booking's payments (the client paid Come With, not the artist). The ledger rule there is a
   copy of `ledgerForSeries()` - change both.
 - **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and

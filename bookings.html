@@ -85,7 +85,7 @@
   .item .t{font-weight:700;line-height:1.25} .item .s{font-size:.8rem;color:var(--dim)} .item .r{margin-left:auto;text-align:right;font-size:.82rem;color:var(--dim);white-space:nowrap}
   .need{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px} .need:hover{background:var(--bg2)} .need:last-child{border-bottom:0}
   .need .ic{flex:0 0 30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:.9rem}
-  .need .ic.reply{background:rgba(143,184,255,.15)} .need .ic.mark,.need .ic.deposit{background:rgba(240,180,76,.15)} .need .ic.owed{background:rgba(255,92,168,.15)} .need .ic.fee{background:rgba(179,167,184,.12)}
+  .need .ic.reply{background:rgba(143,184,255,.15)} .need .ic.mark,.need .ic.deposit{background:rgba(240,180,76,.15)} .need .ic.owed{background:rgba(255,92,168,.15)} .need .ic.confirm{background:rgba(124,255,178,.18)} .need .ic.disputed{background:rgba(255,92,168,.22)} tr.pend td{background:rgba(124,255,178,.06)} .pend-box{border:1px solid rgba(124,255,178,.35);border-radius:10px;padding:10px 12px;margin:8px 0;background:rgba(124,255,178,.06)} .need .ic.fee{background:rgba(179,167,184,.12)}
   .allgood{display:flex;gap:10px;align-items:center;color:var(--dim);padding:12px 4px}
   .chips{display:flex;gap:6px;flex-wrap:wrap} .chip{background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:.82rem} .chip b{font-family:'DM Mono';color:var(--lime);font-weight:500;margin-left:6px;font-size:.75rem}
   .fan{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
@@ -695,7 +695,7 @@ function renderHome() {
   }).join('');
   const tot12 = h.months.reduce((t, m) => t + m.gigs, 0), rec12 = h.months.reduce((t, m) => t + m.received, 0);
   $('chartSub').textContent = `${plural(tot12, 'gig')} · ${D.fmtMoney(Math.round(rec12 * 100) / 100)} received`;
-  const icon = { reply: '✉', mark: '✓', owed: '$', deposit: '⏰', fee: '?' };
+  const icon = { reply: '✉', mark: '✓', owed: '$', deposit: '⏰', fee: '?', confirm: '✋', disputed: '⚠' };
   $('needCount').textContent = h.needs.length || '';
   $('needs').innerHTML = h.needs.length ? h.needs.slice(0, 7).map((n) => `<div class="need" data-open="${n.b.id}"><div class="ic ${n.kind}">${icon[n.kind] || '•'}</div><div><div style="font-weight:700;line-height:1.25">${esc(title(n.b))}</div><div class="small muted">${esc(n.text)}${n.b.event_date ? ' · ' + esc(fmtShort(n.b.event_date)) : ''}</div></div></div>`).join('') + (h.needs.length > 7 ? `<div class="small muted" style="padding-top:8px">+ ${h.needs.length - 7} more in <a data-go="bookings">Bookings</a></div>` : '')
     : `<div class="allgood"><span style="font-size:1.4rem">✨</span><span>You're all caught up. Nothing owed, nothing waiting.</span></div>`;
@@ -882,7 +882,7 @@ function table(rows, withStatus) {
 }
 // A bill to Come With is paid by Come With (276), never by the booking's client: its paid state comes from
 // Come With settling it (status 'paid', set by the database), not from the booking's payments.
-const invPays = (i) => i.to_come_with ? [] : i.booking_id ? S.payments.filter((p) => p.booking_id === i.booking_id) : [];
+const invPays = (i) => i.to_come_with ? S.payments.filter((p) => p.invoice_id === i.id && D.isConfirmed(p)) : i.booking_id ? S.payments.filter((p) => p.booking_id === i.booking_id && D.isConfirmed(p)) : [];
 const invState = (i) => { if (['void', 'draft', 'paid'].includes(i.status)) return i.status; const t = D.invoiceTotals(i.lines, invPays(i)); if (t.balance <= 0 && t.total > 0) return 'paid'; if (i.due_date && i.due_date < todayISO()) return 'overdue'; return 'sent'; };
 const INV_PILL = { draft: '', sent: 'req', paid: 'mint', overdue: 'hot', void: '' };
 function renderMoney() {
@@ -906,7 +906,7 @@ function renderMoney() {
   $('owed').innerHTML = owed.length ? table(owed) : '<div class="muted">Nobody owes you anything. ✨</div>';
   const pays = S.payments.filter((p) => p.paid_on.startsWith(String(cur))).sort((a, b) => b.paid_on.localeCompare(a.paid_on));
   const bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
-  $('paidList').innerHTML = pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>Kind</th><th>How</th><th></th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.kind)}</td><td>${esc(p.method || '')}</td><td>${S.files.some((f) => f.payment_id === p.id) ? '📎' : ''}</td><td class="num">${D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No payments recorded in ' + cur + '.</div>';
+  $('paidList').innerHTML = pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>Kind</th><th>How</th><th></th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.kind)}</td><td>${esc(p.method || '')}${p.confirmed_at === null ? (p.disputed_at ? ' <span class="pill hot">not received</span>' : ' <span class="pill req">confirm it</span>') : ''}</td><td>${S.files.some((f) => f.payment_id === p.id) ? '📎' : ''}</td><td class="num">${p.confirmed_at === null ? '<span class="muted">' + D.fmtMoney(p.amount) + '</span>' : D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No payments recorded in ' + cur + '.</div>';
 }
 $('yr').onchange = renderMoney;
 $('invNew').onclick = () => openInvoice(null, null);
@@ -1034,9 +1034,13 @@ function renderPayments() {
   const b = S.editing, rows = S.payments.filter((p) => p.booking_id === b.id).sort((x, y) => x.paid_on.localeCompare(y.paid_on));
   const p = paid(b), bal = D.balanceOf(b, p);
   const a = D.agreedOf(b);
-  $('mBal').textContent = a == null ? `· ${D.fmtMoney(p)} received · fee not set` : a === 0 ? '· no fee' : `· ${D.fmtMoney(p)} of ${D.fmtMoney(a)}${b.fee == null ? ' invoiced' : ''} received${bal > 0 ? ` · ${D.fmtMoney(bal)} to go` : bal < 0 ? ` · ${D.fmtMoney(-bal)} over` : ' · paid in full'}`;
+  $('mBal').textContent = a == null ? `· ${D.fmtMoney(p)} received · fee not set` : a === 0 ? '· no fee' : `· ${D.fmtMoney(p)} received of ${D.fmtMoney(a)}${b.fee == null ? ' invoiced' : ''}${bal > 0 ? ` · ${D.fmtMoney(bal)} to go` : bal < 0 ? ` · ${D.fmtMoney(-bal)} over` : ' · paid in full'}`;
   $('payRows').innerHTML = rows.length ? `<table><tbody>${rows.map((r) => { const fl = S.files.filter((f) => f.payment_id === r.id);
-    return `<tr><td>${esc(fmtShort(r.paid_on))}</td><td>${esc(r.kind)}</td><td>${esc(r.method || '')}</td><td>${fl.map((f) => `<a data-dl="${f.id}" title="${esc(f.file_name)}">📎 ${esc(f.kind)}</a>`).join(' ')}</td><td class="num">${D.fmtMoney(r.amount)}</td><td class="num"><button class="btn ghost sm" data-delpay="${r.id}">Remove</button></td></tr>`; }).join('')}</tbody></table>` : '<div class="muted small">No payments yet.</div>';
+    if (r.cw_expense_id && r.confirmed_at === null) return `<tr><td colspan="6"><div class="pend-box"><b>Come With reports paying you ${D.fmtMoney(r.amount)}</b> on ${esc(fmtShort(r.paid_on))} · ${esc(r.method || '')}
+      ${r.reference ? `<div class="small muted" style="margin-top:3px;white-space:pre-wrap">${esc(r.reference)}</div>` : ''}
+      ${r.disputed_at ? `<div class="small" style="color:var(--hot);margin-top:5px">You flagged this as not received${r.dispute_note ? ': ' + esc(r.dispute_note) : ''}. Come With has been told.</div>` : ''}
+      <div class="row" style="margin-top:8px"><button class="btn pri sm" data-confpay="${r.id}">✓ I received it</button>${r.disputed_at ? '' : `<button class="btn ghost sm" data-disppay="${r.id}">Not received</button>`}</div></div></td></tr>`;
+    return `<tr><td>${esc(fmtShort(r.paid_on))}</td><td>${esc(r.kind)}</td><td>${esc(r.method || '')}${r.cw_expense_id ? ' <span class="pill mint">confirmed</span>' : ''}</td><td>${fl.map((f) => `<a data-dl="${f.id}" title="${esc(f.file_name)}">📎 ${esc(f.kind)}</a>`).join(' ')}</td><td class="num">${D.fmtMoney(r.amount)}</td><td class="num">${r.cw_expense_id ? '' : `<button class="btn ghost sm" data-delpay="${r.id}">Remove</button>`}</td></tr>`; }).join('')}</tbody></table>` : '<div class="muted small">No payments yet.</div>';
 }
 function renderBkInvoices() {
   const inv = S.invoices.filter((i) => i.booking_id === S.editing.id);
@@ -1122,6 +1126,17 @@ document.addEventListener('click', async (e) => {
   if (dl) { const f = S.files.find((x) => x.id === dl.dataset.dl); const { data, error } = await sb.storage.from('dj-files').createSignedUrl(f.file_path, 120); if (error) return toast(error.message, true); window.open(data.signedUrl, '_blank'); return; }
   const df = e.target.closest('[data-delfile]');
   if (df) { const f = S.files.find((x) => x.id === df.dataset.delfile); if (!confirm(`Remove ${f.file_name}?`)) return; await sb.storage.from('dj-files').remove([f.file_path]); await sb.from('dj_booking_files').delete().eq('id', f.id); await refreshEditing(); return; }
+  const cf = e.target.closest('[data-confpay],[data-disppay]');
+  if (cf) {
+    const yes = !!cf.dataset.confpay, id = cf.dataset.confpay || cf.dataset.disppay;
+    let note = null;
+    if (!yes) { note = prompt('Not received — tell Come With what you see (optional):', ''); if (note === null) return; }
+    else if (!confirm('Confirm you received this payment?')) return;
+    cf.disabled = true;
+    const { error } = await sb.rpc('dj_confirm_payment', { p_payment: id, p_received: yes, p_note: note });
+    if (error) { cf.disabled = false; return toast(error.message, true); }
+    toast(yes ? 'Payment confirmed' : 'Come With has been told it didn’t arrive'); await refreshEditing(); return;
+  }
   const dp = e.target.closest('[data-delpay]');
   if (dp) { if (!confirm('Remove this payment?')) return; const { error } = await sb.from('dj_booking_payments').delete().eq('id', dp.dataset.delpay); if (error) return msg('mMsg', error.message); await refreshEditing(); }
 });

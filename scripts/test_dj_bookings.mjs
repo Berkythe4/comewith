@@ -206,3 +206,15 @@ test('an invoice counts as owed when no fee was set (agreedOf / billedByBooking)
   assert.equal(D.stageOf(bookings[2], 100), 'paid');
   assert.equal(D.agreedOf({ fee: null, billed: null }), null); // nothing agreed, nothing billed: still "not set"
 });
+
+test('a payment Come With reports is not received until the artist confirms it (279)', () => {
+  const bookings = [{ id: 'r', status: 'played', fee: 200, event_date: '2026-10-31' }];
+  const pending = [{ booking_id: 'r', amount: 200, paid_on: '2026-12-22', confirmed_at: null, cw_expense_id: 'x' }];
+  assert.equal(D.paidOf('r', pending), 0);
+  assert.equal(D.yearTotals(bookings, pending, 2026).outstanding, 200);
+  const h = D.homeStats(bookings, pending, '2026-12-22');
+  assert.equal(h.needs[0].kind, 'confirm');
+  const confirmed = [{ ...pending[0], confirmed_at: '2026-12-22T10:00:00Z' }];
+  assert.equal(D.yearTotals(bookings, confirmed, 2026).outstanding, 0);
+  assert.equal(D.yearTotals(bookings, confirmed, 2026).received, 200);
+});
