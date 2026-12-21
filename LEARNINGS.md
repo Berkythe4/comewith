@@ -3520,3 +3520,35 @@ To log the day's work on Keith's blocks, the legacy service_role JWT answered 40
 run as the site owner. Use `assign` / `set_outcome` there - they rewrite the Google description through the engine
 (§132) - rather than inserting `planner_block_tasks` rows directly, which would leave Google stale until a sync.
 
+## Section 153 — An artist sees only money paid TO them; a contractor confirms receipt (2026-12-21)
+
+271 loaded what clients paid Come With into Keith's bookings as if the artist had been paid ($361, $1,200, $125, $225).
+Keith: artists must never see Come With's revenue. 277 removed those rows; a booking's payments are now only Come
+With's PAID expenses to the artist's actor on that event (synced by trigger). Keith then added: it must not drop to $0
+by itself, "we need to treat contractors properly". 279: Come With paying writes an UNCONFIRMED payment carrying Come
+With's method and note; only the artist's "I received it" counts it (and pays the invoice); "Not received" writes the
+dispute back onto the expense. A client delete or edit of such a row is refused by the guard.
+
+## Section 154 — Founder event work is contractor pay, billed through the DJ tool (2026-12-21)
+
+Keith: whenever a founder works an event they bill Come With for it as a contractor, so the cost sits on the event and
+Come With's profit is not inflated. The DJ tool's "bill to Come With" (276) is the door: one Contractors expense per
+invoice, `external_ref 'dj_invoice:<id>'`, ledger by series. Berky's actor is 1099 `due`; whether a 1099 is needed
+between Keith and his own LLC is the accountant's call, not inferred.
+
+## Section 155 — An admin's session must not become the owner of an artist's row (2026-12-21)
+
+The dj_* guards re-stamp `owner_user_id := auth.uid()` so a client can't write as someone else. But Come With's
+dashboard writes (marking an expense paid, putting an artist on a lineup) run in an ADMIN's session and create or touch
+rows that belong to the artist - the re-stamp would hand them to the admin. Every sync path sets the transaction-local
+`dj.cw_sync` and the guards keep the artist as owner under it (277, 279, 283). Smoke tests as another admin must use
+literal ids: RLS hides the artist's rows from that session, so a subquery silently returns nothing.
+
+## Section 156 — Synced fields yield to the artist; sync triggers never fail the host write (2026-12-21)
+
+283 copies lineup/event data into the artist's booking. A later Come With edit overwrites a field only while the booking
+still holds the value Come With last gave it (`is not distinct from old.x`), so an artist's correction is never
+clobbered and no "edited" flags are needed. The triggers run inside the dashboard's own lineup/event saves, so each
+catches its errors and raises a WARNING instead: a DJ-tool problem must never stop Come With editing its own event.
+Removal from a lineup cancels an unplayed booking with a note; it never deletes (payments/invoices may hang off it).
+

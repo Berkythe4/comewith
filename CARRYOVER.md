@@ -1,3 +1,43 @@
+# Carryover - 2026-12-21 (DJ TOOL: paid-to-artist, contractor bills, confirmations, costs/P&L, invoices, lineup sync - DESKTOP, Standard Close)
+
+**Standard close 2026-12-21 on the DESKTOP.** Everything is on `master` and deployed; nothing parked on a branch.
+**Migrations: repo and prod both 283** (275-283 this session). post_apply 6 PASS every time; anon sweep clean (new
+dj_costs / dj_invoice_sends / dj_invoice_attachments 401); five financial views 401. Edge fns: dj-invoice v5, dj-calendar v2.
+LEARNINGS now ends at §156 (153-156 this session).
+
+**Tomorrow's default:** Keith's signed-in pass of the new DJ TOOL pieces (below), then Resend SMTP, then Kristen's first
+use; then tool 2 (radio search for DJs).
+
+## This session shipped (2026-12-21)
+- 275 booking venue = a contact (pick from own contacts; admin-artists also Come With's venues/org actors), optional
+  "+ Set times" / "+ Show times" rows; ICS uses set else show. Dashboard Venues tab: search / filters / sort / counts.
+- 276 invoice TO Come With -> `file_cw` writes ONE Contractors expense on the event (founder contractor pay, Berky 1099 due).
+- 277 "Paid" = paid TO THE ARTIST: removed 4 client-payment rows from Keith's bookings; Come With's paid expenses to the
+  artist sync onto the booking. 278 Come With billing details auto-fill (KB-0001 corrected).
+- 279 a Come With payment lands UNCONFIRMED with Come With's details; artist presses "I received it" (or "Not received",
+  which writes onto the expense). Only confirmed money counts anywhere.
+- 280-281 costs per gig and for the business (receipts), P&L by month and by gig, net on each booking.
+- 282 payments recorded against an invoice (partial state), CC / subject / default message (Settings), logged reminders,
+  file attachments on the email, CSV export (gigs/payments/invoices/costs), overdue invoices in Needs you.
+- 283 being on a Come With lineup creates the artist's booking (backfilled 20: KRNeY 8, Janelle 5, Henry 5, Kristen 2);
+  later edits flow only to fields the artist hasn't changed; off the lineup = cancelled. Contact edits rewrite booking
+  snapshots. Contacts tab Venues view; "fee ≠ invoiced" flag.
+- Also: YouTube banner compressed (`COMEWITHRADIO/YTUBE CWR BANNER_web.jpg`, `_youtube_2560x1440.jpg`; not in git).
+
+## Keith's checklist (needs his login - none of these presses has been made live yet)
+1. KB-0001 / KB-0002 are filed. When Come With marks those bills paid, the bookings show "Come With reports paying you" -
+   press **I received it**. That confirm + its invoice flipping to paid is the first live run of 279.
+2. Add one cost with a receipt (Money tab) and check P&L. 3. Settings -> Sending invoices defaults.
+4. Send a test invoice to yourself with an attachment, then a reminder (first real use of dj-invoice v5's send).
+5. Come With has no legal name / address in invoice settings: contractor bills print just "Come With".
+
+## Parked / next
+- Resend SMTP in Supabase Auth (2 auth emails/hour project-wide) before more DJs.
+- Calendar month grid in the DJ tool (Calendar tab is still only the feed link). Discount / tax lines, contact merge: skip
+  unless asked. A login linked AFTER they were put on lineups gets no backfill (283 only fires on lineup/event edits).
+
+---
+
 # Carryover - 2026-12-20 (DJ MVP: booking tool live 269-274, Kristen invited - DESKTOP, Full Close)
 
 **Full close 2026-12-20 on the DESKTOP.** Nothing parked on a branch (dj-* branches all fast-forwarded into master).

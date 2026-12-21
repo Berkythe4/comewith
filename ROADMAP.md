@@ -207,6 +207,14 @@ preview — no build step required.
 
 ---
 
+## Current state — reconciled 2026-12-21 (DJ TOOL: money, contractor bills, costs/P&L, invoices, lineup sync)
+
+- ✅ 275-283 DJ TOOL parity pass: venue contacts + optional set/show times; bill Come With as a contractor (one Contractors
+  expense per invoice, §154); paid = paid TO the artist and only once they confirm (§153); costs + P&L + net per gig;
+  invoices with partial payments, CC/subject/defaults, logged reminders, attachments, CSV export; Come With lineups create
+  the artist's booking (§156); contact edits keep bookings current; dashboard Venues tab search/filter/sort.
+- ⏳ Next: Keith's signed-in checklist (CARRYOVER), Resend SMTP, Kristen's first use, then the radio search tool.
+
 ## Current state — reconciled 2026-12-20 (DJ MVP: booking tool live, beta user invited)
 
 - 🎯 **Direction (Keith): the DJ MVP.** Tools in order: 1) bookings, 2) user-ready radio search, 3) flash drive /

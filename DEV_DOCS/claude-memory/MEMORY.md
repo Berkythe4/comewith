@@ -1,4 +1,4 @@
-- [DJ MVP](project_dj_mvp.md) — FOCUS 2026-12-20: booking tool live (269-274), Kristen invited; next radio search → Rekordbox catalog; open tasks 76f2acfa + f6b68dfb
+- [DJ MVP](project_dj_mvp.md) — FOCUS: DJ TOOL live (269-283; 12-21 = confirmed paid-to-artist, contractor bills, costs/P&L, invoices, lineup sync); next Keith's checklist → Resend SMTP → radio search
 - [2026 tax review](project_tax_review_2026.md) — local/private in planner data/tax_2026; gear = Keith/Consulting ledger, phone in thirds, DI = ELA fundraiser (off Schedule C), Simplifi omits Excluded rows
 - [Block Planner](project_block_planner.md) — /planner + block-planner fn; 263 Planned column live; per-person planners (Google optional, setup walkthrough, ◐ worked-on) SHIPPED 12-07 (264, fns v7/v3); next: teammate's first live run
 - [Scene Map radio history](project_scene_map_radio_history.md) — rebuilt 2026-11-05 (229-239): tracklists primary via v_radio_track_shows, other-shows layer attributed, Explore drives map, one master tracklist + SC export per club/filter; rooms = one club; Rekordbox SC links; Esri tiles
@@ -72,3 +72,4 @@
 - [Phase 2 status](project_phase_2_status.md) — auth bootstrap closed 2026-05-28 on staging; Berky+throwaway provisioned, magic-link configured, RLS isolation proven
 - [Anon RLS quirk on staging](project_anon_rls_sql_editor.md) — `set local role anon` rejects WITH CHECK=true INSERTs in Supabase SQL Editor; deferred until Phase 3 frontend can prove it via supabase-js
 - [State coverage before ranking](feedback_state_coverage_before_ranking.md) — for any "top N / most followers" answer, report N-of-M measured first; a gap sorts like a zero (2026-09-30: top-5 over 53 of 338 missed 50 Cent/Armin)
+- [Founder contractor pay](project_founder_contractor_pay.md) — founders bill each event they work as contractors (booking tool → Contractors bill, 276/277) so profit isn't inflated; Berky 1099 'due'
