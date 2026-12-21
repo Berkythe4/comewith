@@ -981,13 +981,15 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
   Thu post + YouTube Premiere (Janelle + Keith). `RADIO_CADENCE` in `dashboard.html` is the list; titles are
   prefixed with the episode (`Ep11: ...`). Keith cut it from 12 on purpose - do not add steps back as tasks.
 - **Every episode's posts are planned by ONE planner, behind a tick-box confirm (2026-12-21).** `raSocialPlan()` builds
-  all 8 from `RADIO_SOCIAL_RUN` (poll, teaser [both], release [both], 3 Shorts, IG recap, YouTube recap);
+  all 5 from `RADIO_SOCIAL_RUN`: the release [both] = the Thu 3 PM YouTube Premiere + the IG post, 3 Shorts
+  [Keith], ONE shared Tuesday recap [both]. No pre-drop poll or teaser (Keith, 2026-12-21, 291: no capacity) -
+  don't add steps back;
   `raSocialExisting()` marks what is already on the calendar (same step for the episode, or same step on the same day
   under another number - a title belongs to its LONGEST step); `raSocialCreate()` re-checks at write time. "Plan a future
   episode" opens the checklist automatically; "Generate episode tasks" shows it under the tasks. Never add a third path.
 - **Janelle is listed first wherever she is listed** (Keith: she delivers content first): badges ◎J ▶K, owner text,
   legend, filter chips, the editor's owner rows, her items first in a calendar day, connector `owners`.
-- **A public posting is a Social Calendar CARD, not a task** (poll, Premiere teaser, 3 Shorts, recap). The
+- **A public posting is a Social Calendar CARD, not a task** (release, 3 Shorts, recap). The
   generator creates them from `RADIO_SOCIAL_RUN`, skipping any title that already exists, with the same titles
   265 seeded for Ep11-16. LEARNINGS §145.
 - **A milestone (the calendar grid) is a PUBLIC POSTING ONLY.** Production steps never get `milestone = true`.

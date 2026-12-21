@@ -1,3 +1,11 @@
+# Carryover - 2026-12-21 round 6 (episode = 5 posts - DESKTOP, Quick close)
+
+Shipped on `master`, deployed. Migration **291** (applied; backup `backup.social_posts_291`): Ep11-16 polls +
+Premiere teasers soft-deleted, the two Tuesday recaps merged into one shared item each, releases at Thu 3 PM.
+Planner now plans 5: release (= Premiere, both), 3 Shorts (Keith), recap (both). post_apply PASS, anon clean, 401s.
+
+---
+
 # Carryover - 2026-12-21 round 5 (episode posts auto-planned + Janelle first - DESKTOP, Quick close)
 
 Shipped on `master`, deployed (dashboard + social-mcp v11). No migration. Planning a new episode now opens
