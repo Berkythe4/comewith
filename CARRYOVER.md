@@ -1,3 +1,16 @@
+# Carryover - 2026-12-21 round 4 (YouTube = Keith, one co-owned episode item - DESKTOP, Quick close)
+
+Shipped on `master`, deployed. Migration **289** (applied), social-mcp **v10**, sc-connect **v46**. post_apply PASS,
+anon sweep clean, five financial views 401. LEARNINGS §159.
+- `co_owner_id`: a `both` item = YouTube/SC side (owner, Keith) + Instagram side (co-owner, Janelle). All YouTube = Keith.
+- Episode drop = ONE item: Ep11-16 "CWR EpN release" are both / K+J; Go live folds into it (`social_release_card()`).
+  First live run: SHOW 15 / Ep11 on 12-24 - check the release item gets the note + link and no 📻 card appears.
+- Past 📻 cards -> youtube / video / Keith. Radio run generator now also plans the release item.
+- **Waiting on Keith:** merge the same-Tuesday recaps (IG carousel + YouTube Posts-tab, Ep11-16 = 6 pairs) into one
+  co-owned item each? Not done.
+
+---
+
 # Carryover - 2026-12-21 round 3 (SOCIAL CALENDAR v3 - DESKTOP, Quick close)
 
 **Shipped on `master`, deployed.** Migration **288** (applied + recorded; NOTE another session applied **286-287**

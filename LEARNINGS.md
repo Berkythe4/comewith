@@ -3591,3 +3591,14 @@ the same date. So `gigMoney()` values a gig (fee, else invoiced, else paid) and 
 gig's event_date; only business costs use their own date. The rows come from the GIGS, not from the money - a list
 built from payments can never show what has not been paid, which is exactly the thing an artist is chasing.
 
+
+## Section 159 — Ownership follows the platform; one item may have two owners (2026-12-21)
+
+Keith: "keep YouTube and IG distinct because I own YT ... for posting an episode there is a YT/SC post and an IG
+post, so if it's one item on the calendar we are both owners." So a two-platform item is not "owned by whoever
+made it": `owner_id` is its YouTube / SoundCloud side (always Keith) and `co_owner_id` its Instagram side. That
+keeps the platforms distinct on the badge (▶K ◎J) while the calendar shows one entry. The episode drop used to
+be TWO entries (Janelle's planned IG release + the 📻 card Go live inserted); the card's two creators (SQL + TS)
+now call one SQL function that folds into the planned item, so there is a single copy of the rule as well as a
+single entry. History was retagged (📻 cards = the YouTube side) but never merged: posted items keep their
+own results. Same-day recaps (IG carousel + YouTube Posts-tab) were left as two items pending Keith's word.

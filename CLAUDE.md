@@ -569,6 +569,12 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
   owner only, never at `posted`, and at approved/scheduled only with `keith_approved: true` + a reason - which also
   bells the owner. Every change adds a Claude note and logs old -> new. Claude sets the flag ONLY after Keith agreed
   that exact move in chat. Never widen it to stage, account, captions or results. LEARNINGS §158.
+- **YouTube is Keith's; one item on two platforms has two owners (Keith, 2026-12-21; 289).** Every
+  `platform = 'youtube'` post is owned by Keith (asserted in 289). Keep YouTube and Instagram DISTINCT,
+  but where the same thing goes out on both the same day, make it ONE `both` item: `owner_id` = the
+  YouTube / SoundCloud side (Keith), `co_owner_id` = the Instagram side (default Janelle). Badges render
+  per platform (▶K ◎J); owner filters, Approve and the connector's bells cover both owners. Only `both`
+  has a co-owner - a single-platform save clears it. LEARNINGS §159.
 - **Platform + owner (288):** `social_posts.platform` is instagram / youtube / both; formats follow it (YouTube:
   short / video / community; IG: reel / carousel / story / post). New-post owner default: YouTube or both -> Keith
   (`profiles.is_owner`), Instagram -> Janelle - in the editor AND the connector. Badges K/J/M come from
@@ -580,10 +586,12 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - **The secret is the URL path segment** (`/functions/v1/social-mcp/<SOCIAL_MCP_SECRET>`,
   deployed `verify_jwt = false`). It lives in the desktop `.env` and as a Supabase
   secret, never in git. Rotating it = set a new secret + re-add the connector in claude.ai.
-- **The radio release card is created in TWO places** — `radio_publish_station()` (SQL,
-  scheduled go-live, 220) and `sc-connect` finalize (`radio_post.ts`, manual Go live).
-  Both set `phase radio / account come_with / format reel`. Change one, change the other;
-  `radio_post.test.ts` checks both. Nothing auto-creates a recap.
+- **The episode's calendar item is ONE rule since 289: `social_release_card()`**, called by
+  `radio_publish_station()` (scheduled go-live) AND `sc-connect` finalize (manual Go live, via rpc).
+  It folds the drop into the planned "CWR EpN release" item (station_id, else that title within 10
+  days) - platform both, Keith + Janelle, link + a note - and only creates the item when none is
+  planned. Never add a second insert in either path; `radio_post.test.ts` checks. Nothing
+  auto-creates a recap.
 - **Bulk re-classification goes through a plan, by id** (`scripts/plan_social_reclassify.py`
   → a migration of per-id UPDATEs that each must hit 1 live row, with checksum asserts
   on caption/stage/date/owner and on deleted rows). 219 is the worked example.
