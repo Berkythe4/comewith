@@ -1177,6 +1177,10 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
   the default is `exempt`. It is still recorded per payee with the reason in
   `tax_1099_note`, and the W-9 is filed on the event (Files -> W-9 / Tax, vendor set).
   Emmy Adelle Music LLC is the worked example. LEARNINGS §123.
+- **A founder who works an event is paid as a CONTRACTOR for that event (Keith, 2026-12-21).** They bill Come With
+  from the booking tool (an invoice to Come With -> one Contractors bill on the event, 276), so founder labour is a
+  cost on the event and never inflates Come With's profit. Berky's actor is `tax_1099_status = 'due'` on that basis.
+  Do not book founder event work as an owner draw, and do not leave it unbilled.
 - **Never seed a payment rail as an actor.** `Venmo`, `Sq *`, `Ubr `, `In *` and the
   like are statement descriptors describing how money moved, not who received it. One
   actor per rail silently merges unrelated payees. LEARNINGS §31.
