@@ -480,6 +480,11 @@ imported; 248 had to merge them. LEARNINGS §122.
   pays the invoice; "Not received" writes the dispute onto the expense. A contractor confirms receipt. Such an invoice is
   never netted against the booking's payments (the client paid Come With, not the artist). The ledger rule there is a
   copy of `ledgerForSeries()` - change both.
+- **Being on a Come With lineup MAKES the booking (283).** A trigger on `event_participants` (any artist with a login, not
+  `guest`) creates it (`external_ref 'cw:<event>'`, fee = `ep.fee`, set times, venue, status from the event); later lineup /
+  event edits overwrite a field only while it still holds Come With's last value, so an artist's own edit wins. Off the lineup
+  = an unplayed booking is cancelled, never deleted. Those triggers swallow their own errors: they must never fail a dashboard
+  write. Editing a `dj_contacts` row rewrites the `promoter_*` / `venue_name` snapshot on that artist's bookings.
 - **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and
   in the booking tool; an artist's own booking opens the booking.
 - **An invoice's payments are recorded AGAINST it (282, `dj_booking_payments.invoice_id`)**: confirmed payments linked to it,

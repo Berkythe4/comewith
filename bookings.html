@@ -279,7 +279,7 @@
     </section>
 
     <section id="t-contacts" class="hidden">
-      <div class="toolbar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctRole" style="width:auto"><option value="">Everyone</option></select><span style="flex:1"></span><button class="btn pri sm" id="ctNew">+ New contact</button></div>
+      <div class="toolbar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctKind" style="width:auto"><option value="">All contacts</option><option value="person">People</option><option value="company">Companies</option><option value="venue">Venues</option></select><select id="ctRole" style="width:auto"><option value="">Every role</option></select><span style="flex:1"></span><button class="btn pri sm" id="ctNew">+ New contact</button></div>
       <div id="ctList"></div>
     </section>
 
@@ -531,6 +531,8 @@ const msg = (el, text, ok) => { $(el).className = ok ? 'ok' : 'err'; $(el).textC
 let toastT; function toast(text, bad) { const t = $('toast'); t.textContent = text; t.classList.toggle('bad', !!bad); t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
 const igUrl = (h) => { h = String(h || '').trim(); if (!h) return ''; return /^https?:/i.test(h) ? h : 'https://instagram.com/' + h.replace(/^@/, ''); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// The agreed fee and what was invoiced should agree; say so when they don't (it's usually a typo or a changed deal).
+const feeMismatch = (b) => b.fee != null && b.billed != null && Math.abs(Number(b.fee) - Number(b.billed)) > 0.005 ? `Fee is ${D.fmtMoney(b.fee)} but you invoiced ${D.fmtMoney(b.billed)}` : '';
 const ROLES = ['promoter', 'venue', 'agent', 'manager', 'artist', 'other'];
 const STATUS_LABEL = { inquiry: 'Inquiry', hold: 'Hold', confirmed: 'Confirmed', played: 'Played', declined: 'Declined', cancelled: 'Cancelled' };
 const STATUS_COLOR = { inquiry: 'var(--sky)', hold: 'var(--amber)', confirmed: 'var(--lime)', played: 'var(--hot)', declined: '#666', cancelled: '#666' };
@@ -876,10 +878,11 @@ function rowHtml(b, yr) {
   const money = a == null ? `<div class="sub">fee not set${p ? ' · ' + D.fmtMoney(p) + ' in' : ''}</div>` : a === 0 ? `<div class="sub">${/own event/i.test(b.notes || '') ? 'own event' : '$0'}</div>`
     : `<div class="big">${D.fmtMoney(a)}</div>${b.fee == null ? '<div class="sub">invoiced</div>' : ''}<div class="sub">${b.status === 'played' ? (bal > 0 ? `<span style="color:var(--hot)">${D.fmtMoney(bal)} owed</span>` : 'paid ✓') : p ? D.fmtMoney(p) + ' in' : ''}</div>`;
   const inv = S.invoices.filter((i) => i.booking_id === b.id && i.status !== 'void');
+  const mm = feeMismatch(b);
   return `<div class="srow" data-open="${b.id}">${dateBox(b.event_date, yr)}
     <div><div class="t">${esc(title(b))}</div>
       <div class="s">${engPill(b)}${esc([where(b), w].filter(Boolean).join(' · '))}${b.set_start ? ' · ' + fmtT(b.set_start) : ''}
-      ${b.source === 'request' && b.status === 'inquiry' ? ' <span class="pill req">From your profile</span>' : ''}${b.is_public ? ' <span class="pill pub">On profile</span>' : ''}${inv.length ? ` <span class="pill mint">${inv.length > 1 ? inv.length + ' invoices' : inv[0].status === 'paid' ? 'Invoice paid' : inv[0].status === 'draft' ? 'Invoice draft' : 'Invoiced'}</span>` : ''}</div></div>
+      ${b.source === 'request' && b.status === 'inquiry' ? ' <span class="pill req">From your profile</span>' : ''}${b.is_public ? ' <span class="pill pub">On profile</span>' : ''}${mm ? ` <span class="pill eng" title="${esc(mm)}">fee ≠ invoiced</span>` : ''}${inv.length ? ` <span class="pill mint">${inv.length > 1 ? inv.length + ' invoices' : inv[0].status === 'paid' ? 'Invoice paid' : inv[0].status === 'draft' ? 'Invoice draft' : 'Invoiced'}</span>` : ''}</div></div>
     <select data-status="${b.id}" title="Change status" style="border-left:3px solid ${STATUS_COLOR[b.status]}">${D.STATUSES.map((s) => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}</select>
     <div class="money">${money}</div></div>`;
 }
@@ -1121,6 +1124,7 @@ function renderPayments() {
   const p = paid(b), bal = D.balanceOf(b, p);
   const a = D.agreedOf(b);
   $('mBal').textContent = a == null ? `· ${D.fmtMoney(p)} received · fee not set` : a === 0 ? '· no fee' : `· ${D.fmtMoney(p)} received of ${D.fmtMoney(a)}${b.fee == null ? ' invoiced' : ''}${bal > 0 ? ` · ${D.fmtMoney(bal)} to go` : bal < 0 ? ` · ${D.fmtMoney(-bal)} over` : ' · paid in full'}`;
+  { const mm = feeMismatch(b); if (mm) $('mBal').textContent += ' · ⚠ ' + mm; }
   $('payRows').innerHTML = rows.length ? `<table><tbody>${rows.map((r) => { const fl = S.files.filter((f) => f.payment_id === r.id);
     if (r.cw_expense_id && r.confirmed_at === null) return `<tr><td colspan="6"><div class="pend-box"><b>Come With reports paying you ${D.fmtMoney(r.amount)}</b> on ${esc(fmtShort(r.paid_on))} · ${esc(r.method || '')}
       ${r.reference ? `<div class="small muted" style="margin-top:3px;white-space:pre-wrap">${esc(r.reference)}</div>` : ''}
@@ -1318,17 +1322,17 @@ $('cDel').onclick = async () => {
 };
 $('cBook').onclick = () => { const c = S.ct; $('cModal').classList.add('hidden'); openModal(null, c.kind === 'venue' ? { venue_contact_id: c.id } : { contact_id: c.id }); };
 $('ctNew').onclick = () => openContact(null);
-$('ctSearch').addEventListener('input', () => renderContacts()); $('ctRole').onchange = () => renderContacts();
+$('ctSearch').addEventListener('input', () => renderContacts()); $('ctRole').onchange = () => renderContacts(); $('ctKind').onchange = () => renderContacts();
 function renderContacts() {
-  const role = $('ctRole').value;
-  const list = D.searchContacts(S.contacts, $('ctSearch').value).filter((c) => !role || (c.roles || []).includes(role));
+  const role = $('ctRole').value, kind = $('ctKind').value;
+  const list = D.searchContacts(S.contacts, $('ctSearch').value).filter((c) => (!role || (c.roles || []).includes(role)) && (!kind || c.kind === kind));
   if (!S.contacts.length) { $('ctList').innerHTML = '<div class="card"><b>Your contact list is empty.</b> <span class="muted">Promoters, venues and agents you work with land here — add one now, or pick “Add as a new contact” when you enter who booked you.</span></div>'; return; }
   $('ctList').innerHTML = `<div class="list">${list.map((c) => {
     const bk = S.bookings.filter((b) => b.contact_id === c.id || b.venue_contact_id === c.id), got = bk.reduce((t, b) => t + paid(b), 0);
     const last = bk.map((b) => b.event_date).filter(Boolean).sort().pop();
     return `<div class="item" data-contact="${c.id}"><div class="datebox" style="font-size:1.3rem">${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</div>
       <div><div class="t">${esc(c.display_name)}${c.company && c.kind === 'person' ? `<span class="muted" style="font-weight:400"> · ${esc(c.company)}</span>` : ''}</div>
-      <div class="s">${(c.roles || []).map((r) => `<span class="pill">${esc(r)}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id ? ' <span class="pill mint">from Come With</span>' : ''} ${esc([c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div></div>
+      <div class="s">${(c.roles || []).map((r) => `<span class="pill">${esc(r)}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id || c.cw_venue_id ? ' <span class="pill mint">from Come With</span>' : ''} ${esc([c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div></div>
       <div class="r">${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) : ''}${last ? `<br>last ${esc(fmtShort(last))}` : ''}</div></div>`;
   }).join('') || '<div class="muted" style="padding:12px">Nobody matches.</div>'}</div>`;
 }
