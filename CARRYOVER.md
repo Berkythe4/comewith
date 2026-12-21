@@ -1,3 +1,12 @@
+# Carryover - 2026-12-21 round 5 (episode posts auto-planned + Janelle first - DESKTOP, Quick close)
+
+Shipped on `master`, deployed (dashboard + social-mcp v11). No migration. Planning a new episode now opens
+"📣 Social posts for EpN" (8 posts, all ticked, Janelle's first); Generate episode tasks shows the same list.
+New episodes take the weekly number (Ep14 after Ep13), not SHOW n. Ep11-16 are already seeded: the checklist
+shows them as "already on the calendar". Still waiting on Keith: merge same-Tuesday recaps into one item?
+
+---
+
 # Carryover - 2026-12-21 round 4 (YouTube = Keith, one co-owned episode item - DESKTOP, Quick close)
 
 Shipped on `master`, deployed. Migration **289** (applied), social-mcp **v10**, sc-connect **v46**. post_apply PASS,

@@ -976,6 +976,13 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
   Tue record + highlights / episode copy on the site (DJ), Wed render, upload + schedule the release (Keith),
   Thu post + YouTube Premiere (Janelle + Keith). `RADIO_CADENCE` in `dashboard.html` is the list; titles are
   prefixed with the episode (`Ep11: ...`). Keith cut it from 12 on purpose - do not add steps back as tasks.
+- **Every episode's posts are planned by ONE planner, behind a tick-box confirm (2026-12-21).** `raSocialPlan()` builds
+  all 8 from `RADIO_SOCIAL_RUN` (poll, teaser [both], release [both], 3 Shorts, IG recap, YouTube recap);
+  `raSocialExisting()` marks what is already on the calendar (same step for the episode, or same step on the same day
+  under another number - a title belongs to its LONGEST step); `raSocialCreate()` re-checks at write time. "Plan a future
+  episode" opens the checklist automatically; "Generate episode tasks" shows it under the tasks. Never add a third path.
+- **Janelle is listed first wherever she is listed** (Keith: she delivers content first): badges ◎J ▶K, owner text,
+  legend, filter chips, the editor's owner rows, her items first in a calendar day, connector `owners`.
 - **A public posting is a Social Calendar CARD, not a task** (poll, Premiere teaser, 3 Shorts, recap). The
   generator creates them from `RADIO_SOCIAL_RUN`, skipping any title that already exists, with the same titles
   265 seeded for Ep11-16. LEARNINGS §145.
