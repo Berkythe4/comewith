@@ -3477,3 +3477,46 @@ read as deleted in Google for four days while sitting on Keith's calendar. Fix (
 applied only after every calendar is read, and never to an id seen live anywhere; a dupe means two LIVE copies. Rule: a
 `cancelled` row from one source is evidence about that source only - it cannot outrank a live sighting elsewhere.
 Adding a calendar = `core.ts ALLOWED_CALENDARS` + a `planner_calendars` row (268 is the worked example).
+
+## Section 148 — An outside DJ's business lives beside Come With's books, never inside them (2026-12-20)
+
+The DJ booking tool (269-274) is the first time someone outside the team writes data into prod. Every DJ table
+(`dj_bookings`, payments, contacts, files, invoices, settings) is OWNER-only (`owner_user_id = auth.uid()`), writes also
+need `dj_is_artist()`, and all are anon-revoked and listed in the anon sweep. None is joined into `events`, the P&L or a
+KPI view: a DJ's fee is not Come With revenue, even when the gig was a Come With event (Keith's 2026 history, 271,
+carries `come_with_event_id` as a link, not as money). The tool is unlocked by an actor link (`actors.user_id`), not by
+role, so a DJ login stays `customer` and gets nothing else. Paid is derived from payments; a null fee is "not set".
+
+## Section 149 — An artist's contacts are their own; Come With's people are copied in, never browsed (2026-12-20)
+
+Keith asked for a contact list "based on our actor model" and to pick a back-end person (Andrew Krolikowski, a GUEST,
+not an actor) as who booked him. Giving artists a read on `actors`/`guests` would hand every outside DJ Come With's
+customer list. So `dj_contacts` copies the actor SHAPE but is owner-only, and the only door to Come With's people is
+`dj_search_cw_people()` (274): security definer, empty unless the caller is an artist AND `is_admin()`, 12 rows, name/
+email/phone/instagram. Picking one COPIES it into the artist's list with `cw_actor_id`/`cw_guest_id`; nothing writes
+back. The seed (273) keyed contacts on NAME, not email: Frick Frack BlackJack and JSD Drip share an inbox.
+
+## Section 150 — One invoice renderer for two products, shared by file list, not by copy (2026-12-20)
+
+Artist invoices (`dj-invoice`) needed the same PDF and totals as Come With's (`invoice-doc`). A copy of template.ts +
+pdf.ts would drift (the money maths already lives twice, in SQL and TS - §invoicing). Edge functions deploy one folder,
+so `deploy_edge_function.py` now reads an optional `shared.txt` (paths relative to supabase/functions, shipped under
+their basename, a missing file or a name collision fails the deploy). Change the template in invoice-doc and redeploy
+BOTH. The artist's name fills `biz_name`, so nothing prints "Come With" except the footer credit. Sending is the
+artist's button; the email is "<Artist> via Come With" from FROM_EMAIL with reply-to the artist.
+
+## Section 151 — "Link my Google Calendar" is a feed today, two-way later (2026-12-20)
+
+The planner's Google OAuth app is Internal (comewith.org accounts only), so an outside DJ cannot sign in with it, and a
+public app needs Google verification. `dj-calendar?t=<calendar_token>` serves the bookings as ICS (Google subscribes
+via `calendar.google.com/calendar/r?cid=webcal://...`, refreshes every few hours). It carries status, event, venue,
+times and the contact's name only - never fees, emails, phones or notes, because a calendar is shared and synced far
+more widely than the tool. The token is the credential and can be rotated. Two-way sync is parked behind verification.
+
+## Section 152 — Scripted planner changes go through block-planner with the `sb_secret` key (2026-12-20)
+
+To log the day's work on Keith's blocks, the legacy service_role JWT answered 401 from `block-planner`; the project's
+`type: secret` key (from `/api-keys?reveal=true`) is what the function compares against, and with it single actions
+run as the site owner. Use `assign` / `set_outcome` there - they rewrite the Google description through the engine
+(§132) - rather than inserting `planner_block_tasks` rows directly, which would leave Google stale until a sync.
+

@@ -1,6 +1,13 @@
-# Carryover - 2026-12-20 (DJ MVP: booking tool v1 live, beta Kristen London - DESKTOP, Quick Close)
+# Carryover - 2026-12-20 (DJ MVP: booking tool live 269-274, Kristen invited - DESKTOP, Full Close)
 
-**Closed 2026-12-20 on the DESKTOP.** Branch `dj-bookings` fast-forwarded to `master`, pushed, deployed.
+**Full close 2026-12-20 on the DESKTOP.** Nothing parked on a branch (dj-* branches all fast-forwarded into master).
+**Tomorrow's default:** Keith's signed-in pass of the booking tool (task 76f2acfa checklist), first invoice to himself,
+then Kristen's first use; then the radio search tool. Crate catalog: resume at step 3 (task f6b68dfb).
+**Kristen London's invite was SENT at the close** (Supabase invite, auth user a9c36aa1, linked to her actor, customer).
+That used 1 of the project's 2 auth emails/hour - Resend SMTP is still the fix before inviting more.
+LEARNINGS now ends at §152 (148-152 this session).
+
+**First closed 2026-12-20 on the DESKTOP (Quick).** Branch `dj-bookings` fast-forwarded to `master`, pushed, deployed.
 Edge fns deployed: `dj-booking-request` v1 (`--no-verify-jwt`), `dj-account` v1 (verify_jwt).
 
 ## Direction (Keith, 2026-12-20)

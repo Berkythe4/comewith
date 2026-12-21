@@ -207,6 +207,20 @@ preview — no build step required.
 
 ---
 
+## Current state — reconciled 2026-12-20 (DJ MVP: booking tool live, beta user invited)
+
+- 🎯 **Direction (Keith): the DJ MVP.** Tools in order: 1) bookings, 2) user-ready radio search, 3) flash drive /
+  Rekordbox catalog. Beta user Kristen London - **invited 2026-12-20** (login linked, customer role).
+- ✅ 269-274 booking tool (`bookings.html`): Home (editable public profile, profile strength, 12-month chart, Needs you,
+  Coming in, What fans see editor), grouped Bookings list (multi-select), calendar + ICS feed for Google, money, invoices
+  (create + email via `dj-invoice`), attach own invoice on a payment, files, contacts (own list; admins can copy from
+  Come With's actors + customers), CSV/XLSX import, "Book me" form on artist.html. Keith's 2026 history loaded (17, $3,261).
+  Dashboard: 🎧 My bookings header button; Artists → Booking tool login (master only).
+- 🟠 Crate catalog tool (flash drive): artists / comments & tags / duplicates done for Keith's drive; folder & genre in
+  progress; remixers, auto tags, ratings, then laptop export → rescan → import → desktop sync. Task f6b68dfb.
+- ⏳ Next: Keith's signed-in pass + first real invoice send (task 76f2acfa); Resend SMTP before more invites (2/hr cap);
+  then the radio search tool. Parked: two-way Google Calendar (needs a verified External OAuth app, §151).
+
 ## Current state — reconciled 2026-11-18 (DI #3 money final + impact report draft)
 
 - ✅ 249-255: DI #3 money final. The Signal minimum was missed, so Signal kept the deposit and no
