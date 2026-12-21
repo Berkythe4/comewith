@@ -610,17 +610,22 @@ document.addEventListener('click', (e) => {
 document.querySelectorAll('.modal').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) m.classList.add('hidden'); }));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const open = [...document.querySelectorAll('.modal:not(.hidden)')]; if (open.length) open[open.length - 1].classList.add('hidden'); } });
 function render() {
+  const billed = D.billedByBooking(S.invoices); for (const b of S.bookings) b.billed = billed[b.id] || null;
   ({ home: renderHome, bookings: renderList, calendar: renderCal, money: renderMoney, contacts: renderContacts, settings: renderSettings })[S.tab]?.();
 }
 const title = (b) => b.event_name || b.venue_name || b.promoter_name || b.promoter_company || 'Untitled';
 const where = (b) => [b.event_name && b.venue_name ? b.venue_name : '', b.city].filter(Boolean).join(' · ');
 const who = (b) => { const c = contactOf(b.contact_id); return c ? c.display_name : (b.promoter_name || b.promoter_company || ''); };
+// Who owes the money: whoever the gig's live invoice is billed to (a bill to Come With is owed by Come With, whoever booked
+// the night), else the booking's contact.
+const payer = (b) => { const i = S.invoices.filter((x) => x.booking_id === b.id && ['sent', 'paid'].includes(x.status)).sort((x, y) => (y.issue_date || '').localeCompare(x.issue_date || ''))[0]; return i ? (i.to_come_with ? 'Come With' : i.bill_to_name || who(b)) : who(b); };
 function feeLine(b) {
   const p = paid(b), bal = D.balanceOf(b, p);
-  if (b.fee == null) return p ? `fee not set · ${D.fmtMoney(p)} received` : 'fee not set';
-  if (Number(b.fee) === 0) return /own event/i.test(b.notes || '') ? 'own event · unpaid' : '$0';
-  if (b.status === 'played' && bal > 0) return `${D.fmtMoney(bal)} owed of ${D.fmtMoney(b.fee)}`;
-  return D.fmtMoney(b.fee) + (p && bal > 0 ? ` · ${D.fmtMoney(p)} in` : '');
+  const a = D.agreedOf(b), inv = b.fee == null && a != null ? ' invoiced' : '';
+  if (a == null) return p ? `fee not set · ${D.fmtMoney(p)} received` : 'fee not set';
+  if (a === 0) return /own event/i.test(b.notes || '') ? 'own event · unpaid' : '$0';
+  if (b.status === 'played' && bal > 0) return `${D.fmtMoney(bal)} owed of ${D.fmtMoney(a)}${inv}`;
+  return D.fmtMoney(a) + inv + (p && bal > 0 ? ` · ${D.fmtMoney(p)} in` : '');
 }
 const engPill = (b) => (b.engagement && b.engagement !== 'dj_set') ? `<span class="pill eng">${esc(D.engagementLabel(b.engagement))}</span> ` : '';
 const dateBox = (iso, yr) => { if (!iso) return '<div class="datebox"><span class="mo">TBD</span><span class="dd">—</span></div>'; const d = new Date(iso + 'T00:00:00'); return `<div class="datebox"><span class="mo">${d.toLocaleDateString('en-US', { month: 'short' })}</span><span class="dd">${d.getDate()}</span>${yr ? `<span class="yy">${d.getFullYear()}</span>` : ''}</div>`; };
@@ -799,7 +804,7 @@ function renderList() {
   $('bkList').innerHTML = groups.map((g) => {
     const rows = by[g.key];
     let tot = '';
-    if (g.key === 'upcoming') { const f = rows.reduce((s, b) => s + Math.max(0, (Number(b.fee) || 0) - paid(b)), 0); tot = f ? D.fmtMoney(f) + ' coming in' : ''; }
+    if (g.key === 'upcoming') { const f = rows.reduce((s, b) => s + Math.max(0, (D.agreedOf(b) || 0) - paid(b)), 0); tot = f ? D.fmtMoney(f) + ' coming in' : ''; }
     if (g.key === 'settle') { const o = rows.reduce((s, b) => s + Math.max(0, D.balanceOf(b, paid(b)) || 0), 0); tot = o ? D.fmtMoney(o) + ' owed' : ''; }
     let body = '', lastMo = '';
     const monthHeads = g.key === 'history' || g.key === 'upcoming' || g.key === 'closed';
@@ -815,8 +820,9 @@ function renderList() {
 }
 function rowHtml(b, yr) {
   const p = paid(b), bal = D.balanceOf(b, p), w = who(b);
-  const money = b.fee == null ? `<div class="sub">fee not set${p ? ' · ' + D.fmtMoney(p) + ' in' : ''}</div>` : Number(b.fee) === 0 ? `<div class="sub">${/own event/i.test(b.notes || '') ? 'own event' : '$0'}</div>`
-    : `<div class="big">${D.fmtMoney(b.fee)}</div><div class="sub">${b.status === 'played' ? (bal > 0 ? `<span style="color:var(--hot)">${D.fmtMoney(bal)} owed</span>` : 'paid ✓') : p ? D.fmtMoney(p) + ' in' : ''}</div>`;
+  const a = D.agreedOf(b);
+  const money = a == null ? `<div class="sub">fee not set${p ? ' · ' + D.fmtMoney(p) + ' in' : ''}</div>` : a === 0 ? `<div class="sub">${/own event/i.test(b.notes || '') ? 'own event' : '$0'}</div>`
+    : `<div class="big">${D.fmtMoney(a)}</div>${b.fee == null ? '<div class="sub">invoiced</div>' : ''}<div class="sub">${b.status === 'played' ? (bal > 0 ? `<span style="color:var(--hot)">${D.fmtMoney(bal)} owed</span>` : 'paid ✓') : p ? D.fmtMoney(p) + ' in' : ''}</div>`;
   const inv = S.invoices.filter((i) => i.booking_id === b.id && i.status !== 'void');
   return `<div class="srow" data-open="${b.id}">${dateBox(b.event_date, yr)}
     <div><div class="t">${esc(title(b))}</div>
@@ -869,9 +875,9 @@ $('calToday').onclick = () => { S.cal = null; renderCal(); };
 
 // ------------------------------------------------------------------ money + invoices list
 function table(rows, withStatus) {
-  return `<table><thead><tr><th>Date</th><th>Event / venue</th><th>Contact</th>${withStatus ? '<th>Status</th>' : ''}<th class="num">Fee</th><th class="num">Owed</th></tr></thead><tbody>${rows.map((b) => {
+  return `<table><thead><tr><th>Date</th><th>Event / venue</th><th>Who pays</th>${withStatus ? '<th>Status</th>' : ''}<th class="num">Fee</th><th class="num">Owed</th></tr></thead><tbody>${rows.map((b) => {
     const bal = D.balanceOf(b, paid(b));
-    return `<tr class="click" data-open="${b.id}"><td>${esc(fmtShort(b.event_date))}</td><td>${engPill(b)}${esc(title(b))}${b.event_name && b.venue_name ? '<span class="muted"> · ' + esc(b.venue_name) + '</span>' : ''}</td><td>${esc(who(b))}</td>${withStatus ? `<td>${STATUS_LABEL[b.status]}</td>` : ''}<td class="num">${b.fee == null ? '<span class="muted">not set</span>' : D.fmtMoney(b.fee)}</td><td class="num">${bal == null ? '—' : bal > 0 ? D.fmtMoney(bal) : '<span class="muted">0</span>'}</td></tr>`;
+    return `<tr class="click" data-open="${b.id}"><td>${esc(fmtShort(b.event_date))}</td><td>${engPill(b)}${esc(title(b))}${b.event_name && b.venue_name ? '<span class="muted"> · ' + esc(b.venue_name) + '</span>' : ''}</td><td>${esc(payer(b))}</td>${withStatus ? `<td>${STATUS_LABEL[b.status]}</td>` : ''}<td class="num">${D.agreedOf(b) == null ? '<span class="muted">not set</span>' : D.fmtMoney(D.agreedOf(b)) + (b.fee == null ? ' <span class="muted">invoiced</span>' : '')}</td><td class="num">${bal == null ? '—' : bal > 0 ? D.fmtMoney(bal) : '<span class="muted">0</span>'}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
 // A bill to Come With is paid by Come With (276), never by the booking's client: its paid state comes from
@@ -1027,7 +1033,8 @@ function openModal(b, preset) {
 function renderPayments() {
   const b = S.editing, rows = S.payments.filter((p) => p.booking_id === b.id).sort((x, y) => x.paid_on.localeCompare(y.paid_on));
   const p = paid(b), bal = D.balanceOf(b, p);
-  $('mBal').textContent = b.fee == null ? `· ${D.fmtMoney(p)} received · fee not set` : Number(b.fee) === 0 ? '· no fee' : `· ${D.fmtMoney(p)} of ${D.fmtMoney(b.fee)} received${bal > 0 ? ` · ${D.fmtMoney(bal)} to go` : bal < 0 ? ` · ${D.fmtMoney(-bal)} over` : ' · paid in full'}`;
+  const a = D.agreedOf(b);
+  $('mBal').textContent = a == null ? `· ${D.fmtMoney(p)} received · fee not set` : a === 0 ? '· no fee' : `· ${D.fmtMoney(p)} of ${D.fmtMoney(a)}${b.fee == null ? ' invoiced' : ''} received${bal > 0 ? ` · ${D.fmtMoney(bal)} to go` : bal < 0 ? ` · ${D.fmtMoney(-bal)} over` : ' · paid in full'}`;
   $('payRows').innerHTML = rows.length ? `<table><tbody>${rows.map((r) => { const fl = S.files.filter((f) => f.payment_id === r.id);
     return `<tr><td>${esc(fmtShort(r.paid_on))}</td><td>${esc(r.kind)}</td><td>${esc(r.method || '')}</td><td>${fl.map((f) => `<a data-dl="${f.id}" title="${esc(f.file_name)}">📎 ${esc(f.kind)}</a>`).join(' ')}</td><td class="num">${D.fmtMoney(r.amount)}</td><td class="num"><button class="btn ghost sm" data-delpay="${r.id}">Remove</button></td></tr>`; }).join('')}</tbody></table>` : '<div class="muted small">No payments yet.</div>';
 }

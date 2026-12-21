@@ -184,3 +184,25 @@ test('fanCandidates: hidden Come With gigs, own bookings, unannounced events loc
   const c = D.fanCandidates(bookings, shown, eventGigs);
   assert.deepEqual(c.map((x) => [x.id, x.can]), [['B3', false], ['B1', true], ['E2', true]]);
 });
+
+test('an invoice counts as owed when no fee was set (agreedOf / billedByBooking)', () => {
+  const invoices = [
+    { booking_id: 'r', status: 'sent', lines: [{ qty: 1, unit_price: 200 }] },
+    { booking_id: 'v', status: 'sent', lines: [{ qty: 1, unit_price: 100 }] },
+    { booking_id: 'v', status: 'void', lines: [{ qty: 1, unit_price: 999 }] },
+    { booking_id: 'v', status: 'draft', lines: [{ qty: 1, unit_price: 50 }] },
+  ];
+  const billed = D.billedByBooking(invoices);
+  assert.deepEqual(billed, { r: 200, v: 100 });
+  const bookings = [
+    { id: 'r', status: 'played', fee: null, event_date: '2026-10-31', billed: billed.r },
+    { id: 'v', status: 'played', fee: null, event_date: '2026-10-30', billed: billed.v },
+    { id: 'f', status: 'played', fee: 100, event_date: '2026-08-16', billed: 999 }, // the agreed fee wins over invoices
+  ];
+  const payments = [{ booking_id: 'f', amount: 100, paid_on: '2026-09-08' }];
+  const t = D.yearTotals(bookings, payments, 2026);
+  assert.equal(t.outstanding, 300);
+  assert.equal(t.owedCount, 2);
+  assert.equal(D.stageOf(bookings[2], 100), 'paid');
+  assert.equal(D.agreedOf({ fee: null, billed: null }), null); // nothing agreed, nothing billed: still "not set"
+});

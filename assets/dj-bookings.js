@@ -5,6 +5,10 @@
 // Rules:
 //  * "Paid" is DERIVED: a played gig whose payments reach its fee. Never a stored status.
 //  * A null fee is "not set", never $0. Totals report how many gigs had no fee instead of counting zero.
+//  * What a gig is WORTH is agreedOf(b): the fee if one was agreed, else what was actually invoiced for it
+//    (b.billed = live sent/paid invoice totals, attached by the page from dj_invoices). Every money figure
+//    (owed, booked, coming in, settle/paid) reads agreedOf, never b.fee directly, so an invoice counts the
+//    moment it is sent - the back end's rule that a bill is a receivable until it is settled.
 //  * Import never guesses a date: a row whose date cannot be read is HELD and listed, not imported.
 
 export const STATUSES = ['inquiry', 'hold', 'confirmed', 'played', 'declined', 'cancelled'];
@@ -18,6 +22,17 @@ export const STAGES = [
 ];
 
 const num = (v) => (v == null || v === '' ? null : Number(v));
+export const agreedOf = (b) => { const f = num(b && b.fee); if (f != null) return f; const v = num(b && b.billed); return v ? v : null; };
+// Totals of each booking's live invoices (sent or paid; drafts and voids are not a claim on anyone).
+export function billedByBooking(invoices) {
+  const out = {};
+  for (const i of invoices || []) {
+    if (!i.booking_id || i.deleted_at || !['sent', 'paid'].includes(i.status)) continue;
+    const t = (i.lines || []).reduce((s, l) => s + Math.round((Number(l.qty) || 0) * (Number(l.unit_price) || 0) * 100) / 100, 0);
+    out[i.booking_id] = Math.round(((out[i.booking_id] || 0) + t) * 100) / 100;
+  }
+  return out;
+}
 
 export function paidOf(bookingId, payments) {
   let s = 0;
@@ -26,7 +41,7 @@ export function paidOf(bookingId, payments) {
 }
 
 export function balanceOf(b, paid) {
-  const fee = num(b.fee);
+  const fee = agreedOf(b);
   if (fee == null) return null;
   return Math.round((fee - (paid || 0)) * 100) / 100;
 }
@@ -49,7 +64,7 @@ export function yearTotals(bookings, payments, year) {
   for (const b of live) {
     if (!['confirmed', 'played'].includes(b.status)) continue;
     if (inYear(b.event_date)) {
-      if (num(b.fee) == null) noFee++; else { booked += Number(b.fee); bookedCount++; }
+      const a = agreedOf(b); if (a == null) noFee++; else { booked += a; bookedCount++; }
     }
     if (b.status === 'played') {
       const bal = balanceOf(b, paidOf(b.id, payments));
@@ -279,10 +294,10 @@ export function homeStats(bookings, payments, today) {
     if (b.status === 'inquiry') needs.push({ b, kind: 'reply', rank: 0, text: b.source === 'request' ? 'New request from your profile — reply' : 'Inquiry waiting on you' });
     else if (b.status === 'confirmed' && b.event_date && b.event_date < today) needs.push({ b, kind: 'mark', rank: 1, text: 'Already happened — mark it played' });
     else if (b.status === 'played' && bal != null && bal > 0) needs.push({ b, kind: 'owed', rank: 2, text: `${fmtMoney(bal)} still owed` });
-    else if (b.status === 'played' && b.fee == null) needs.push({ b, kind: 'fee', rank: 3, text: 'Played — record what you were paid' });
+    else if (b.status === 'played' && agreedOf(b) == null) needs.push({ b, kind: 'fee', rank: 3, text: 'Played — record what you were paid' });
     else if (b.status === 'confirmed' && b.deposit_due && b.deposit_amount && paid < Number(b.deposit_amount) && daysBetween(today, b.deposit_due) <= 7)
       needs.push({ b, kind: 'deposit', rank: 3, text: `Deposit ${fmtMoney(b.deposit_amount)} due ${b.deposit_due < today ? 'and late' : 'soon'}` });
-    else if (b.status === 'confirmed' && b.event_date && b.event_date >= today && b.fee == null) needs.push({ b, kind: 'fee', rank: 4, text: 'No fee agreed yet' });
+    else if (b.status === 'confirmed' && b.event_date && b.event_date >= today && agreedOf(b) == null) needs.push({ b, kind: 'fee', rank: 4, text: 'No fee agreed yet' });
   }
   needs.sort((x, y) => x.rank - y.rank || String(x.b.event_date || '').localeCompare(String(y.b.event_date || '')));
 
@@ -325,10 +340,11 @@ export function futureEarnings(bookings, payments, today) {
   for (const b of (bookings || []).filter((x) => !x.deleted_at && x.event_date && x.event_date >= today)) {
     const live = ['confirmed', 'hold', 'inquiry'].includes(b.status);
     if (!live) continue;
-    if (b.fee == null) { if (b.status === 'confirmed') noFee++; continue; }
-    const left = Math.max(0, Number(b.fee) - paidOf(b.id, payments));
-    if (b.status === 'confirmed') { confirmed += left; if (Number(b.fee) > 0) confirmedCount++; }
-    else { pending += Number(b.fee); pendingCount++; }
+    const a = agreedOf(b);
+    if (a == null) { if (b.status === 'confirmed') noFee++; continue; }
+    const left = Math.max(0, a - paidOf(b.id, payments));
+    if (b.status === 'confirmed') { confirmed += left; if (a > 0) confirmedCount++; }
+    else { pending += a; pendingCount++; }
   }
   const r = (x) => Math.round(x * 100) / 100;
   return { confirmed: r(confirmed), confirmedCount, pending: r(pending), pendingCount, noFee };
@@ -347,7 +363,7 @@ export function groupOf(b, paid, today) {
   if (b.status === 'inquiry' || b.status === 'hold') return 'reply';
   if (b.status === 'confirmed') return b.event_date && b.event_date < today ? 'settle' : 'upcoming';
   const bal = balanceOf(b, paid);
-  return b.fee == null || (bal != null && bal > 0) ? 'settle' : 'history';
+  return agreedOf(b) == null || (bal != null && bal > 0) ? 'settle' : 'history';
 }
 
 // Invoice arithmetic - mirrors invoice-doc/template.ts computeTotals() for what the artist tool can make
