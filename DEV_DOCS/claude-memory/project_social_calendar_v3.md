@@ -18,4 +18,4 @@ Shipped and live 2026-12-21 (migration 288, social-mcp v9, commit 8624c71). Buil
 - 289 (same day, Keith): YouTube is Keith's (all YT posts); a 'both' item = ONE entry with two owners (owner = YouTube/SC side Keith, co_owner_id = IG side Janelle). Episode drop is one item: social_release_card() folds Go live into the planned 'CWR EpN release'. Open question to Keith: merge same-day recaps into one item.
 
 **Why:** Keith uploads every IG reel as a YouTube Short and wanted Claude to make schedule fixes he approves in chat.
-**How to apply:** live tests `scripts/e2e_social_v3.py` + `scripts/e2e_social_mcp.py`. The radio release (📻 SHOW n) cards default to instagram - Keith may want them retagged (asked in the 12-21 report).
+**How to apply:** live tests `scripts/e2e_social_v3.py` + `scripts/e2e_social_mcp.py`. Past 📻 SHOW n cards were retagged youtube/video/Keith in 289.
