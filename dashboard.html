@@ -2847,14 +2847,20 @@ function socialOwnerKeyOf(person) {
   for (const k of Object.keys(SOCIAL_OWNER_EMAIL)) if (SOCIAL_OWNER_EMAIL[k] === e) return k;
   return 'other';
 }
-const socialOwnerKey = (p) => p.owner_id ? socialOwnerKeyOf(p.owner || (socialPeople || []).find(x => x.id === p.owner_id) || {}) : 'none';
-function socialOwnerBadge(p) {
-  const k = socialOwnerKey(p);
+const socialPersonOf = (id, emb) => emb || (socialPeople || []).find(x => x.id === id) || {};
+const socialOwnerKey = (p) => p.owner_id ? socialOwnerKeyOf(socialPersonOf(p.owner_id, p.owner)) : 'none';
+// 289: a 'both' post is ONE item with two owners - owner_id is the YouTube / SC
+// side (Keith owns YouTube), co_owner_id the Instagram side.
+const socialCoOwnerKey = (p) => p.co_owner_id ? socialOwnerKeyOf(socialPersonOf(p.co_owner_id, p.co_owner)) : 'none';
+const socialOwnerKeys = (p) => { const a = [socialOwnerKey(p)], c = socialCoOwnerKey(p); if (c !== 'none' && a.indexOf(c) < 0) a.push(c); return a; };
+function socialBadgeFor(k, person, side) {
   if (k === 'none') return '';
-  const name = p.owner ? (p.owner.full_name || p.owner.email || '') : '';
+  const name = person ? (person.full_name || person.email || '') : '';
   const ini = k === 'other' ? (name || '?').trim().charAt(0).toUpperCase() : SOCIAL_OWNER_LABEL[k].charAt(0);
-  return '<span class="sp-ob ob-' + k + '" title="Owner: ' + escapeHtml(name || SOCIAL_OWNER_LABEL[k]) + '">' + escapeHtml(ini) + '</span>';
+  return '<span class="sp-ob ob-' + k + '" title="' + (side ? side + ' owner: ' : 'Owner: ') + escapeHtml(name || SOCIAL_OWNER_LABEL[k]) + '">' + escapeHtml(ini) + '</span>';
 }
+const socialOwnerBadge = (p) => socialBadgeFor(socialOwnerKey(p), p.owner, (p.platform === 'both') ? 'YouTube / SC' : '');
+const socialCoOwnerBadge = (p) => socialBadgeFor(socialCoOwnerKey(p), p.co_owner, 'Instagram');
 function socialPlatChips(p, compact) {
   const pl = p.platform || 'instagram';
   const yt = '<span class="sp-plat yt" title="YouTube">\u25B6' + (compact ? '' : ' YouTube') + '</span>';
@@ -2863,7 +2869,14 @@ function socialPlatChips(p, compact) {
 }
 const socialHasAsset = (p) => !!(p.asset_url || p.asset_path);
 const socialAssetChip = (p) => socialHasAsset(p) ? '<span class="sp-asset" title="Asset attached' + (p.asset_attached_at ? ' ' + escapeHtml(new Date(p.asset_attached_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : '') + '">\uD83D\uDCCE</span>' : '';
-const socialBadges = (p, compact) => socialPlatChips(p, compact) + socialOwnerBadge(p) + socialAssetChip(p);
+// On a 'both' item each platform carries its own owner: ▶K ◎J.
+function socialBadges(p, compact) {
+  if ((p.platform || 'instagram') !== 'both') return socialPlatChips(p, compact) + socialOwnerBadge(p) + socialAssetChip(p);
+  const yt = '<span class="sp-plat yt" title="YouTube / SoundCloud">\u25B6' + (compact ? '' : ' YouTube') + '</span>';
+  const ig = '<span class="sp-plat ig" title="Instagram">\u25CE' + (compact ? '' : ' Instagram') + '</span>';
+  return yt + socialOwnerBadge(p) + ig + socialCoOwnerBadge(p) + socialAssetChip(p);
+}
+const socialOwnersText = (p) => [p.owner && (p.owner.full_name || p.owner.email), p.co_owner && (p.co_owner.full_name || p.co_owner.email)].filter(Boolean).join(' + ');
 const SOCIAL_LEGEND = '<span class="sp-legend li-sub"><span><span class="sp-plat yt">\u25B6 YouTube</span><span class="sp-plat ig">\u25CE Instagram</span></span>' +
   '<span><span class="sp-ob ob-keith">K</span>Keith</span><span><span class="sp-ob ob-janelle">J</span>Janelle</span><span><span class="sp-ob ob-martin">M</span>Martin</span></span>';
 const SOCIAL_PHASES = ['awareness', 'sponsors', 'radio', 'convert', 'event', 'post', 'general'];
@@ -2913,7 +2926,7 @@ async function loadSocialCalendar() {
   $('social-state').innerHTML = '';
   $('socialBody').innerHTML = '<div class="placeholder">Loading posts…</div>';
   const { data, error } = await sb.from('social_posts')
-    .select('*, owner:profiles!owner_id(full_name,email,is_owner), event:events!event_id(name), notes:social_post_notes(count)')
+    .select('*, owner:profiles!owner_id(full_name,email,is_owner), co_owner:profiles!co_owner_id(full_name,email,is_owner), event:events!event_id(name), notes:social_post_notes(count)')
     .is('deleted_at', null)
     .order('scheduled_for', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false });
@@ -2936,7 +2949,7 @@ function socialFiltered() {
     any(s.fPhase, p.phase || 'general') &&
     any(s.fAccount, p.account || 'come_with') &&
     any(s.fPlatform, p.platform || 'instagram') &&
-    any(s.fOwner, socialOwnerKey(p)) &&
+    (!s.fOwner.length || socialOwnerKeys(p).some(k => s.fOwner.indexOf(k) >= 0)) &&
     any(s.fSeries, p.series || '__none') &&
     (!s.fChan.length || (p.channels || []).some(c => s.fChan.indexOf(c) >= 0)) &&
     (!ql || (p.title || '').toLowerCase().includes(ql)
@@ -3035,7 +3048,7 @@ function socialListHTML(posts) {
       ? ' <span title="' + SOCIAL_BOT_TITLE + '" aria-label="' + SOCIAL_BOT_TITLE + '">\ud83e\udd16</span>' : '';
     return '<tr class="' + ccPostBand(p) + '">' +
       '<td>' + ccTitle('sl:' + p.id, p.title || 'Untitled', p.link_url) + bot +
-        '<div>' + socialPlatChips(p) + socialAssetChip(p) + '</div>' +
+        '<div>' + socialBadges(p) + '</div>' +
         '<div class="li-sub">' + escapeHtml(when) + ev + '</div></td>' +
       '<td>' + ccSel('data-sp-field="stage" data-id="' + escapeHtml(p.id) + '"',
                      socialStageList(p.stage).map(k => [k, SOCIAL_STAGE_LABEL[k] || k]), p.stage,
@@ -3044,7 +3057,7 @@ function socialListHTML(posts) {
         escapeHtml(p.id) + '" value="' + escapeHtml((p.scheduled_for || '').slice(0, 10)) +
         '" title="When it goes out"></td>' +
       '<td>' + socialTagChips(p) + '</td>' +
-      '<td class="li-sub" style="white-space:nowrap;">' + (p.owner ? socialOwnerBadge(p) + escapeHtml(p.owner.full_name || p.owner.email) : '\u2014') + '</td>' +
+      '<td class="li-sub" style="white-space:nowrap;">' + (p.owner || p.co_owner ? socialOwnerBadge(p) + socialCoOwnerBadge(p) + escapeHtml(socialOwnersText(p)) : '\u2014') + '</td>' +
       '<td class="num">' + (social.noteCounts[p.id] || 0) + '</td>' +
       '<td class="cc-act"><button class="hub-mini" data-sc-edit="' + escapeHtml(p.id) +
         '" title="Brief, captions, asset, notes">Open \u2192</button></td></tr>';
@@ -3073,7 +3086,7 @@ function renderSocialFilters() {
   const nPhase = (k) => s.posts.filter(p => (p.phase || 'general') === k).length;
   const nAccount = (k) => s.posts.filter(p => (p.account || 'come_with') === k).length;
   const nPlatform = (k) => s.posts.filter(p => (p.platform || 'instagram') === k).length;
-  const nOwner = (k) => s.posts.filter(p => socialOwnerKey(p) === k).length;
+  const nOwner = (k) => s.posts.filter(p => socialOwnerKeys(p).indexOf(k) >= 0).length;
   // Same as chip() but the label is HTML we built (a badge), not user text.
   const chipH = (grp, val, html, count, title) =>
     '<button class="ev-chip' + (s[grp].indexOf(val) >= 0 ? ' on' : '') + '"' +
@@ -3189,7 +3202,7 @@ async function renderSocialGrid(posts) {
   for (let i = 0; i < startDow; i++) cells.push('<div></div>');
   for (let d = 1; d <= days; d++) {
     const ds = `${socialCal.month}-${String(d).padStart(2, '0')}`;
-    const items = (byDay[ds] || []).slice(0, 5).map(p => `<div class="cal-chip" data-post="${p.id}" title="${escapeHtml(p.title || '')}" style="cursor:pointer;border-left-color:${p.posted_at ? '#2E8E72' : p.stage === 'scheduled' ? '#E0B84C' : 'var(--border-strong)'};">${p.posted_at ? '🟢' : p.stage === 'scheduled' ? '🟡' : '⚪'}${socialPlatChips(p, true)}${socialOwnerBadge(p)}${socialAssetChip(p)}${escapeHtml((p.title || 'post').slice(0, 22))}</div>`).join('');
+    const items = (byDay[ds] || []).slice(0, 5).map(p => `<div class="cal-chip" data-post="${p.id}" title="${escapeHtml(p.title || '')}" style="cursor:pointer;border-left-color:${p.posted_at ? '#2E8E72' : p.stage === 'scheduled' ? '#E0B84C' : 'var(--border-strong)'};">${p.posted_at ? '🟢' : p.stage === 'scheduled' ? '🟡' : '⚪'}${socialBadges(p, true)}${escapeHtml((p.title || 'post').slice(0, 22))}</div>`).join('');
     const more = (byDay[ds] || []).length > 5 ? `<div class="cal-more">+${byDay[ds].length - 5}</div>` : '';
     cells.push(`<div class="cal-cell${ds < today ? ' past' : ''}${ds === today ? ' today' : ''}"><div class="cal-dnum"><span>${d}</span></div>${items}${more}</div>`);
   }
@@ -3313,6 +3326,8 @@ async function openPostModal(post, opts) {
   // A new post's owner follows its platform (YouTube / both -> Keith, Instagram
   // -> Janelle) until somebody picks one; a seed's owner wins.
   const ownerCur = isNew ? (p.owner_id || socialOwnerIdFor(SOCIAL_OWNER_DEFAULT[platform])) : (p.owner_id || '');
+  // The Instagram side of a 'both' item (289). Defaults to Janelle.
+  const coCur = p.co_owner_id || (platform === 'both' ? socialOwnerIdFor('janelle') : '');
   const ownerList = (socialPeople || []).filter(pe => !pe.deleted_at || pe.id === ownerCur);
   // An owner outside the team list (role changed since) must still be the
   // selected value, or the next save would quietly unassign the post.
@@ -3355,7 +3370,8 @@ async function openPostModal(post, opts) {
         <div class="sp-btns" style="margin-top:0;"><select class="modal-input" name="stage" style="max-width:220px;">${stageOpts}</select>
         ${!isNew && SP_DRAFTABLE.indexOf(stage) >= 0 ? `<button type="button" class="hub-mini" data-sp-approve title="Save as Approved and notify the owner (🔔)">✅ Approve</button>` : ''}
         ${!isNew && stage !== 'posted' ? `<button type="button" class="hub-mini" data-sp-posted title="Save as Posted, stamped now">📤 Mark as posted</button>` : ''}</div></div>
-      <div><label class="modal-label">Owner</label>${spOwnerSeg(ownerCur)}<select class="modal-input" name="owner_id" style="margin-top:6px;" title="Anyone on the team">${ownerOpts}</select></div>
+      <div><label class="modal-label" id="spOwnerLbl">${platform === 'both' ? '\u25B6 YouTube / SC owner' : 'Owner'}</label>${spOwnerSeg(ownerCur)}<select class="modal-input" name="owner_id" style="margin-top:6px;" title="Anyone on the team">${ownerOpts}</select>
+        <div id="spCoOwnerRow" style="margin-top:10px;${platform === 'both' ? '' : 'display:none;'}"><label class="modal-label">\u25CE Instagram owner</label>${spOwnerSeg(coCur, 'co_owner_id')}<select class="modal-input" name="co_owner_id" style="margin-top:6px;">${'<option value="">— none —</option>' + ownerList.concat(coCur && !ownerList.some(pe => pe.id === coCur) ? [{ id: coCur, full_name: (p.co_owner && (p.co_owner.full_name || p.co_owner.email)) || 'Current owner' }] : []).map(pe => `<option value="${pe.id}" ${pe.id === coCur ? 'selected' : ''}>${escapeHtml(pe.full_name || pe.email)}</option>`).join('')}</select></div></div>
     </div>
     ${artistsKnown ? `<div class="modal-form-row"><label class="modal-label">Artists <span class="li-sub">(who this post is about - tag as many as are in it)</span></label>${artistPickDD(p.artist_ids || [])}</div>` : ''}
     <div class="modal-form-row" id="spResults" style="${stage === 'posted' ? '' : 'display:none;'}"><label class="modal-label">📈 Results</label>
@@ -3385,8 +3401,8 @@ function socialOwnerIdFor(key) {
   const pe = (socialPeople || []).find(x => !x.deleted_at && socialOwnerKeyOf(x) === key);
   return pe ? pe.id : '';
 }
-function spOwnerSeg(curId) {
-  return '<div class="sp-seg" data-sp-owner>' + SOCIAL_OWNERS.map(k => {
+function spOwnerSeg(curId, field) {
+  return '<div class="sp-seg" data-sp-owner="' + (field || 'owner_id') + '">' + SOCIAL_OWNERS.map(k => {
     const id = socialOwnerIdFor(k);
     if (!id) return '';
     const on = id === curId;
@@ -3395,9 +3411,11 @@ function spOwnerSeg(curId) {
   }).join('') + '</div>';
 }
 function spSyncOwnerSeg() {
-  const sel = document.querySelector('#kpiModalBody [name="owner_id"]'); if (!sel) return;
-  document.querySelectorAll('#kpiModalBody [data-sp-owner] button').forEach(b => {
-    const on = b.dataset.ownerId === sel.value; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on));
+  document.querySelectorAll('#kpiModalBody [data-sp-owner]').forEach(seg => {
+    const sel = document.querySelector('#kpiModalBody [name="' + seg.dataset.spOwner + '"]'); if (!sel) return;
+    seg.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.ownerId === sel.value; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on));
+    });
   });
 }
 function spAssetFileHtml(path) {
@@ -3466,12 +3484,12 @@ async function spOpenLinked(id) {
 }
 document.addEventListener('change', (e) => {
   if (e.target.matches('#kpiModalBody [data-sp-upload]')) { spUploadAsset(e.target); return; }
-  if (e.target.matches('#kpiModalBody [name="owner_id"]')) { if (social.editing) social.editing.ownerTouched = true; spSyncOwnerSeg(); }
+  if (e.target.matches('#kpiModalBody [name="owner_id"], #kpiModalBody [name="co_owner_id"]')) { if (social.editing) social.editing.ownerTouched = true; spSyncOwnerSeg(); }
 });
 document.addEventListener('click', (e) => {
   const ob = e.target.closest('#kpiModalBody [data-sp-owner] button');
   if (ob) {
-    const sel = document.querySelector('#kpiModalBody [name="owner_id"]');
+    const sel = document.querySelector('#kpiModalBody [name="' + (ob.closest('[data-sp-owner]').dataset.spOwner || 'owner_id') + '"]');
     if (sel) { sel.value = ob.dataset.ownerId; if (social.editing) social.editing.ownerTouched = true; spSyncOwnerSeg(); }
     return;
   }
@@ -3513,11 +3531,17 @@ document.addEventListener('click', (e) => {
       const list = SOCIAL_PLATFORM_FORMATS[sb2.dataset.val] || SOCIAL_FORMATS;
       const keep = list.indexOf(cur) >= 0 ? cur : '';
       if (fbox) fbox.innerHTML = spSeg('format', socialFormatList(sb2.dataset.val, keep), SOCIAL_FORMAT_LABEL, keep);
-      const ed = social.editing;
+      const ed = social.editing, both = sb2.dataset.val === 'both';
       if (ed && ed.isNew && !ed.ownerTouched) {
         const sel = $('kpiModalBody').querySelector('[name="owner_id"]'), id = socialOwnerIdFor(SOCIAL_OWNER_DEFAULT[sb2.dataset.val]);
-        if (sel && id) { sel.value = id; spSyncOwnerSeg(); }
+        if (sel && id) sel.value = id;
       }
+      // One item on both platforms = two owners; the IG side defaults to Janelle.
+      const coRow = $('spCoOwnerRow'), coSel = $('kpiModalBody').querySelector('[name="co_owner_id"]');
+      if (coRow) coRow.style.display = both ? '' : 'none';
+      if (both && coSel && !coSel.value) coSel.value = socialOwnerIdFor('janelle');
+      const lbl = $('spOwnerLbl'); if (lbl) lbl.textContent = both ? '\u25B6 YouTube / SC owner' : 'Owner';
+      spSyncOwnerSeg();
     }
     return;
   }
@@ -3677,6 +3701,9 @@ async function savePost(existing, onSaved, extra, seed) {
     scheduled_for: sf ? new Date(sf).toISOString() : null,
     owner_id: kpiVal('owner_id') || null,
   };
+  // Only a 'both' item has a second owner (its Instagram side).
+  patch.co_owner_id = patch.platform === 'both' ? (kpiVal('co_owner_id') || null) : null;
+  if (patch.co_owner_id && patch.co_owner_id === patch.owner_id) patch.co_owner_id = null;
   // Only when the Artists box was drawn - see openPostModal.
   if (document.querySelector('#kpiModalBody [data-artist-pickdd]')) patch.artist_ids = artistPickRead(existing && existing.artist_ids);
   if (extra.copy_status) patch.copy_status = extra.copy_status;
@@ -3706,10 +3733,10 @@ async function savePost(existing, onSaved, extra, seed) {
   if (extra.approve && existing) {
     await addPostNoteBody(existing.id, '— Approved —');
     // Notify the owner as saved - the Owner box may have just changed it.
-    if (patch.owner_id && patch.owner_id !== ME.id) {
-      await notify(patch.owner_id, 'approved', `Approved: ${title}`, 'Approved — ready to schedule.', 'post', existing.id);
-      toast('Approved — owner notified', 'ok');
-    } else toast(patch.owner_id ? 'Approved' : 'Approved (no owner to notify)', 'ok');
+    const toTell = [...new Set([patch.owner_id, patch.co_owner_id].filter(id => id && id !== ME.id))];
+    for (const uid of toTell) await notify(uid, 'approved', `Approved: ${title}`, 'Approved — ready to schedule.', 'post', existing.id);
+    if (toTell.length) toast(toTell.length > 1 ? 'Approved — both owners notified' : 'Approved — owner notified', 'ok');
+    else toast(patch.owner_id ? 'Approved' : 'Approved (no owner to notify)', 'ok');
   }
   closeKpi();
   if (onSaved) { await onSaved(); return; }
@@ -21456,6 +21483,9 @@ const RADIO_SOCIAL_RUN = [
   { off: 1, title: 'Short 1/3', dj: true, fmt: 'short', plat: 'youtube', ch: ['youtube'], brief: 'YouTube Short from the episode, linked to the full episode. Pick a drop or a transition with a named artist.' },
   { off: 2, title: 'Short 2/3', dj: true, fmt: 'short', plat: 'youtube', ch: ['youtube'], brief: 'YouTube Short from the episode, linked to the full episode.' },
   { off: 3, title: 'Short 3/3', dj: true, fmt: 'short', plat: 'youtube', ch: ['youtube'], brief: 'YouTube Short from the episode, linked to the full episode.' },
+  // ONE item for the drop itself (289): YouTube / SC is Keith's, the IG post Janelle's.
+  // Go live folds into it (social_release_card) instead of adding a second card.
+  { off: 0, at: '15:00', title: 'release', dj: true, fmt: 'reel', plat: 'both', ch: ['youtube', 'instagram'], brief: 'The episode drop: YouTube Premiere + SoundCloud (Keith) and the Instagram release post (Janelle). One item, two owners.' },
   { off: 5, title: 'recap (YouTube Posts tab)', fmt: 'community', plat: 'youtube', ch: ['youtube'], brief: 'YouTube Posts-tab recap, matching Janelle\'s IG Tuesday recap.' },
 ];
 
@@ -21523,6 +21553,8 @@ async function raRunAssignees() {
     const { data } = await sb.from('actors').select('id,display_name').eq('user_id', own.id).is('deleted_at', null);
     if ((data || []).length === 1) out.keith = data[0];
   }
+  const { data: janP } = await sb.from('profiles').select('id').eq('email', 'janelle@comewith.org').is('deleted_at', null).maybeSingle();
+  if (janP) out.janelleProfileId = janP.id;   // the IG side of a 'both' item (289)
   const { data: jan } = await sb.from('actors').select('id,display_name').eq('display_name', 'Janelle Sochet').is('deleted_at', null);
   if ((jan || []).length === 1) out.janelle = jan[0];
   return out;
@@ -21554,7 +21586,7 @@ async function raOpenGenWeek() {
   openKpi('🗓 Generate episode tasks', `${escapeHtml(raRunTag(pl))} · SHOW ${pl?.station_no ?? '—'} · anchored on the drop`, `
     <label class="modal-label">Drop day (Thursday, 3 PM Premiere)</label>
     <input class="modal-input" type="date" name="gw_drop" value="${drop}" data-ra-genweek-date style="max-width:200px;">
-    <div class="kpi-hint" style="margin:8px 0;">${RADIO_CADENCE.length} tasks land on the shared board, bucketed <strong>Radio</strong>, dated off this Thursday (record day is the Tuesday before). ⭐ rows are milestones — they show on the calendar. The YouTube postings (poll, Premiere teaser, 3 Shorts, recap) go on the Social Calendar as ${RADIO_SOCIAL_RUN.length} ideas owned by Keith, not as tasks.</div>
+    <div class="kpi-hint" style="margin:8px 0;">${RADIO_CADENCE.length} tasks land on the shared board, bucketed <strong>Radio</strong>, dated off this Thursday (record day is the Tuesday before). ⭐ rows are milestones — they show on the calendar. The postings (poll, Premiere teaser, the release, 3 Shorts, recap) go on the Social Calendar as ${RADIO_SOCIAL_RUN.length} ideas, not as tasks: YouTube is Keith's; the teaser and the release are one item each, owned by Keith (YouTube) and Janelle (Instagram).</div>
     ${asgNote}
     <div class="hub-list" id="gwPreview">${preview}</div>`,
     raGenWeekRun, `Create ${RADIO_CADENCE.length} tasks`);
@@ -21624,13 +21656,17 @@ async function raGenWeekRun() {
   const cards = RADIO_SOCIAL_RUN.map(s => ({
     title: `CWR ${tag} ${s.title}${s.dj && djName ? ` (${djName})` : ''}`,
     brief: s.brief, channels: s.ch, stage: 'idea', format: s.fmt, platform: s.plat, phase: 'radio', account: 'come_with',
-    scheduled_for: new Date(raDatePlus(drop, s.off) + 'T12:00').toISOString(),
+    scheduled_for: new Date(raDatePlus(drop, s.off) + 'T' + (s.at || '12:00')).toISOString(),
     owner_id: fixed.ownerProfileId || null, station_id: pl?.id || null,
+    co_owner_id: s.plat === 'both' && fixed.janelleProfileId && fixed.janelleProfileId !== fixed.ownerProfileId ? fixed.janelleProfileId : null,
   }));
   let cardNote = '';
   const { data: have } = await sb.from('social_posts').select('title').in('title', cards.map(c => c.title)).is('deleted_at', null);
   const haveSet = new Set((have || []).map(r => r.title));
-  const newCards = cards.filter(c => !haveSet.has(c.title));
+  // The release item may already exist under another DJ spelling ("CWR Ep11
+  // release (KRNeY)"): any "CWR <tag> release" counts, so the drop is never doubled.
+  const { data: haveRel } = await sb.from('social_posts').select('id').ilike('title', `CWR ${tag} release%`).is('deleted_at', null).limit(1);
+  const newCards = cards.filter(c => !haveSet.has(c.title) && !(/ release( \(|$)/.test(c.title) && (haveRel || []).length));
   if (newCards.length) {
     const { error: ce } = await sb.from('social_posts').insert(newCards);
     cardNote = ce ? ` — social cards FAILED: ${ce.message}` : ` — ${newCards.length} YouTube cards on the Social Calendar`;

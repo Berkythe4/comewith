@@ -1,22 +1,16 @@
-// The "posted" release card that Go live drops on the social calendar.
+// The episode's calendar item at Go live.
 //
 //   node --test supabase/functions/sc-connect/radio_post.test.ts
 //
-// Kept apart from index.ts so it can be tested, and so the classification is
-// written down once on this side. The scheduled go-live builds the same card
-// in SQL (radio_publish_station, migration 220) - change one, change the other.
-// A release is the episode video, so it is a reel; recaps are carousels and are
-// planned by hand or by the Claude connector, never auto-created here.
+// Since 289 the rule lives ONCE, in SQL: public.social_release_card(station,
+// url, caption). Both Go live paths call it - the scheduled one from
+// radio_publish_station(), the manual one (sc-connect finalize) via rpc with the
+// arguments built here. It folds the episode into the planned IG release item
+// (platform both: YouTube/SC = Keith, Instagram = Janelle) instead of adding a
+// second card, and creates the co-owned item only when none is planned.
 
-export type ReleaseStation = { station_no: number | null; name: string | null };
+export type ReleaseStation = { id: string; station_no: number | null; name: string | null };
 
-export function radioReleasePost(pl: ReleaseStation, descSc: string | null, nowIso: string, pageUrl: string) {
-  return {
-    title: `📻 Come With Radio SHOW ${pl.station_no ?? ""} — ${pl.name || ""}`.trim(),
-    caption: (descSc || "").slice(0, 1000) || null,
-    channels: ["other"], series: "Come With Radio", content_pillar: "radio episode",
-    stage: "posted", scheduled_for: nowIso, posted_at: nowIso,
-    link_url: pageUrl,
-    phase: "radio", account: "come_with", format: "reel",
-  };
+export function radioReleaseArgs(pl: ReleaseStation, descSc: string | null, pageUrl: string) {
+  return { p_station: pl.id, p_url: pageUrl, p_caption: (descSc || "").slice(0, 1000) };
 }

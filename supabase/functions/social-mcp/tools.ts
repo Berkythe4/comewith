@@ -29,6 +29,9 @@ export const PLATFORM_FORMATS: Record<string, readonly string[]> = {
 };
 // Owner default when none is given: YouTube is Keith's, Instagram Janelle's.
 export const DEFAULT_OWNER: Record<string, string> = { youtube: "keith", instagram: "janelle", both: "keith" };
+// One item on two platforms (289): owner = the YouTube / SoundCloud side (Keith
+// owns YouTube), co_owner = the Instagram side. Only "both" has a co-owner.
+export const DEFAULT_CO_OWNER = "janelle";
 // Stages at which a move needs Keith's say-so in chat (planned = legacy scheduled).
 export const NEEDS_APPROVAL = ["approved", "scheduled", "planned"];
 export const PHASES = ["awareness", "sponsors", "radio", "convert", "event", "post", "general"] as const;
@@ -42,7 +45,7 @@ export const DRAFTABLE = ["idea", "drafted"];
 // is not on it and must never be.
 export const WRITABLE = new Set(["brief", "claude_caption", "claude_drafted_at", "stage"]);
 // update_post_meta's own list. Never stage, account, caption or results.
-export const META_WRITABLE = new Set(["title", "scheduled_for", "platform", "format", "owner_id"]);
+export const META_WRITABLE = new Set(["title", "scheduled_for", "platform", "format", "owner_id", "co_owner_id"]);
 
 export const NOTE_AUTHOR = "Claude";
 export const OWNER_EMAIL = "janelle@comewith.org";
@@ -59,6 +62,7 @@ export type Post = {
   note_count?: number; deleted_at?: string | null;
   platform?: string; owner_id?: string | null; owner_email?: string | null; owner_is_site_owner?: boolean;
   asset_path?: string | null; asset_attached_at?: string | null; linked_post_id?: string | null;
+  co_owner_id?: string | null; co_owner_email?: string | null; co_owner_is_site_owner?: boolean;
 };
 
 export interface Store {
@@ -121,17 +125,21 @@ export function rangeIso(from: string, to: string): { fromIso: string; toIso: st
 }
 
 // ---- shaping -----------------------------------------------------------------
-export function ownerKey(p: Post): string | null {
-  if (!p.owner_id) return null;
-  if (p.owner_is_site_owner) return "keith";
-  const e = (p.owner_email || "").toLowerCase();
+function keyOf(id: string | null | undefined, isOwner: boolean | undefined, email: string | null | undefined): string | null {
+  if (!id) return null;
+  if (isOwner) return "keith";
+  const e = (email || "").toLowerCase();
   for (const [k, v] of Object.entries(OWNER_EMAILS)) if (e === v) return k;
   return e || "someone else";
 }
+export const ownerKey = (p: Post) => keyOf(p.owner_id, p.owner_is_site_owner, p.owner_email);
+export const coOwnerKey = (p: Post) => keyOf(p.co_owner_id, p.co_owner_is_site_owner, p.co_owner_email);
 export function shapePost(p: Post) {
   return {
     id: p.id, title: p.title, scheduled_at: p.scheduled_for, platform: p.platform ?? "instagram",
-    account: p.account, format: p.format, phase: p.phase, stage: p.stage, owner: ownerKey(p), brief: p.brief,
+    account: p.account, format: p.format, phase: p.phase, stage: p.stage,
+    // On a "both" post, owner = YouTube / SC side, co_owner = Instagram side.
+    owner: ownerKey(p), co_owner: coOwnerKey(p), brief: p.brief,
     claude_caption: p.claude_caption, final_caption: p.caption, asset_link: p.asset_url,
     asset_file: !!p.asset_path, asset_attached_at: p.asset_attached_at ?? null,
     linked_post_id: p.linked_post_id ?? null,
@@ -178,9 +186,10 @@ export async function listPosts(store: Store, input: {
 
 export async function createPostSkeleton(store: Store, input: {
   title: string; scheduled_at: string; account: string; format: string; phase: string; brief?: string;
-  platform?: string; owner?: string;
+  platform?: string; owner?: string; co_owner?: string;
 }) {
-  assertOnly(input, ["title", "scheduled_at", "account", "format", "phase", "brief", "platform", "owner"], "create_post_skeleton");
+  assertOnly(input, ["title", "scheduled_at", "account", "format", "phase", "brief", "platform", "owner", "co_owner"], "create_post_skeleton");
+  if (input.co_owner && (input.platform || "instagram") !== "both") throw new Refusal("co_owner is only for platform both (YouTube side + Instagram side)");
   const platform = input.platform || "instagram";
   assertFormatFits(platform, input.format);
   const title = input.title.trim();
@@ -199,13 +208,20 @@ export async function createPostSkeleton(store: Store, input: {
   let owner: string | null;
   if (input.owner) owner = await ownerId(store, input.owner);
   else owner = ownerName === "keith" ? await store.siteOwnerId() : await store.profileIdByEmail(OWNER_EMAILS[ownerName]);
+  // A "both" post is one item with two owners: Keith's YouTube side, Janelle's IG side.
+  let co: string | null = null, coName: string | null = null;
+  if (platform === "both") {
+    coName = input.co_owner || DEFAULT_CO_OWNER;
+    co = input.co_owner ? await ownerId(store, input.co_owner) : await store.profileIdByEmail(OWNER_EMAILS[DEFAULT_CO_OWNER]);
+    if (co && co === owner) { co = null; coName = null; }
+  }
   const row = {
     title, scheduled_for: at.toISOString(), account: input.account, format: input.format,
     phase: input.phase, brief: input.brief?.trim() || null, platform,
-    stage: "idea", owner_id: owner,          // always idea
+    stage: "idea", owner_id: owner, co_owner_id: co,          // always idea
   };
   const p = await store.insertPost(row);
-  return { created: shapePost(p), owner: owner ? ownerName : null };
+  return { created: shapePost(p), owner: owner ? ownerName : null, co_owner: co ? coName : null };
 }
 
 export async function updatePostDraft(store: Store, input: { id: string; brief?: string; claude_caption?: string }) {
@@ -299,9 +315,9 @@ const fmtNy = (iso: string | null | undefined) => iso
   : "no date";
 export async function updatePostMeta(store: Store, input: {
   id: string; title?: string; scheduled_at?: string; platform?: string; format?: string; owner?: string;
-  keith_approved?: boolean; reason?: string;
+  co_owner?: string | null; keith_approved?: boolean; reason?: string;
 }) {
-  const FIELDS = ["title", "scheduled_at", "platform", "format", "owner"];
+  const FIELDS = ["title", "scheduled_at", "platform", "format", "owner", "co_owner"];
   const extra = Object.keys(input).filter((k) => !["id", ...FIELDS, "keith_approved", "reason"].includes(k));
   if (extra.length) {
     if (extra.some((k) => /^(caption|final_caption|claude_caption)$/.test(k))) throw new Refusal("update_post_meta cannot touch either caption");
@@ -309,7 +325,7 @@ export async function updatePostMeta(store: Store, input: {
     throw new Refusal(`update_post_meta does not accept: ${extra.join(", ")}`);
   }
   if (!FIELDS.some((k) => (input as Record<string, unknown>)[k] !== undefined)) {
-    throw new Refusal("nothing to change - send at least one of title, scheduled_at, platform, format, owner");
+    throw new Refusal("nothing to change - send at least one of title, scheduled_at, platform, format, owner, co_owner");
   }
   const p = await store.getPost(input.id);
   if (!p || p.deleted_at) throw new Refusal(`no post ${input.id}`);
@@ -351,6 +367,23 @@ export async function updatePostMeta(store: Store, input: {
     const id = await ownerId(store, input.owner);
     if (id !== oldOwner) { patch.owner_id = id; changes.push({ field: "owner", from: ownerKey(p), to: input.owner }); }
   }
+  // Co-owner follows the platform: only "both" has one (default Janelle's IG side).
+  const newPlatform = String(patch.platform ?? curPlatform);
+  const oldCo = p.co_owner_id ?? null;
+  let co: string | null = oldCo;
+  if (newPlatform !== "both") {
+    if (input.co_owner) throw new Refusal("co_owner is only for platform both");
+    co = null;
+  } else if (input.co_owner !== undefined) {
+    co = input.co_owner ? await ownerId(store, input.co_owner) : null;
+  } else if (!oldCo) {
+    co = await store.profileIdByEmail(OWNER_EMAILS[DEFAULT_CO_OWNER]);
+  }
+  if (co && co === (patch.owner_id ?? oldOwner)) co = null;
+  if (co !== oldCo) {
+    patch.co_owner_id = co;
+    changes.push({ field: "co_owner", from: coOwnerKey(p), to: co ? (input.co_owner || DEFAULT_CO_OWNER) : null });
+  }
   if (!changes.length) return { updated: shapePost(p), changed: [], note_id: null, notified: [] };
   assertPatchSafe(patch, META_WRITABLE);
 
@@ -367,7 +400,7 @@ export async function updatePostMeta(store: Store, input: {
   if (gated) {
     const first = changes.find((c) => c.field === "scheduled_at") || changes[0];
     const title = `Claude moved "${out.title}" from ${show(first, first.from)} to ${show(first, first.to)}: ${reason}`;
-    const who = new Set([out.owner_id, oldOwner].filter(Boolean) as string[]);
+    const who = new Set([out.owner_id, oldOwner, out.co_owner_id, oldCo].filter(Boolean) as string[]);
     for (const uid of who) { await store.notify(uid, title.slice(0, 300), `Changed: ${summary}`, p.id); notified.push(uid); }
   }
   return { updated: shapePost(out), changed: changes, note_id: note.id, notified, log_detail: JSON.stringify({ changes, reason, keith_approved: !!input.keith_approved }).slice(0, 1500) };

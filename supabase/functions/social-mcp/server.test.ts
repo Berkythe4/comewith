@@ -90,7 +90,7 @@ test("initialize, then tools/list advertises exactly the seven tools", async () 
   assert.equal(r.body.result.tools.find((t: any) => t.name === "list_posts").annotations.readOnlyHint, true);
   const meta = r.body.result.tools.find((t: any) => t.name === "update_post_meta");
   assert.deepEqual(Object.keys(meta.inputSchema.properties).sort(),
-    ["format", "id", "keith_approved", "owner", "platform", "reason", "scheduled_at", "title"]);
+    ["co_owner", "format", "id", "keith_approved", "owner", "platform", "reason", "scheduled_at", "title"]);
 });
 
 test("schema refuses junk before any rule runs", async () => {

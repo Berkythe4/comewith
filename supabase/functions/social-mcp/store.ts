@@ -8,12 +8,13 @@ import type { Post, Store } from "./tools.ts";
 
 const COLS = "id,title,scheduled_for,posted_at,account,format,phase,stage,brief,claude_caption," +
   "claude_drafted_at,caption,asset_url,asset_path,asset_attached_at,linked_post_id,platform,owner_id,results,deleted_at," +
-  "owner:profiles!owner_id(email,is_owner),notes:social_post_notes(count)";
+  "co_owner_id,owner:profiles!owner_id(email,is_owner),co_owner:profiles!co_owner_id(email,is_owner),notes:social_post_notes(count)";
 
 const flat = (r: any): Post => {
-  const { notes, owner, ...p } = r;
+  const { notes, owner, co_owner, ...p } = r;
   return { ...p, note_count: (notes && notes[0] && notes[0].count) || 0,
-           owner_email: owner?.email ?? null, owner_is_site_owner: !!owner?.is_owner };
+           owner_email: owner?.email ?? null, owner_is_site_owner: !!owner?.is_owner,
+           co_owner_email: co_owner?.email ?? null, co_owner_is_site_owner: !!co_owner?.is_owner };
 };
 const must = <T>(res: { data: T; error: any }): T => {
   if (res.error) throw new Error(res.error.message);
@@ -32,7 +33,8 @@ export function supabaseStore(url: string, serviceKey: string): Store {
       if (stage) q = q.eq("stage", stage);
       if (account) q = q.eq("account", account);
       if (platform) q = q.eq("platform", platform);
-      if (ownerId) q = q.eq("owner_id", ownerId);
+      // Either owner: a "both" post is Keith's AND Janelle's.
+      if (ownerId) q = q.or(`owner_id.eq.${ownerId},co_owner_id.eq.${ownerId}`);
       const rows = must(await q.order("scheduled_for").order("id").limit(LIMIT)) as any[];
       if (rows.length >= LIMIT) throw new Error(`more than ${LIMIT} posts in range - ask for a shorter range`);
       return rows.map(flat);

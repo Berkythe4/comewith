@@ -24,7 +24,7 @@ export const SCHEMAS = {
     stage: z.enum(STAGES).optional(),
     account: z.enum(ACCOUNTS).optional(),
     platform: z.enum(PLATFORMS).optional().describe("Exact platform: instagram, youtube or both"),
-    owner: z.enum(OWNERS).optional(),
+    owner: z.enum(OWNERS).optional().describe("Matches either owner of a 'both' post"),
   }).strict(),
   create_post_skeleton: z.object({
     title: z.string().min(1).max(200),
@@ -34,7 +34,8 @@ export const SCHEMAS = {
     phase: z.enum(PHASES),
     brief: z.string().max(2000).optional(),
     platform: z.enum(PLATFORMS).optional().describe("Default instagram. YouTube formats: short / video / community; Instagram: reel / carousel / story / post"),
-    owner: z.enum(OWNERS).optional().describe("Default: youtube or both -> keith, instagram -> janelle"),
+    owner: z.enum(OWNERS).optional().describe("Default: youtube or both -> keith, instagram -> janelle. On 'both' this is the YouTube / SoundCloud side."),
+    co_owner: z.enum(OWNERS).optional().describe("Only for platform both: the Instagram side (default janelle)."),
   }).strict(),
   update_post_draft: z.object({
     id: uuid,
@@ -49,6 +50,7 @@ export const SCHEMAS = {
     platform: z.enum(PLATFORMS).optional(),
     format: z.enum(FORMATS).optional(),
     owner: z.enum(OWNERS).optional(),
+    co_owner: z.enum(OWNERS).nullable().optional().describe("Only for platform both: the Instagram side."),
     keith_approved: z.boolean().optional().describe("true ONLY when Keith has agreed this exact move in the chat. Required for posts at approved or scheduled."),
     reason: z.string().max(500).optional().describe("Why it moves. Required for posts at approved or scheduled; sent to the owner."),
   }).strict(),
@@ -61,12 +63,12 @@ export const SCHEMAS = {
 };
 
 const DESCRIPTIONS: Record<keyof typeof SCHEMAS, string> = {
-  list_posts: "Read-only. Come With social posts scheduled between two dates (New York time), with platform, owner (keith / janelle / martin), brief, Claude's caption, the final caption, asset link / file, linked twin post, results and note count. Optional platform and owner filters.",
-  create_post_skeleton: "Create a planned post. Always lands at stage 'idea'. Owner defaults by platform (YouTube / both -> Keith, Instagram -> Janelle). Refuses a second post with the same title on the same day.",
+  list_posts: "Read-only. Come With social posts scheduled between two dates (New York time), with platform, owner (keith / janelle / martin; on a 'both' post owner = YouTube/SC side, co_owner = Instagram side), brief, Claude's caption, the final caption, asset link / file, linked twin post, results and note count. Optional platform and owner filters.",
+  create_post_skeleton: "Create a planned post. Always lands at stage 'idea'. Owner defaults by platform (YouTube -> Keith, Instagram -> Janelle, both -> Keith for YouTube + Janelle co-owning Instagram). Prefer ONE 'both' item over two when the same content goes out on both platforms the same day. Refuses a second post with the same title on the same day.",
   update_post_draft: "Write a brief and/or Claude's caption on a post at stage idea or drafted. Writing a caption moves idea -> drafted. Never touches the final caption; refuses any post at ready or later.",
   add_note: "Add a note to a post's conversation thread, signed 'Claude'.",
   get_results: "Read-only. Posted items between two dates with their results (views, likes, comments, shares, saves) - for the Friday report.",
-  update_post_meta: "Change a post's title, date/time, platform, format and/or owner - only a move Keith has agreed in this chat. Refused on posted posts. On approved or scheduled posts it needs keith_approved: true and a reason, and the owner is notified. Adds a note and logs old -> new. Never changes stage, account, captions or results.",
+  update_post_meta: "Change a post's title, date/time, platform, format, owner and/or co_owner - only a move Keith has agreed in this chat. Refused on posted posts. On approved or scheduled posts it needs keith_approved: true and a reason, and the owner is notified. Adds a note and logs old -> new. Never changes stage, account, captions or results.",
   log_results: "Record a posted post's numbers (views, likes, comments, shares, saves - any subset, whole numbers). Only works at stage 'posted'; merges over numbers already logged and writes nothing but the results.",
 };
 

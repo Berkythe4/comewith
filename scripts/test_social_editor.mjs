@@ -94,7 +94,7 @@ const FORM = {
   res_views: '1200', res_likes: '', res_shares: '7', res_saves: 'abc',
 };
 // owner_id is visible again since 2026-10-12; platform + asset_path since 288.
-const VISIBLE = ['title', 'stage', 'account', 'platform', 'format', 'phase', 'brief', 'caption', 'asset_url', 'asset_path', 'scheduled_for', 'owner_id'];
+const VISIBLE = ['title', 'stage', 'account', 'platform', 'format', 'phase', 'brief', 'caption', 'asset_url', 'asset_path', 'scheduled_for', 'owner_id', 'co_owner_id'];
 const HIDDEN = ['channels', 'series', 'event_id', 'draft_by', 'review_by', 'content_pillar', 'cta', 'link_url', 'asset_status', 'station_id'];
 const EXISTING = { id: 'p1', owner_id: 'janelle', posted_at: null, channels: ['instagram'], series: 'Come With Radio' };
 
@@ -151,6 +151,17 @@ const EXISTING = { id: 'p1', owner_id: 'janelle', posted_at: null, channels: ['i
   ok(p.owner_id === 'janelle' && p.platform === 'instagram', 'a new post saves the Owner box (opened on the platform default) and its platform');
   ok(p.event_id === 'ev1' && p.series === 'Dance Infusion' && p.channels[0] === 'instagram', 'a new post keeps what its seed carried (event hub / content center)');
   ok(p.format === null, 'an unpicked format saves as null, never a guess');
+}
+{
+  // 289: one item on both platforms has two owners - YouTube side + Instagram side.
+  const h = harness({ ...FORM, platform: 'both', owner_id: 'keith', co_owner_id: 'janelle' });
+  await h.savePost(EXISTING, null, { stage: 'approved', approve: true }, EXISTING);
+  ok(h.calls.update.patch.co_owner_id === 'janelle', 'a both item saves its Instagram co-owner');
+  ok(h.calls.notify.length === 0 || h.calls.notify.every(n => n[0] !== 'keith'), 'approving as Keith does not bell Keith');
+  ok(h.calls.notify.length === 1 && h.calls.notify[0][0] === 'janelle', 'Approve bells the co-owner too');
+  const h2 = harness({ ...FORM, platform: 'instagram', co_owner_id: 'janelle' });
+  await h2.savePost(EXISTING, null, null, EXISTING);
+  ok(h2.calls.update.patch.co_owner_id === null, 'a single-platform post never keeps a co-owner');
 }
 {
   const h = harness({ ...FORM, title: '' });

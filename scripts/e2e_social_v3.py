@@ -171,6 +171,17 @@ select count(*)::int n from storage.objects where bucket_id = 'social-assets' an
         owners = {p["owner"] for p in lst.get("posts", [])}
         check(mt in [p["id"] for p in lst.get("posts", [])] and owners == {"martin"},
               f"5. owner filter M -> only Martin's posts ({lst.get('count')})")
+        r = tool("create_post_skeleton", {"title": f"E2E v3 both {STAMP} - delete me", "scheduled_at": "2027-06-05T15:00:00-04:00",
+                                           "account": "come_with", "format": "reel", "phase": "radio", "platform": "both"})
+        bo = r.get("created", {}).get("id")
+        made.append(bo)
+        check(bool(bo) and r["created"]["owner"] == "keith" and r["created"]["co_owner"] == "janelle",
+              "6. a 'both' item is ONE post: YouTube side Keith, Instagram side Janelle (289)")
+        jl = tool("list_posts", {"from": "2027-06-05", "to": "2027-06-05", "owner": "janelle"})
+        check(bo in [p["id"] for p in jl.get("posts", [])], "   owner filter J finds it by its co-owner")
+        ytbad = sql("select count(*)::int n from social_posts where deleted_at is null and platform = 'youtube' "
+                    "and owner_id is distinct from (select id from profiles where is_owner)")[0]["n"]
+        check(ytbad == 0, "   every YouTube post is Keith's")
         allp = tool("list_posts", {"from": "2027-06-01", "to": "2027-06-05"})
         check({p["owner"] for p in allp.get("posts", []) if p["id"] in made} >= {"janelle", "keith", "martin"},
               "   unfiltered, the same window holds J, K and M posts")

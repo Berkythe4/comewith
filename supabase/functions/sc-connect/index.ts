@@ -17,7 +17,7 @@
 // The public sc-oauth function handles the browser redirect + token exchange.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { radioReleasePost } from "./radio_post.ts";
+import { radioReleaseArgs } from "./radio_post.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -687,10 +687,12 @@ Deno.serve(async (req) => {
       }
     } catch (e) { console.error("finalize next-station:", e instanceof Error ? e.message : String(e)); }
 
-    // Drop a "posted" card on the social calendar so releases show up alongside
-    // the rest of the content plan. Best-effort — never blocks going live.
+    // ONE calendar item per episode (289): fold into the planned IG release item
+    // (co-owned Keith + Janelle), or create it when none is planned. Same SQL
+    // function as the scheduled go-live. Best-effort — never blocks going live.
     try {
-      await admin.from("social_posts").insert(radioReleasePost(pl, descSc, nowIso, `${SITE}/radio.html?s=${slug}`));
+      const { error: rcErr } = await admin.rpc("social_release_card", radioReleaseArgs(pl, descSc, `${SITE}/radio.html?s=${slug}`));
+      if (rcErr) console.error("finalize social post:", rcErr.message);
     } catch (e) { console.error("finalize social post:", e instanceof Error ? e.message : String(e)); }
 
     return ok({ success: true, slug, page_url: `${SITE}/radio.html?s=${slug}`, sc_url: pl.mix_sc_track_url, sc_warning: scWarning, next: nextInfo });

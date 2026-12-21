@@ -318,7 +318,7 @@ test("list_posts: returns platform / owner / asset / twin and filters by owner",
   ]);
   // The fake store filters by ownerId / platform the way PostgREST does.
   const orig = f.store.listPosts;
-  f.store.listPosts = async (q) => (await orig(q)).filter((p) => (!q.ownerId || p.owner_id === q.ownerId) && (!q.platform || (p.platform ?? "instagram") === q.platform));
+  f.store.listPosts = async (q) => (await orig(q)).filter((p) => (!q.ownerId || p.owner_id === q.ownerId || p.co_owner_id === q.ownerId) && (!q.platform || (p.platform ?? "instagram") === q.platform));
   const all: any = await runTool(f.store, "list_posts", { from: "2026-12-29", to: "2026-12-29" });
   const byId = Object.fromEntries(all.result.posts.map((p: any) => [p.id, p]));
   assert.equal(byId[ID(1)].owner, "janelle");
@@ -412,4 +412,45 @@ test("still no delete after 288", async () => {
   const out: any = await runTool(f.store, "delete_post", { id: ID(1) });
   assert.equal(out.ok, false);
   assert.ok(f.posts.has(ID(1)));
+});
+
+// ---- co-owners (289): one item, two platforms, two owners ------------------------------
+test("create_post_skeleton: a 'both' post is Keith's YouTube side + Janelle's Instagram side", async () => {
+  const f = fakeStore();
+  const out: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, platform: "both", format: "reel" });
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(f.writes[0].owner_id, KEITH);
+  assert.equal(f.writes[0].co_owner_id, JANELLE);
+  assert.equal(out.result.co_owner, "janelle");
+  const one: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, title: "x", co_owner: "martin" });
+  assert.equal(one.refused, true, "co_owner only on both");
+  const ig: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, title: "y" });
+  assert.equal(f.writes[1].co_owner_id, null);
+  assert.equal(ig.ok, true);
+});
+
+test("update_post_meta: platform -> both adds Janelle as co-owner; -> instagram drops the co-owner", async () => {
+  const f = fakeStore([{ id: ID(1), stage: "idea", platform: "instagram", format: "reel", owner_id: KEITH }]);
+  const a: any = await runTool(f.store, "update_post_meta", { id: ID(1), platform: "both" });
+  assert.equal(a.ok, true, JSON.stringify(a));
+  assert.equal(f.posts.get(ID(1))!.co_owner_id, JANELLE);
+  const b: any = await runTool(f.store, "update_post_meta", { id: ID(1), platform: "instagram" });
+  assert.equal(b.ok, true);
+  assert.equal(f.posts.get(ID(1))!.co_owner_id, null);
+  const c: any = await runTool(f.store, "update_post_meta", { id: ID(1), co_owner: "martin" });
+  assert.equal(c.refused, true);
+});
+
+test("an approved 'both' move bells BOTH owners; owner filter finds a post by its co-owner", async () => {
+  const f = fakeStore([{ id: ID(1), title: "Ep11 release", stage: "approved", platform: "both", scheduled_for: "2026-12-24T20:00:00Z",
+    owner_id: KEITH, owner_is_site_owner: true, co_owner_id: JANELLE, co_owner_email: "janelle@comewith.org" }]);
+  const out: any = await runTool(f.store, "update_post_meta", { id: ID(1), scheduled_at: "2026-12-24T16:00:00-05:00", keith_approved: true, reason: "drop moved" });
+  assert.equal(out.ok, true);
+  assert.deepEqual(f.bells.map((b) => b.user).sort(), [JANELLE, KEITH].sort());
+  const orig = f.store.listPosts;
+  f.store.listPosts = async (q) => (await orig(q)).filter((p) => !q.ownerId || p.owner_id === q.ownerId || p.co_owner_id === q.ownerId);
+  const j: any = await runTool(f.store, "list_posts", { from: "2026-12-24", to: "2026-12-24", owner: "janelle" });
+  assert.equal(j.result.count, 1);
+  assert.equal(j.result.posts[0].owner, "keith");
+  assert.equal(j.result.posts[0].co_owner, "janelle");
 });
