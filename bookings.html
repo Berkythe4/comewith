@@ -331,13 +331,18 @@
   </div>
   <div class="g3">
     <label class="f">Event<input id="f_event_name"></label>
-    <label class="f">Venue<input id="f_venue_name"></label>
+    <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Venue<div class="cpick" id="bkVenue" style="margin-top:4px"></div></div>
     <label class="f">City<input id="f_city"></label>
   </div>
-  <div class="g2">
+  <div class="g2 hidden" id="rowSet">
     <label class="f">Set starts<input id="f_set_start" type="time"></label>
     <label class="f">Set ends<input id="f_set_end" type="time"></label>
   </div>
+  <div class="g2 hidden" id="rowShow">
+    <label class="f">Show starts<input id="f_show_start" type="time"></label>
+    <label class="f">Show ends<input id="f_show_end" type="time"></label>
+  </div>
+  <div class="row small" id="timeAdds" style="gap:8px;margin:-4px 0 12px"><button type="button" class="btn ghost sm" data-addtime="rowSet">＋ Set times</button><button type="button" class="btn ghost sm" data-addtime="rowShow">＋ Show times</button></div>
   <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Who booked you<div class="cpick" id="bkContact" style="margin-top:4px"></div></div>
   <div class="g3">
     <label class="f">Fee ($) — blank = not agreed yet<input id="f_fee" inputmode="decimal"></label>
@@ -896,28 +901,36 @@ $('yr').onchange = renderMoney;
 $('invNew').onclick = () => openInvoice(null, null);
 
 // ------------------------------------------------------------------ contact picker (used wherever a contact is entered)
-function contactPicker(el, { value, onPick, placeholder }) {
-  const st = { id: value || null };
+// venue: true -> a VENUE picker: venue contacts list first, "From Come With" searches Come With's venues
+// (dj_search_cw_venues), and a new contact starts as a venue.
+function contactPicker(el, { value, onPick, placeholder, venue }) {
+  const st = { id: value || null, touched: false };
+  const cwIds = () => new Set(S.contacts.flatMap((c) => [c.cw_actor_id, c.cw_guest_id, c.cw_venue_id]).filter(Boolean));
+  const cwPill = (r) => r.src === 'guest' ? 'customer' : r.src === 'venue' ? 'venue' : r.kind === 'org' || venue ? 'org' : 'person';
+  const cwLine = (r) => [r.detail && r.detail !== 'Customer' ? r.detail : '', venue ? [r.address, r.city].filter(Boolean).join(', ') : '', r.email, r.phone].filter(Boolean).join(' · ');
   const draw = () => {
     const c = contactOf(st.id);
     if (c) {
-      el.innerHTML = `<div class="sel"><span>${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</span><div><div class="nm">${esc(c.display_name)}</div><div class="small muted">${esc([c.company, c.email, c.phone].filter(Boolean).join(' · ') || 'no contact details yet')}</div></div>
+      el.innerHTML = `<div class="sel"><span>${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</span><div><div class="nm">${esc(c.display_name)}</div><div class="small muted">${esc([c.company, venue ? c.city : '', c.email, c.phone].filter(Boolean).join(' · ') || 'no contact details yet')}</div></div>
         <button type="button" class="btn ghost sm x" data-cp="edit">Edit</button><button type="button" class="btn ghost sm" data-cp="clear">Change</button></div>`;
     } else {
-      el.innerHTML = `<input placeholder="${esc(placeholder || 'Search your contacts, or type a new name')}" autocomplete="off"><div class="dd hidden"></div>`;
+      el.innerHTML = `<input placeholder="${esc(placeholder || (venue ? 'Search venues, or type a new one' : 'Search your contacts, or type a new name'))}" autocomplete="off"><div class="dd hidden"></div>`;
       const inp = el.querySelector('input'), dd = el.querySelector('.dd');
       let cw = [], cwFor = '', cwT;
       const list = () => {
-        const q = inp.value.trim(), m = D.searchContacts(S.contacts, q).slice(0, 8);
-        const mine = new Set(S.contacts.flatMap((c) => [c.cw_actor_id, c.cw_guest_id]).filter(Boolean));
+        const q = inp.value.trim();
+        let m = D.searchContacts(S.contacts, q);
+        if (venue) m = [...m.filter((c) => c.kind === 'venue'), ...m.filter((c) => c.kind !== 'venue')];
+        m = m.slice(0, 8);
+        const mine = cwIds();
         const cwRows = cwFor === q ? cw.filter((r) => !mine.has(r.id)) : [];
-        dd.innerHTML = (m.length ? `<div class="opt-h">Your contacts</div>` : '') + m.map((c) => `<div class="opt" data-pick="${c.id}"><div>${esc(c.display_name)}</div><div class="s">${esc([c.company, c.email, (c.roles || []).join(', ')].filter(Boolean).join(' · '))}</div></div>`).join('')
-          + (cwRows.length ? `<div class="opt-h">From Come With</div>` + cwRows.map((r, k) => `<div class="opt" data-cw="${k}"><div>${esc(r.display_name)} <span class="pill">${r.src === 'guest' ? 'customer' : r.kind === 'org' ? 'org' : 'person'}</span></div><div class="s">${esc([r.detail && r.detail !== 'Customer' ? r.detail : '', r.email, r.phone].filter(Boolean).join(' · ') || 'no contact details')} · adds to your contacts</div></div>`).join('') : '')
-          + `<div class="opt add" data-new>＋ ${q ? `Add “${esc(q)}” as a new contact` : 'New contact'}</div>`;
+        dd.innerHTML = (m.length ? `<div class="opt-h">Your contacts</div>` : '') + m.map((c) => `<div class="opt" data-pick="${c.id}"><div>${venue && c.kind === 'venue' ? '🏛 ' : ''}${esc(c.display_name)}</div><div class="s">${esc([c.company, venue ? c.city : '', c.email, (c.roles || []).join(', ')].filter(Boolean).join(' · '))}</div></div>`).join('')
+          + (cwRows.length ? `<div class="opt-h">From Come With</div>` + cwRows.map((r, k) => `<div class="opt" data-cw="${k}"><div>${esc(r.display_name)} <span class="pill">${cwPill(r)}</span></div><div class="s">${esc(cwLine(r) || 'no contact details')} · adds to your contacts</div></div>`).join('') : '')
+          + `<div class="opt add" data-new>＋ ${q ? `Add “${esc(q)}” as a new ${venue ? 'venue' : 'contact'}` : venue ? 'New venue' : 'New contact'}</div>`;
         dd.classList.remove('hidden');
         if (S.isAdmin && q.length >= 2 && cwFor !== q) {
           clearTimeout(cwT);
-          cwT = setTimeout(async () => { const { data } = await sb.rpc('dj_search_cw_people', { p_q: q }); if (inp.value.trim() === q) { cw = data || []; cwFor = q; list(); } }, 220);
+          cwT = setTimeout(async () => { const { data } = await sb.rpc(venue ? 'dj_search_cw_venues' : 'dj_search_cw_people', { p_q: q }); if (inp.value.trim() === q) { cw = data || []; cwFor = q; list(); } }, 220);
         }
       };
       inp.addEventListener('focus', list); inp.addEventListener('input', list);
@@ -927,21 +940,21 @@ function contactPicker(el, { value, onPick, placeholder }) {
         const p = e.target.closest('[data-pick]'); if (p) { st.id = p.dataset.pick; draw(); onPick(contactOf(st.id)); return; }
         const w = e.target.closest('[data-cw]');
         if (w) {
-          const r = cw.filter((x) => !new Set(S.contacts.flatMap((c) => [c.cw_actor_id, c.cw_guest_id]).filter(Boolean)).has(x.id))[+w.dataset.cw]; if (!r) return;
-          importCw(r).then((c) => { st.id = c.id; draw(); onPick(c); toast(`${c.display_name} added to your contacts`); }).catch((er) => toast(er.message, true));
+          const mine = cwIds(), r = cw.filter((x) => !mine.has(x.id))[+w.dataset.cw]; if (!r) return;
+          (venue ? importCwVenue(r) : importCw(r)).then((c) => { st.id = c.id; draw(); onPick(c); toast(`${c.display_name} added to your contacts`); }).catch((er) => toast(er.message, true));
           return;
         }
-        if (e.target.closest('[data-new]')) { dd.classList.add('hidden'); openContact(null, { display_name: inp.value.trim() }, (c) => { st.id = c.id; draw(); onPick(c); }); }
+        if (e.target.closest('[data-new]')) { dd.classList.add('hidden'); openContact(null, { display_name: inp.value.trim(), ...(venue ? { kind: 'venue', roles: ['venue'] } : {}) }, (c) => { st.id = c.id; draw(); onPick(c); }); }
       });
     }
   };
   el.onclick = (e) => {
     const b = e.target.closest('[data-cp]'); if (!b) return;
-    if (b.dataset.cp === 'clear') { st.id = null; draw(); onPick(null); el.querySelector('input')?.focus(); }
+    if (b.dataset.cp === 'clear') { st.id = null; st.touched = true; draw(); onPick(null); el.querySelector('input')?.focus(); }
     if (b.dataset.cp === 'edit') openContact(contactOf(st.id), null, (c) => { draw(); onPick(c); });
   };
   draw();
-  return { get id() { return st.id; } };
+  return { get id() { return st.id; }, get cleared() { return st.touched && !st.id; } };
 }
 
 // Copy a person from Come With's lists into the artist's own contacts (admins only; the RPC enforces it).
@@ -954,14 +967,39 @@ async function importCw(r) {
   if (error) throw error;
   S.contacts.push(data); return data;
 }
+// Same, for a venue from Come With's venues table (or an org actor) - dj_search_cw_venues enforces admin-artist.
+async function importCwVenue(r) {
+  const nm = (r.display_name || '').trim().toLowerCase();
+  const same = S.contacts.find((c) => (r.src === 'venue' ? c.cw_venue_id : c.cw_actor_id) === r.id)
+    || S.contacts.find((c) => c.kind === 'venue' && (c.display_name || '').trim().toLowerCase() === nm);
+  if (same) return same;
+  const row = { kind: 'venue', display_name: r.display_name, city: r.city, email: r.email ? r.email.toLowerCase() : null, phone: r.phone,
+    instagram: r.instagram, website: r.website, roles: ['venue'], notes: [r.address, "From Come With's venues."].filter(Boolean).join('\n'),
+    [r.src === 'venue' ? 'cw_venue_id' : 'cw_actor_id']: r.id };
+  const { data, error } = await sb.from('dj_contacts').insert(row).select().single();
+  if (error) throw error;
+  S.contacts.push(data); return data;
+}
 
 // ------------------------------------------------------------------ booking modal
-const FIELDS = ['status', 'engagement', 'event_date', 'city', 'event_name', 'venue_name', 'set_start', 'set_end', 'fee', 'deposit_amount', 'deposit_due', 'notes'];
-let bkPick = null;
+const FIELDS = ['status', 'engagement', 'event_date', 'city', 'event_name', 'set_start', 'set_end', 'show_start', 'show_end', 'fee', 'deposit_amount', 'deposit_due', 'notes'];
+const TIME_F = /_(start|end)$/;
+let bkPick = null, venPick = null;
+// Times are an add-on: a row shows only when it holds a value or its "+" was pressed.
+function syncTimeRows(open) {
+  for (const [row, a, b] of [['rowSet', 'f_set_start', 'f_set_end'], ['rowShow', 'f_show_start', 'f_show_end']]) {
+    const on = open === row || !!($(a).value || $(b).value) || (open == null ? false : !$(row).classList.contains('hidden'));
+    $(row).classList.toggle('hidden', !on);
+    document.querySelector(`[data-addtime="${row}"]`).classList.toggle('hidden', on);
+  }
+  $('timeAdds').classList.toggle('hidden', !$('rowSet').classList.contains('hidden') && !$('rowShow').classList.contains('hidden'));
+}
+$('timeAdds').onclick = (e) => { const b = e.target.closest('[data-addtime]'); if (!b) return; syncTimeRows(b.dataset.addtime); $(b.dataset.addtime).querySelector('input').focus(); };
 function openModal(b, preset) {
   S.editing = b || null; msg('mMsg', '');
   $('mTitle').textContent = b ? title(b) : 'New booking';
-  for (const f of FIELDS) $('f_' + f).value = b && b[f] != null ? (f.startsWith('set_') ? String(b[f]).slice(0, 5) : b[f]) : '';
+  for (const f of FIELDS) $('f_' + f).value = b && b[f] != null ? (TIME_F.test(f) ? String(b[f]).slice(0, 5) : b[f]) : '';
+  syncTimeRows(null);
   if (!b) { $('f_status').value = 'confirmed'; $('f_engagement').value = 'dj_set'; }
   $('f_is_public').checked = !!(b && b.is_public);
   const locked = b && b.come_with_event_id && !S.eventGigs.some((g) => g.event_id === b.come_with_event_id);
@@ -970,6 +1008,11 @@ function openModal(b, preset) {
   $('mPills').innerHTML = b && b.source !== 'manual' ? ` <span class="pill ${b.source === 'request' ? 'req' : ''}">${b.source === 'request' ? 'From your profile' : 'Imported'}</span>` : '';
   $('mReq').innerHTML = b && b.request_message ? `<div class="reqmsg">${esc(b.request_message)}</div>` : '';
   const cid = b?.contact_id || preset?.contact_id || null;
+  // Venue: the linked venue contact, else an own venue contact with the same name as the stored snapshot.
+  const vnm = (b?.venue_name || '').trim().toLowerCase();
+  const vid = b?.venue_contact_id || preset?.venue_contact_id || (vnm && S.contacts.find((c) => c.kind === 'venue' && (c.display_name || '').trim().toLowerCase() === vnm)?.id) || null;
+  venPick = contactPicker($('bkVenue'), { venue: true, value: vid, onPick: (c) => { if (c && c.city && !$('f_city').value.trim()) $('f_city').value = c.city; },
+    placeholder: b && !vid && b.venue_name ? `${b.venue_name} (not in your contacts yet — search or add)` : null });
   bkPick = contactPicker($('bkContact'), { value: cid, onPick: () => {}, placeholder: b && !cid && (b.promoter_name || b.promoter_company) ? `${b.promoter_name || b.promoter_company} (not in your contacts yet — search or add)` : null });
   $('mDel').classList.toggle('hidden', !b); $('mMore').classList.toggle('hidden', !b);
   if (b) { renderPayments(); renderBkInvoices(); renderFiles(); }
@@ -1003,6 +1046,10 @@ function readForm() {
   }
   row.status = row.status || 'inquiry'; row.engagement = row.engagement || 'dj_set';
   row.is_public = $('f_is_public').checked;
+  // The venue keeps a name snapshot too (public gigs, calendar feed and invoices print venue_name).
+  const vc = contactOf(venPick?.id);
+  row.venue_contact_id = vc ? vc.id : null;
+  row.venue_name = vc ? vc.display_name : venPick?.cleared ? null : (S.editing?.venue_name || null);
   const c = contactOf(bkPick?.id);
   row.contact_id = c ? c.id : null;
   // The booking keeps a snapshot of who booked it (prints on the calendar feed and older views).
@@ -1079,7 +1126,7 @@ function openContact(c, preset, done) {
   $('c_kind').value = v.kind || 'person';
   $('c_roles').querySelectorAll('input').forEach((i) => i.checked = (v.roles || []).includes(i.value));
   $('cDel').classList.toggle('hidden', !c); $('cBook').classList.toggle('hidden', !c || !!done);
-  const bk = c ? S.bookings.filter((b) => b.contact_id === c.id).sort((a, b) => (b.event_date || '').localeCompare(a.event_date || '')) : [];
+  const bk = c ? S.bookings.filter((b) => b.contact_id === c.id || b.venue_contact_id === c.id).sort((a, b) => (b.event_date || '').localeCompare(a.event_date || '')) : [];
   const inv = c ? S.invoices.filter((i) => i.contact_id === c.id) : [];
   const got = bk.reduce((t, b) => t + paid(b), 0);
   $('cHist').innerHTML = c ? `<div class="sec"><h2>With them <span class="count">${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) + ' paid' : ''}${inv.length ? ' · ' + plural(inv.length, 'invoice') : ''}</span></h2>${bk.slice(0, 8).map(itemHtml).join('') || '<div class="muted small">No bookings with them yet.</div>'}</div>` : '';
@@ -1112,7 +1159,7 @@ $('cDel').onclick = async () => {
   await sb.from('dj_bookings').update({ contact_id: null }).eq('contact_id', id);
   $('cModal').classList.add('hidden'); await load();
 };
-$('cBook').onclick = () => { const c = S.ct; $('cModal').classList.add('hidden'); openModal(null, { contact_id: c.id }); };
+$('cBook').onclick = () => { const c = S.ct; $('cModal').classList.add('hidden'); openModal(null, c.kind === 'venue' ? { venue_contact_id: c.id } : { contact_id: c.id }); };
 $('ctNew').onclick = () => openContact(null);
 $('ctSearch').addEventListener('input', () => renderContacts()); $('ctRole').onchange = () => renderContacts();
 function renderContacts() {
@@ -1120,7 +1167,7 @@ function renderContacts() {
   const list = D.searchContacts(S.contacts, $('ctSearch').value).filter((c) => !role || (c.roles || []).includes(role));
   if (!S.contacts.length) { $('ctList').innerHTML = '<div class="card"><b>Your contact list is empty.</b> <span class="muted">Promoters, venues and agents you work with land here — add one now, or pick “Add as a new contact” when you enter who booked you.</span></div>'; return; }
   $('ctList').innerHTML = `<div class="list">${list.map((c) => {
-    const bk = S.bookings.filter((b) => b.contact_id === c.id), got = bk.reduce((t, b) => t + paid(b), 0);
+    const bk = S.bookings.filter((b) => b.contact_id === c.id || b.venue_contact_id === c.id), got = bk.reduce((t, b) => t + paid(b), 0);
     const last = bk.map((b) => b.event_date).filter(Boolean).sort().pop();
     return `<div class="item" data-contact="${c.id}"><div class="datebox" style="font-size:1.3rem">${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</div>
       <div><div class="t">${esc(c.display_name)}${c.company && c.kind === 'person' ? `<span class="muted" style="font-weight:400"> · ${esc(c.company)}</span>` : ''}</div>

@@ -21,6 +21,9 @@ const fold = (line: string) => { const out: string[] = []; let s = line; while (
 const ymd = (d: string) => d.replace(/-/g, "");
 const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const hm = (t: string) => t.slice(0, 5).replace(":", "") + "00";
+// "22:00" -> "10 PM", "22:30" -> "10:30 PM"; a span prints "10 PM–2 AM".
+const ampm = (t: string) => { const [h, m] = t.slice(0, 5).split(":").map(Number); return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`; };
+const span = (a: string, b: string | null) => ampm(a) + (b ? "–" + ampm(b) : "");
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -30,7 +33,7 @@ Deno.serve(async (req) => {
   const { data: st } = await a.from("dj_settings").select("owner_user_id").eq("calendar_token", token).maybeSingle();
   if (!st) return new Response("Not found", { status: 404 });
   const [{ data: rows }, { data: actor }] = await Promise.all([
-    a.from("dj_bookings").select("id, status, engagement, event_date, set_start, set_end, event_name, venue_name, city, promoter_name, promoter_company, updated_at")
+    a.from("dj_bookings").select("id, status, engagement, event_date, set_start, set_end, show_start, show_end, event_name, venue_name, city, promoter_name, promoter_company, updated_at")
       .eq("owner_user_id", st.owner_user_id).is("deleted_at", null).not("event_date", "is", null)
       .in("status", ["inquiry", "hold", "confirmed", "played"]).order("event_date").limit(2000),
     a.from("actors").select("display_name").eq("user_id", st.owner_user_id).is("deleted_at", null).order("created_at").limit(1).maybeSingle(),
@@ -47,15 +50,19 @@ Deno.serve(async (req) => {
     const summary = `${pre}${name}${b.event_name && b.venue_name ? " @ " + b.venue_name : ""}${eng}`;
     const desc = [
       STATUS[b.status] ? `Status: ${STATUS[b.status]}` : `Status: ${b.status === "played" ? "Played" : "Confirmed"}`,
+      b.set_start ? `Set: ${span(b.set_start, b.set_end)}` : "",
+      b.show_start ? `Show: ${span(b.show_start, b.show_end)}` : "",
       b.promoter_name || b.promoter_company ? `Contact: ${[b.promoter_name, b.promoter_company].filter(Boolean).join(", ")}` : "",
       "Open in Come With: https://comewith.org/bookings.html",
     ].filter(Boolean).join("\n");
     out.push("BEGIN:VEVENT", `UID:${b.id}@bookings.comewith.org`, `DTSTAMP:${stamp}`);
-    if (b.set_start) {
+    // The calendar block is the SET when there is one, else the show (275); both are listed in the description.
+    const [st, en] = b.set_start ? [b.set_start, b.set_end] : [b.show_start, b.show_end];
+    if (st) {
       // Floating local time (no Z): the calendar shows it in the artist's own timezone.
-      const endDay = b.set_end && b.set_end <= b.set_start ? addDays(b.event_date, 1) : b.event_date;
-      out.push(`DTSTART:${ymd(b.event_date)}T${hm(b.set_start)}`);
-      out.push(b.set_end ? `DTEND:${ymd(endDay)}T${hm(b.set_end)}` : "DURATION:PT2H");
+      const endDay = en && en <= st ? addDays(b.event_date, 1) : b.event_date;
+      out.push(`DTSTART:${ymd(b.event_date)}T${hm(st)}`);
+      out.push(en ? `DTEND:${ymd(endDay)}T${hm(en)}` : "DURATION:PT2H");
     } else {
       out.push(`DTSTART;VALUE=DATE:${ymd(b.event_date)}`, `DTEND;VALUE=DATE:${ymd(addDays(b.event_date, 1))}`);
     }

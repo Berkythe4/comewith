@@ -463,6 +463,10 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **Come With's people reach an artist's contacts only through `dj_search_cw_people()` (274)**: admins who are artists
   (Keith) can copy an actor or guest into their OWN `dj_contacts` (`cw_actor_id`/`cw_guest_id` keep the link). It returns
   nothing for anyone else and never writes back. Never give an outside DJ a read on `actors` or `guests`.
+- **A booking's venue is a contact too (275)**: `venue_contact_id` + the `venue_name` snapshot (public gigs, ICS and
+  invoices print the snapshot). Admin-artists can pull a venue from Come With's `venues` / org actors through
+  `dj_search_cw_venues()` only (copy keeps `cw_venue_id`). Set times and show times are optional add-on rows; the ICS
+  block is the set, else the show.
 - **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and
   in the booking tool; an artist's own booking opens the booking.
 - **Artist invoices use invoice-doc's renderer, not a copy.** `dj-invoice/shared.txt` lists `invoice-doc/template.ts`
