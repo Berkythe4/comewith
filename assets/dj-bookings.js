@@ -243,7 +243,8 @@ export function buildImport(rows, mapping, { today, existingRefs = new Set() } =
 
 export function fmtMoney(v) {
   if (v == null) return '—';
-  return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const n = Number(v);
+  return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 }
 
 // ---------------------------------------------------------------- engagement + home
@@ -423,4 +424,41 @@ export function fanCandidates(bookings, shown, eventGigs) {
       can: !locked, why: locked ? 'Come With hasn’t announced this event yet' : null });
   }
   return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+// ---------------------------------------------------------------- costs + profit & loss (280)
+// Category names follow the back end's expense categories where they fit, so the two read the same.
+export const COST_CATEGORIES = ['Travel', 'Equipment', 'Software', 'Music', 'Marketing', 'Contractors',
+  'Meals / Event Supplies', 'Platform fees', 'Professional Development', 'Other'];
+const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+export function costsOf(bookingId, costs) {
+  return r2((costs || []).filter((c) => c.booking_id === bookingId && !c.deleted_at).reduce((s, c) => s + (Number(c.amount) || 0), 0));
+}
+// Net for one gig: CONFIRMED money in minus its costs.
+export function gigNet(b, payments, costs) {
+  const received = paidOf(b.id, payments), cost = costsOf(b.id, costs);
+  return { received, costs: cost, net: r2(received - cost) };
+}
+// A year's P&L on a CASH basis, like the back end's cash view: money in = confirmed payments dated in the year,
+// money out = costs dated in the year (gig costs and business costs alike). By month (Jan..Dec), and by gig for
+// gigs dated in the year. Business costs (no gig) are reported on their own line.
+export function yearPL(bookings, payments, costs, year) {
+  const y = String(year), live = (bookings || []).filter((b) => !b.deleted_at), ids = new Set(live.map((b) => b.id));
+  const months = Array.from({ length: 12 }, (_, i) => ({ ym: `${y}-${String(i + 1).padStart(2, '0')}`, received: 0, costs: 0, net: 0 }));
+  let received = 0, cost = 0, business = 0;
+  for (const p of payments || []) {
+    if (!ids.has(p.booking_id) || !isConfirmed(p) || String(p.paid_on || '').slice(0, 4) !== y) continue;
+    const m = +String(p.paid_on).slice(5, 7) - 1; months[m].received = r2(months[m].received + Number(p.amount)); received += Number(p.amount);
+  }
+  for (const c of costs || []) {
+    if (c.deleted_at || String(c.cost_date || '').slice(0, 4) !== y) continue;
+    if (c.booking_id && !ids.has(c.booking_id)) continue;
+    const m = +String(c.cost_date).slice(5, 7) - 1; months[m].costs = r2(months[m].costs + Number(c.amount)); cost += Number(c.amount);
+    if (!c.booking_id) business += Number(c.amount);
+  }
+  for (const m of months) m.net = r2(m.received - m.costs);
+  const byGig = live.filter((b) => String(b.event_date || '').slice(0, 4) === y && ['confirmed', 'played'].includes(b.status))
+    .map((b) => ({ b, ...gigNet(b, payments, costs) })).filter((g) => g.received || g.costs)
+    .sort((a, b) => String(b.b.event_date).localeCompare(String(a.b.event_date)));
+  return { received: r2(received), costs: r2(cost), net: r2(received - cost), businessCosts: r2(business), months, byGig };
 }

@@ -80,6 +80,7 @@ MUST_BE_EMPTY = [
     ("dj_booking_files", "a DJ's invoices / contracts"),
     ("dj_invoices", "invoices DJs send their clients"),
     ("dj_settings", "DJ invoice details + calendar tokens"),
+    ("dj_costs", "a DJ's own costs (280)"),
     ("artist_gig_hidden", "which gigs an artist hid"),
     ("planner_oauth_states", "Google sign-in attempts (PKCE verifiers)"),
     ("planner_profiles", "who uses the planner, their Google account"),

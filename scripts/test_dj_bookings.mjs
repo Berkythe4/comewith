@@ -218,3 +218,24 @@ test('a payment Come With reports is not received until the artist confirms it (
   assert.equal(D.yearTotals(bookings, confirmed, 2026).outstanding, 0);
   assert.equal(D.yearTotals(bookings, confirmed, 2026).received, 200);
 });
+
+test('costs and P&L: cash basis, confirmed money only, business costs separate (280)', () => {
+  const bookings = [{ id: 'g', status: 'played', fee: 900, event_date: '2026-09-14' }];
+  const payments = [{ booking_id: 'g', amount: 900, paid_on: '2026-09-30' }, { booking_id: 'g', amount: 50, paid_on: '2026-10-01', confirmed_at: null }];
+  const costs = [
+    { booking_id: 'g', amount: 120, cost_date: '2026-09-13', category: 'Travel' },
+    { booking_id: null, amount: 30, cost_date: '2026-03-02', category: 'Software' },
+    { booking_id: null, amount: 99, cost_date: '2025-12-30', category: 'Music' }, // other year
+    { booking_id: 'g', amount: 10, cost_date: '2026-09-13', category: 'Other', deleted_at: '2026-09-20' },
+  ];
+  assert.deepEqual(D.gigNet(bookings[0], payments, costs), { received: 900, costs: 120, net: 780 });
+  const pl = D.yearPL(bookings, payments, costs, 2026);
+  assert.equal(pl.received, 900); assert.equal(pl.costs, 150); assert.equal(pl.net, 750); assert.equal(pl.businessCosts, 30);
+  assert.equal(pl.months[8].net, 780); assert.equal(pl.months[2].costs, 30);
+  assert.equal(pl.byGig.length, 1);
+});
+
+test('money formatting puts the minus before the dollar sign', () => {
+  assert.equal(D.fmtMoney(-14.99), '−$14.99');
+  assert.equal(D.fmtMoney(1350), '$1,350');
+});
