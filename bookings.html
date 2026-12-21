@@ -1241,10 +1241,20 @@ function makeInvPick(value) {
   } });
 }
 // Come With's own billing details (278: name / email / address only, artists only).
+// Also keeps the artist's own "Come With" contact in step with those details (creating it if they have none),
+// so the Bill to card shows Come With's email instead of "no contact details yet".
 async function fillCwBilling() {
   const { data } = await sb.rpc('dj_come_with_billing');
   const b = (Array.isArray(data) ? data[0] : data) || { bill_to_name: 'Come With' };
   $('i_bill_to_name').value = b.bill_to_name || 'Come With'; $('i_bill_to_email').value = b.bill_to_email || ''; $('i_bill_to_address').value = b.bill_to_address || '';
+  const email = b.bill_to_email ? b.bill_to_email.toLowerCase() : null, note = b.bill_to_address || null;
+  let cw = S.contacts.find((c) => isCwContact(c));
+  if (cw && (cw.email || null) === email && cw.kind === 'company') return;
+  const row = { kind: 'company', display_name: 'Come With', email, ...(cw ? {} : { roles: ['promoter'], notes: note }) };
+  const { data: saved, error } = cw ? await sb.from('dj_contacts').update(row).eq('id', cw.id).select().single() : await sb.from('dj_contacts').insert(row).select().single();
+  if (error || !saved) return;
+  const k = S.contacts.findIndex((c) => c.id === saved.id); if (k >= 0) S.contacts[k] = saved; else S.contacts.push(saved);
+  if (!invPick?.id || invPick.id === saved.id) makeInvPick(saved.id);
 }
 $('i_to_cw').onchange = async () => {
   if ($('i_to_cw').checked) {
