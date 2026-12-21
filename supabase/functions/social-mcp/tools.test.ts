@@ -13,6 +13,8 @@ import {
 } from "./tools.ts";
 
 const JANELLE = "52245d29-ca9f-4ad7-8dcd-6c893459dd3b";
+const KEITH = "bd71f88d-fd0a-4e3a-a712-7ac958318c8b";
+const MARTIN = "090ceac3-a8d9-4842-b84d-f0d821bd3b03";
 
 function fakeStore(seed: Partial<Post>[] = []) {
   let n = 0;
@@ -20,6 +22,7 @@ function fakeStore(seed: Partial<Post>[] = []) {
   const notes: { post_id: string; body: string; author_name: string }[] = [];
   const logs: any[] = [];
   const writes: Record<string, unknown>[] = [];
+  const bells: { user: string; title: string; body: string; post: string }[] = [];
   const mk = (p: Partial<Post>): Post => ({
     id: p.id ?? `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
     title: "t", scheduled_for: null, posted_at: null, account: "come_with", format: null, phase: "general",
@@ -50,10 +53,12 @@ function fakeStore(seed: Partial<Post>[] = []) {
       Object.assign(p, patch); return p;
     },
     async insertNote(post_id, body, author_name) { notes.push({ post_id, body, author_name }); return { id: "note-" + notes.length, created_at: "now" }; },
-    async profileIdByEmail(email) { return email === OWNER_EMAIL ? JANELLE : null; },
+    async profileIdByEmail(email) { return email === OWNER_EMAIL ? JANELLE : email === "martin@comewith.org" ? MARTIN : null; },
+    async siteOwnerId() { return KEITH; },
+    async notify(user, title, body, post) { bells.push({ user, title, body, post }); },
     async log(e) { logs.push(e); },
   };
-  return { store, posts, notes, logs, writes };
+  return { store, posts, notes, logs, writes, bells };
 }
 
 const ID = (k: number) => `00000000-0000-4000-8000-${String(900 + k).padStart(12, "0")}`;
@@ -281,4 +286,130 @@ test("log_results: loses the race to a human moving the post off posted", async 
   const out: any = await runTool(f.store, "log_results", { id: ID(1), views: 3 });
   assert.equal(out.refused, true);
   assert.equal(f.posts.get(ID(1))!.results, null);
+});
+
+// ---- platform / owner (288) ---------------------------------------------------------
+test("create_post_skeleton: owner follows the platform; format must fit it", async () => {
+  const f = fakeStore();
+  const yt: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, platform: "youtube", format: "short" });
+  assert.equal(yt.ok, true, JSON.stringify(yt));
+  assert.equal(f.writes[0].owner_id, KEITH);
+  assert.equal(f.writes[0].platform, "youtube");
+  const both: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, title: "b", platform: "both", format: "story" });
+  assert.equal(both.ok, true);
+  assert.equal(f.writes[1].owner_id, KEITH);
+  const ig: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, title: "c" });
+  assert.equal(f.writes[2].owner_id, JANELLE);
+  assert.equal(f.writes[2].platform, "instagram");
+  const m: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, title: "d", owner: "martin" });
+  assert.equal(f.writes[3].owner_id, MARTIN);
+  const bad: any = await runTool(f.store, "create_post_skeleton", { ...SKEL, title: "e", platform: "youtube", format: "carousel" });
+  assert.equal(bad.refused, true);
+  assert.match(bad.error, /not a youtube format/);
+  assert.equal(f.writes.length, 4);
+  assert.equal(ig.ok && m.ok, true);
+});
+
+test("list_posts: returns platform / owner / asset / twin and filters by owner", async () => {
+  const f = fakeStore([
+    { id: ID(1), title: "reel", scheduled_for: "2026-12-29T17:00:00Z", platform: "instagram", owner_id: JANELLE, owner_email: "janelle@comewith.org", asset_path: "x/y.mp4", linked_post_id: ID(2) },
+    { id: ID(2), title: "short", scheduled_for: "2026-12-29T17:00:00Z", platform: "youtube", owner_id: KEITH, owner_is_site_owner: true },
+    { id: ID(3), title: "m", scheduled_for: "2026-12-29T17:00:00Z", owner_id: MARTIN, owner_email: "martin@comewith.org" },
+  ]);
+  // The fake store filters by ownerId / platform the way PostgREST does.
+  const orig = f.store.listPosts;
+  f.store.listPosts = async (q) => (await orig(q)).filter((p) => (!q.ownerId || p.owner_id === q.ownerId) && (!q.platform || (p.platform ?? "instagram") === q.platform));
+  const all: any = await runTool(f.store, "list_posts", { from: "2026-12-29", to: "2026-12-29" });
+  const byId = Object.fromEntries(all.result.posts.map((p: any) => [p.id, p]));
+  assert.equal(byId[ID(1)].owner, "janelle");
+  assert.equal(byId[ID(1)].asset_file, true);
+  assert.equal(byId[ID(1)].linked_post_id, ID(2));
+  assert.equal(byId[ID(2)].owner, "keith");
+  assert.equal(byId[ID(2)].platform, "youtube");
+  const m: any = await runTool(f.store, "list_posts", { from: "2026-12-29", to: "2026-12-29", owner: "martin" });
+  assert.deepEqual(m.result.posts.map((p: any) => p.id), [ID(3)]);
+  const yt: any = await runTool(f.store, "list_posts", { from: "2026-12-29", to: "2026-12-29", platform: "youtube" });
+  assert.deepEqual(yt.result.posts.map((p: any) => p.id), [ID(2)]);
+});
+
+// ---- update_post_meta (288) ----------------------------------------------------------
+test("update_post_meta: moves an idea post 6 PM -> 3 PM, adds a note, logs old -> new, no bell", async () => {
+  const f = fakeStore([{ id: ID(1), title: "Recap", stage: "idea", scheduled_for: "2026-12-29T23:00:00Z", owner_id: JANELLE }]);
+  const out: any = await runTool(f.store, "update_post_meta", { id: ID(1), scheduled_at: "2026-12-29T15:00:00-05:00" });
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(f.posts.get(ID(1))!.scheduled_for, "2026-12-29T20:00:00.000Z");
+  assert.equal(f.notes.length, 1);
+  assert.match(f.notes[0].body, /Claude changed scheduled_at .*6:00 PM -> .*3:00 PM/);
+  assert.equal(f.notes[0].author_name, NOTE_AUTHOR);
+  assert.match(f.logs[0].detail, /"from":"2026-12-29T23:00:00Z","to":"2026-12-29T20:00:00.000Z"/);
+  assert.equal(f.bells.length, 0, "an idea post moves without a bell");
+  assert.ok(!("log_detail" in out.result), "the log detail is not part of the answer");
+  assert.deepEqual(Object.keys(f.writes[0]), ["scheduled_for"]);
+});
+
+test("update_post_meta: REFUSES a posted post", async () => {
+  const f = fakeStore([{ id: ID(1), stage: "posted", scheduled_for: "2026-12-29T23:00:00Z" }]);
+  const out: any = await runTool(f.store, "update_post_meta", { id: ID(1), scheduled_at: "2026-12-30T15:00:00-05:00", keith_approved: true, reason: "x" });
+  assert.equal(out.refused, true);
+  assert.match(out.error, /posted/);
+  assert.equal(f.writes.length, 0);
+  assert.equal(f.notes.length, 0);
+});
+
+test("update_post_meta: approved needs keith_approved AND a reason; with both it moves and bells the owner", async () => {
+  const f = fakeStore([{ id: ID(1), title: "Recap", stage: "approved", scheduled_for: "2026-12-29T23:00:00Z", owner_id: JANELLE }]);
+  const no: any = await runTool(f.store, "update_post_meta", { id: ID(1), scheduled_at: "2026-12-29T15:00:00-05:00" });
+  assert.equal(no.refused, true);
+  assert.match(no.error, /keith_approved/);
+  const noReason: any = await runTool(f.store, "update_post_meta", { id: ID(1), scheduled_at: "2026-12-29T15:00:00-05:00", keith_approved: true });
+  assert.equal(noReason.refused, true);
+  const falseFlag: any = await runTool(f.store, "update_post_meta", { id: ID(1), scheduled_at: "2026-12-29T15:00:00-05:00", keith_approved: false, reason: "r" });
+  assert.equal(falseFlag.refused, true);
+  assert.equal(f.writes.length, 0);
+  const ok: any = await runTool(f.store, "update_post_meta", { id: ID(1), scheduled_at: "2026-12-29T15:00:00-05:00", keith_approved: true, reason: "clashes with the Premiere" });
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  assert.equal(f.posts.get(ID(1))!.stage, "approved", "stage is never touched");
+  assert.equal(f.bells.length, 1);
+  assert.equal(f.bells[0].user, JANELLE);
+  assert.match(f.bells[0].title, /^Claude moved "Recap" from .*6:00 PM to .*3:00 PM: clashes with the Premiere$/);
+  assert.match(f.notes[0].body, /Reason: clashes with the Premiere/);
+});
+
+test("update_post_meta: scheduled is gated too; an owner change bells old and new owner", async () => {
+  const f = fakeStore([{ id: ID(1), title: "X", stage: "scheduled", scheduled_for: "2026-12-29T23:00:00Z", owner_id: JANELLE }]);
+  const out: any = await runTool(f.store, "update_post_meta", { id: ID(1), owner: "martin", keith_approved: true, reason: "Janelle is away" });
+  assert.equal(out.ok, true);
+  assert.equal(f.posts.get(ID(1))!.owner_id, MARTIN);
+  assert.deepEqual(f.bells.map((b) => b.user).sort(), [JANELLE, MARTIN].sort());
+});
+
+test("update_post_meta: never stage, account, captions or results; format must fit the platform", async () => {
+  const f = fakeStore([{ id: ID(1), stage: "idea", platform: "instagram", format: "reel" }]);
+  for (const extra of [{ stage: "posted" }, { account: "di" }, { caption: "x" }, { final_caption: "x" }, { claude_caption: "x" }, { results: {} }]) {
+    const out: any = await runTool(f.store, "update_post_meta", { id: ID(1), title: "t2", ...extra });
+    assert.equal(out.refused, true, JSON.stringify(extra));
+  }
+  const bad: any = await runTool(f.store, "update_post_meta", { id: ID(1), platform: "youtube" });
+  assert.equal(bad.refused, true, "a reel cannot become a YouTube post without a YouTube format");
+  const good: any = await runTool(f.store, "update_post_meta", { id: ID(1), platform: "youtube", format: "short", title: "Short" });
+  assert.equal(good.ok, true);
+  assert.deepEqual(Object.keys(f.writes[0]).sort(), ["format", "platform", "title"]);
+  const empty: any = await runTool(f.store, "update_post_meta", { id: ID(1) });
+  assert.equal(empty.refused, true);
+});
+
+test("update_post_meta: loses the race to a human", async () => {
+  const f = fakeStore([{ id: ID(1), stage: "idea", scheduled_for: "2026-12-29T23:00:00Z" }]);
+  const orig = f.store.updatePostIfStage;
+  f.store.updatePostIfStage = async (id, _s, patch) => orig(id, "drafted", patch);
+  const out: any = await runTool(f.store, "update_post_meta", { id: ID(1), title: "new" });
+  assert.equal(out.refused, true);
+  assert.equal(f.notes.length, 0);
+});
+
+test("still no delete after 288", async () => {
+  const f = fakeStore([{ id: ID(1) }]);
+  const out: any = await runTool(f.store, "delete_post", { id: ID(1) });
+  assert.equal(out.ok, false);
+  assert.ok(f.posts.has(ID(1)));
 });

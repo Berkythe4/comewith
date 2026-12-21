@@ -13,6 +13,7 @@ const BASE = "https://x.supabase.co/functions/v1/social-mcp";
 const PID = "00000000-0000-4000-8000-000000000001";
 
 const LOGS: any[] = [];
+const BELLS: any[] = [];
 function store(): Store & { posts: Map<string, Post> } {
   const posts = new Map<string, Post>([[PID, {
     id: PID, title: "Approved thing", scheduled_for: "2026-10-06T16:00:00Z", account: "come_with", format: "reel",
@@ -28,6 +29,8 @@ function store(): Store & { posts: Map<string, Post> } {
     async updatePostIfStage(id, s, patch) { const p = posts.get(id); if (!p || p.stage !== s) return null; Object.assign(p, patch); return p; },
     async insertNote() { return { id: "n1", created_at: "now" }; },
     async profileIdByEmail() { return "janelle"; },
+    async siteOwnerId() { return "keith"; },
+    async notify(user, title) { BELLS.push({ user, title }); },
     async log(e) { LOGS.push(e); },
   };
 }
@@ -72,7 +75,7 @@ test("secret in the path or in an x-api-key header", async () => {
   assert.equal((await rpc(BASE, "tools/list", {}, { "x-api-key": SECRET })).status, 200);
 });
 
-test("initialize, then tools/list advertises exactly the six tools", async () => {
+test("initialize, then tools/list advertises exactly the seven tools", async () => {
   const init = await rpc(`${BASE}/${SECRET}`, "initialize", {
     protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" },
   });
@@ -80,11 +83,14 @@ test("initialize, then tools/list advertises exactly the six tools", async () =>
   assert.equal(init.body.result.serverInfo.name, "come-with-social");
   const r = await rpc(`${BASE}/${SECRET}`, "tools/list");
   const names = r.body.result.tools.map((t: any) => t.name).sort();
-  assert.deepEqual(names, ["add_note", "create_post_skeleton", "get_results", "list_posts", "log_results", "update_post_draft"]);
+  assert.deepEqual(names, ["add_note", "create_post_skeleton", "get_results", "list_posts", "log_results", "update_post_draft", "update_post_meta"]);
   assert.ok(!names.some((n: string) => /delete|remove/.test(n)));
   const upd = r.body.result.tools.find((t: any) => t.name === "update_post_draft");
   assert.deepEqual(Object.keys(upd.inputSchema.properties).sort(), ["brief", "claude_caption", "id"]);
   assert.equal(r.body.result.tools.find((t: any) => t.name === "list_posts").annotations.readOnlyHint, true);
+  const meta = r.body.result.tools.find((t: any) => t.name === "update_post_meta");
+  assert.deepEqual(Object.keys(meta.inputSchema.properties).sort(),
+    ["format", "id", "keith_approved", "owner", "platform", "reason", "scheduled_at", "title"]);
 });
 
 test("schema refuses junk before any rule runs", async () => {
@@ -162,4 +168,22 @@ test("log_results through the full stack: schema, stage rule, and the log", asyn
   assert.deepEqual(s.posts.get(PID)!.results, { views: 100, comments: 4 });
   assert.equal(s.posts.get(PID)!.caption, "final");
   s.posts.get(PID)!.stage = "approved"; s.posts.get(PID)!.results = null;
+});
+
+test("update_post_meta through the full stack: approved needs the flag; stage / caption are schema-refused", async () => {
+  const before = s.posts.get(PID)!.scheduled_for;
+  const no = await callTool("update_post_meta", { id: PID, scheduled_at: "2026-10-06T15:00:00-04:00" });
+  assert.equal(no.body.result.isError, true);
+  assert.match(no.body.result.content[0].text, /keith_approved/);
+  for (const extra of [{ stage: "posted" }, { caption: "x" }, { account: "di" }]) {
+    const r = await callTool("update_post_meta", { id: PID, title: "x", ...extra });
+    assert.ok(r.body.error || r.body.result?.isError, JSON.stringify(extra));
+  }
+  assert.equal(s.posts.get(PID)!.scheduled_for, before);
+  const ok = await callTool("update_post_meta", { id: PID, scheduled_at: "2026-10-06T15:00:00-04:00", keith_approved: true, reason: "moved for the Premiere" });
+  assert.equal(ok.body.result.isError, false, JSON.stringify(ok.body));
+  assert.equal(s.posts.get(PID)!.stage, "approved");
+  assert.equal(BELLS.length, 0, "no owner on this fixture, so nobody to bell");
+  const bad = await callTool("update_post_meta", { id: PID, scheduled_at: "x" }, `${BASE}/wrong-secret-wrong-secret-wrong-secret`);
+  assert.equal(bad.status, 404);
 });

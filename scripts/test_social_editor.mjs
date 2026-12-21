@@ -27,12 +27,14 @@ const slice = (a, b) => {
 
 // ---- constants, evaluated for real -------------------------------------------
 const consts = new Function(slice('const SOCIAL_STAGES = ', 'const SOCIAL_CHANNELS') +
-  '\nreturn { SOCIAL_STAGES, SOCIAL_LEGACY_STAGES, SOCIAL_STAGE_LABEL, socialStageList, socialStagesPresent, SOCIAL_ACCOUNTS, SOCIAL_FORMATS, SOCIAL_PHASES, SOCIAL_RESULT_KEYS, socialNeedsReview };')();
+  '\nreturn { SOCIAL_STAGES, SOCIAL_LEGACY_STAGES, SOCIAL_STAGE_LABEL, socialStageList, socialStagesPresent, SOCIAL_ACCOUNTS, SOCIAL_FORMATS, SOCIAL_PHASES, SOCIAL_RESULT_KEYS, socialNeedsReview, SOCIAL_PLATFORMS, SOCIAL_PLATFORM_FORMATS, SOCIAL_OWNER_DEFAULT, socialFormatList };')();
 
-// Transcribed from 217_social_calendar_v2.sql (applied to prod 2026-10-02).
+// Transcribed from 217_social_calendar_v2.sql (applied to prod 2026-10-02), format
+// and platform widened/added by 288 (2026-12-21).
 const CHECK = {
   account: ['come_with', 'di', 'collab'],
-  format: ['reel', 'carousel', 'story', 'post'],
+  format: ['reel', 'carousel', 'story', 'post', 'short', 'video', 'community'],
+  platform: ['instagram', 'youtube', 'both'],
   phase: ['awareness', 'sponsors', 'radio', 'convert', 'event', 'post', 'general'],
   stage: ['idea', 'drafted', 'ready', 'approved', 'scheduled', 'posted', 'review', 'planned', 'archived'],
 };
@@ -40,6 +42,12 @@ const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 ok(same(consts.SOCIAL_ACCOUNTS, CHECK.account), 'Account options match the CHECK constraint');
 ok(same(consts.SOCIAL_FORMATS, CHECK.format), 'Format options match the CHECK constraint');
 ok(same(consts.SOCIAL_PHASES, CHECK.phase), 'Phase options match the CHECK constraint');
+ok(same(consts.SOCIAL_PLATFORMS, CHECK.platform), 'Platform options match the CHECK constraint (288)');
+ok(same(consts.SOCIAL_PLATFORM_FORMATS.youtube, ['short', 'video', 'community']) && same(consts.SOCIAL_PLATFORM_FORMATS.instagram, ['reel', 'carousel', 'story', 'post'])
+   && same(consts.SOCIAL_PLATFORM_FORMATS.both, CHECK.format), 'formats follow the platform; both offers all');
+ok(consts.socialFormatList('youtube', 'reel').includes('reel'), 'a row holding an off-platform format keeps it in its own picker');
+ok(consts.SOCIAL_OWNER_DEFAULT.youtube === 'keith' && consts.SOCIAL_OWNER_DEFAULT.instagram === 'janelle' && consts.SOCIAL_OWNER_DEFAULT.both === 'keith',
+   'owner default: YouTube / both -> Keith, Instagram -> Janelle');
 ok(JSON.stringify(consts.SOCIAL_STAGES) === JSON.stringify(['idea', 'drafted', 'ready', 'approved', 'scheduled', 'posted']),
   'Stage pipeline is idea > drafted > ready > approved > scheduled > posted');
 ok(consts.SOCIAL_STAGES.concat(consts.SOCIAL_LEGACY_STAGES).every(s => CHECK.stage.includes(s) && consts.SOCIAL_STAGE_LABEL[s]),
@@ -81,11 +89,13 @@ function harness(form, opts = {}) {
 }
 const FORM = {
   title: 'CWR SHOW 11 release', account: 'di', format: 'reel', scheduled_for: '2026-10-09T18:00', phase: 'radio',
-  brief: 'tease it', caption: 'Final words', asset_url: 'https://drive.google.com/x', stage: 'drafted',
+  brief: 'tease it', caption: 'Final words', asset_url: 'https://drive.google.com/x', stage: 'drafted', owner_id: 'janelle',
+  platform: 'instagram', asset_path: '',
   res_views: '1200', res_likes: '', res_shares: '7', res_saves: 'abc',
 };
-const VISIBLE = ['title', 'stage', 'account', 'format', 'phase', 'brief', 'caption', 'asset_url', 'scheduled_for'];
-const HIDDEN = ['channels', 'series', 'event_id', 'owner_id', 'draft_by', 'review_by', 'content_pillar', 'cta', 'link_url', 'asset_status', 'station_id'];
+// owner_id is visible again since 2026-10-12; platform + asset_path since 288.
+const VISIBLE = ['title', 'stage', 'account', 'platform', 'format', 'phase', 'brief', 'caption', 'asset_url', 'asset_path', 'scheduled_for', 'owner_id'];
+const HIDDEN = ['channels', 'series', 'event_id', 'draft_by', 'review_by', 'content_pillar', 'cta', 'link_url', 'asset_status', 'station_id'];
 const EXISTING = { id: 'p1', owner_id: 'janelle', posted_at: null, channels: ['instagram'], series: 'Come With Radio' };
 
 {
@@ -93,7 +103,7 @@ const EXISTING = { id: 'p1', owner_id: 'janelle', posted_at: null, channels: ['i
   await h.savePost(EXISTING, null, null, EXISTING);
   const keys = Object.keys(h.calls.update.patch);
   ok(same(keys, VISIBLE), 'an edit writes exactly the visible fields: ' + keys.join(', '));
-  ok(!HIDDEN.some(k => k in h.calls.update.patch), 'hidden fields are never in the patch - channels/series/event/owner/CTA data stays on the row');
+  ok(!HIDDEN.some(k => k in h.calls.update.patch), 'hidden fields are never in the patch - channels/series/event/CTA data stays on the row');
   ok(!('claude_caption' in h.calls.update.patch) && !('claude_drafted_at' in h.calls.update.patch), 'the editor never writes claude_caption');
   ok(!('results' in h.calls.update.patch), 'results are not written before stage posted');
   ok(h.calls.update.patch.caption === 'Final words' && h.calls.update.patch.account === 'di', 'Final caption is the existing caption column');
@@ -138,7 +148,7 @@ const EXISTING = { id: 'p1', owner_id: 'janelle', posted_at: null, channels: ['i
   const h = harness({ ...FORM, format: '' });
   await h.savePost(null, null, null, { event_id: 'ev1', series: 'Dance Infusion', channels: ['instagram'] });
   const p = h.calls.insert.patch;
-  ok(p.owner_id === 'janelle', 'a new post is Janelle\'s by default (so Approve has somebody to notify)');
+  ok(p.owner_id === 'janelle' && p.platform === 'instagram', 'a new post saves the Owner box (opened on the platform default) and its platform');
   ok(p.event_id === 'ev1' && p.series === 'Dance Infusion' && p.channels[0] === 'instagram', 'a new post keeps what its seed carried (event hub / content center)');
   ok(p.format === null, 'an unpicked format saves as null, never a guess');
 }
@@ -154,8 +164,8 @@ for (const f of ['title', 'account', 'format', 'scheduled_for', 'phase', 'brief'
   if (!modal.includes(`name="${f}"`) && !modal.includes(`spSeg('${f}'`)) fail('editor is missing ' + f);
 }
 pass('editor shows title, account, format, date/time, phase, brief, final caption, asset link, stage');
-ok(!/name="(channels|series|event_id|owner_id|draft_by|review_by|cta|link_url|asset_status|content_pillar)"|data-chan|data-post-req|postTaskList|postAssetList/.test(modal),
-  'hidden: channels, series, event, owner, drafter/approver, CTA, destination URL, asset status, tasks, attached content, workflow buttons');
+ok(!/name="(channels|series|event_id|draft_by|review_by|cta|link_url|asset_status|content_pillar)"|data-chan|data-post-req|postTaskList|postAssetList/.test(modal),
+  'hidden: channels, series, event, drafter/approver, CTA, destination URL, asset status, tasks, attached content, workflow buttons');
 ok(modal.includes('Claude drafts this on Mondays for posts in the next 14 days.') || mod.includes("SP_CLAUDE_EMPTY = 'Claude drafts this on Mondays for posts in the next 14 days.'"),
   'empty Claude caption explains when it arrives');
 ok(/data-sp-use/.test(modal) && /data-sp-copy="claude"/.test(modal) && /data-sp-copy="final"/.test(modal), 'Use this / Copy / Copy final caption buttons present');

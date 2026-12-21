@@ -112,15 +112,16 @@ def main():
         check(st == 404, "bad secret -> 404")
         st, res = mcp("tools/list")
         names = sorted(t["name"] for t in res["result"]["tools"])
-        check(names == ["add_note", "create_post_skeleton", "get_results", "list_posts", "log_results", "update_post_draft"],
-              "exactly six tools, none of them a delete")
+        check(names == ["add_note", "create_post_skeleton", "get_results", "list_posts", "log_results", "update_post_draft",
+                        "update_post_meta"],
+              "exactly seven tools, none of them a delete")
 
         # ---- 1. skeleton ---------------------------------------------------
         r = tool("create_post_skeleton", {"title": TITLE, "scheduled_at": "2026-10-20T18:00:00-04:00",
                                            "account": "come_with", "format": "reel", "phase": "radio",
                                            "brief": "E2E brief"})
         pid = r.get("created", {}).get("id")
-        check(bool(pid) and r["created"]["stage"] == "idea" and r.get("owner") == "janelle@comewith.org",
+        check(bool(pid) and r["created"]["stage"] == "idea" and r.get("owner") == "janelle",
               "1. create_post_skeleton -> stage idea, owner Janelle")
         dup = tool("create_post_skeleton", {"title": TITLE.lower(), "scheduled_at": "2026-10-20T09:00:00-04:00",
                                              "account": "come_with", "format": "reel", "phase": "radio"})

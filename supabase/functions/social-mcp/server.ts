@@ -9,7 +9,7 @@
 // the secret gets a bare 404: the endpoint does not admit that it exists.
 import { createMcpHandler, McpServer } from "npm:@modelcontextprotocol/server@2.2.0";
 import { z } from "npm:zod@4";
-import { ACCOUNTS, FORMATS, MAX_METRIC, PHASES, STAGES, runTool, type Store } from "./tools.ts";
+import { ACCOUNTS, FORMATS, MAX_METRIC, OWNERS, PHASES, PLATFORMS, STAGES, runTool, type Store } from "./tools.ts";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 const uuid = z.string().uuid();
@@ -23,6 +23,8 @@ export const SCHEMAS = {
     to: day.describe("Last day, inclusive, New York time (YYYY-MM-DD)"),
     stage: z.enum(STAGES).optional(),
     account: z.enum(ACCOUNTS).optional(),
+    platform: z.enum(PLATFORMS).optional().describe("Exact platform: instagram, youtube or both"),
+    owner: z.enum(OWNERS).optional(),
   }).strict(),
   create_post_skeleton: z.object({
     title: z.string().min(1).max(200),
@@ -31,6 +33,8 @@ export const SCHEMAS = {
     format: z.enum(FORMATS),
     phase: z.enum(PHASES),
     brief: z.string().max(2000).optional(),
+    platform: z.enum(PLATFORMS).optional().describe("Default instagram. YouTube formats: short / video / community; Instagram: reel / carousel / story / post"),
+    owner: z.enum(OWNERS).optional().describe("Default: youtube or both -> keith, instagram -> janelle"),
   }).strict(),
   update_post_draft: z.object({
     id: uuid,
@@ -38,6 +42,16 @@ export const SCHEMAS = {
     claude_caption: z.string().max(5000).optional(),
   }).strict(),
   add_note: z.object({ id: uuid, text: z.string().min(1).max(4000) }).strict(),
+  update_post_meta: z.object({
+    id: uuid,
+    title: z.string().min(1).max(200).optional(),
+    scheduled_at: z.string().datetime({ offset: true }).optional().describe("ISO date-time with offset, e.g. 2026-12-29T15:00:00-05:00"),
+    platform: z.enum(PLATFORMS).optional(),
+    format: z.enum(FORMATS).optional(),
+    owner: z.enum(OWNERS).optional(),
+    keith_approved: z.boolean().optional().describe("true ONLY when Keith has agreed this exact move in the chat. Required for posts at approved or scheduled."),
+    reason: z.string().max(500).optional().describe("Why it moves. Required for posts at approved or scheduled; sent to the owner."),
+  }).strict(),
   get_results: z.object({ from: day, to: day }).strict(),
   log_results: z.object({
     id: uuid,
@@ -47,11 +61,12 @@ export const SCHEMAS = {
 };
 
 const DESCRIPTIONS: Record<keyof typeof SCHEMAS, string> = {
-  list_posts: "Read-only. Come With social posts scheduled between two dates (New York time), with brief, Claude's caption, the final caption, asset link, results and note count.",
-  create_post_skeleton: "Create a planned post. Always lands at stage 'idea', owned by Janelle. Refuses a second post with the same title on the same day.",
+  list_posts: "Read-only. Come With social posts scheduled between two dates (New York time), with platform, owner (keith / janelle / martin), brief, Claude's caption, the final caption, asset link / file, linked twin post, results and note count. Optional platform and owner filters.",
+  create_post_skeleton: "Create a planned post. Always lands at stage 'idea'. Owner defaults by platform (YouTube / both -> Keith, Instagram -> Janelle). Refuses a second post with the same title on the same day.",
   update_post_draft: "Write a brief and/or Claude's caption on a post at stage idea or drafted. Writing a caption moves idea -> drafted. Never touches the final caption; refuses any post at ready or later.",
   add_note: "Add a note to a post's conversation thread, signed 'Claude'.",
   get_results: "Read-only. Posted items between two dates with their results (views, likes, comments, shares, saves) - for the Friday report.",
+  update_post_meta: "Change a post's title, date/time, platform, format and/or owner - only a move Keith has agreed in this chat. Refused on posted posts. On approved or scheduled posts it needs keith_approved: true and a reason, and the owner is notified. Adds a note and logs old -> new. Never changes stage, account, captions or results.",
   log_results: "Record a posted post's numbers (views, likes, comments, shares, saves - any subset, whole numbers). Only works at stage 'posted'; merges over numbers already logged and writes nothing but the results.",
 };
 
