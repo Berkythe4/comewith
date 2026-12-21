@@ -43,7 +43,7 @@ creators (`radio_publish_station()` + `radio_post.ts`) still create cards with t
 # Carryover - 2026-12-21 (DJ TOOL: paid-to-artist, contractor bills, confirmations, costs/P&L, invoices, lineup sync - DESKTOP, Standard Close)
 
 **Standard close 2026-12-21 on the DESKTOP.** Everything is on `master` and deployed; nothing parked on a branch.
-**Migrations: repo and prod both 289** (275-289 this session; 289 = no-fee option with reason codes). post_apply 6 PASS every time; anon sweep clean (new
+**Migrations: repo and prod both 290** (275-290 this session; 289 = no-fee option, 290 = social links + people tagged on a booking). Home preview now lists every radio episode (was capped at 6, dropping SHOW 1). post_apply 6 PASS every time; anon sweep clean (new
 dj_costs / dj_invoice_sends / dj_invoice_attachments 401); five financial views 401. Edge fns: dj-invoice v5, dj-calendar v2.
 LEARNINGS now ends at §157 (153-157 this session).
 

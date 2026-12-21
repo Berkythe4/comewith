@@ -492,6 +492,10 @@ imported; 248 had to merge them. LEARNINGS §122.
   confirm/dispute is not logged as Come With's (285).
 - **"No fee" is a decision, not a blank (289):** `no_fee` + a REQUIRED `no_fee_reason` code (REASONS.nofee; CHECK in the
   DB) stores fee 0, counts $0 earned and stops the "record your fee" prompts. A blank fee still means "not agreed yet".
+- **A booking carries Social links and People tagged (290):** `dj_booking_links` (photo/video/post/flyer/handle/event page,
+  a URL and/or a handle) and `dj_booking_people` (the artist's OWN contacts, with a role; a tag is never a payer). Both
+  owner-only, guarded to the owner's booking AND contact, logged, on the live feed. A tagged contact counts as part of
+  that gig on the Contacts screen (`bookingsOf()`).
 - **A booking's customer (`client_contact_id`) is who PAYS, when it isn't who booked you**; null = the same person. Invoices
   bill the customer first. Public profile extras (`actors.socials` jsonb, `based_in`, `genres`) are written only by
   `artist-self` (whitelisted keys, http(s) links) and read by artist.html via `v_public_artists`.

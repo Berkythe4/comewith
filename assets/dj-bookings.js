@@ -470,7 +470,7 @@ const FIELD = { status: 'status', fee: 'fee', event_date: 'date', event_name: 'e
 const HIDE = new Set(['status_reason', 'status_note', 'void_reason', 'void_note', 'dispute_reason', 'dispute_note', 'cw_expense_id', 'invoice_id', 'deleted_at', 'come_with_event_id', 'external_ref', 'source', 'request_message', 'reference', 'to_come_with', 'contact_id', 'venue_contact_id', 'client_contact_id', 'paid_at']);
 const show = (k, v) => v == null || v === '' ? '—' : k === 'no_fee' ? (v ? 'yes' : 'no') : k === 'no_fee_reason' ? reasonLabel(v) : /fee|amount|deposit_amount/.test(k) ? fmtMoney(v) : k === 'is_public' ? (v ? 'yes' : 'no') : /_at$/.test(k) ? String(v).slice(0, 10) : k === 'lines' ? 'edited' : String(v);
 export function describeActivity(a) {
-  const what = { booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact' }[a.entity] || a.entity;
+  const what = { booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact', link: 'Social link', person: 'Person tagged' }[a.entity] || a.entity;
   if (a.action !== 'updated') return `${what} ${a.action}`;
   const parts = Object.entries(a.changes || {}).filter(([k]) => !HIDE.has(k)).map(([k, [o, n]]) => k === 'lines' ? 'lines edited' : `${FIELD[k] || k.replace(/_/g, ' ')}: ${show(k, o)} → ${show(k, n)}`);
   const ids = Object.keys(a.changes || {}).filter((k) => ['contact_id', 'venue_contact_id', 'client_contact_id'].includes(k)).map((k) => `${FIELD[k]} changed`);
