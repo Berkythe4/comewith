@@ -272,7 +272,10 @@
       <h2>Payments received</h2><div id="paidList" style="margin-bottom:24px"></div>
       <h2>Profit &amp; loss <span class="count" id="plNote"></span></h2><div id="plMonths" style="margin-bottom:18px"></div><div id="plGigs" style="margin-bottom:24px"></div>
       <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Costs <span class="count" id="costCount"></span></h2><button class="btn sm" id="costNew">+ Add cost</button></div>
-      <div id="costList"></div>
+      <div id="costList" style="margin-bottom:24px"></div>
+      <div class="row small"><span class="muted">Export <span id="expYr"></span> for your accountant (CSV):</span>
+        <button class="btn ghost sm" data-export="gigs">Gigs</button><button class="btn ghost sm" data-export="payments">Payments</button>
+        <button class="btn ghost sm" data-export="invoices">Invoices</button><button class="btn ghost sm" data-export="costs">Costs</button></div>
     </section>
 
     <section id="t-contacts" class="hidden">
@@ -307,6 +310,11 @@
           <div id="s_methods"></div><button class="btn ghost sm" id="s_addMethod" style="margin:4px 0 14px">+ Add a way to pay</button>
           <div class="g3"><label class="f">Number prefix<input id="s_invoice_prefix" maxlength="12"></label><label class="f">Next number<input id="s_next" disabled></label><label class="f">Due after (days)<input id="s_default_terms_days" type="number" min="0" max="120"></label></div>
           <label class="f">Footer line<input id="s_invoice_footer" placeholder="Thanks for booking me!"></label>
+          <div class="small muted" style="margin:14px 0 6px;font-weight:700">Sending invoices</div>
+          <label class="f">Always CC (optional)<input id="s_send_cc" placeholder="your manager or accountant"></label>
+          <label class="f">Subject<input id="s_send_subject" placeholder="Invoice {no} from {name}"></label>
+          <label class="f">Default message<textarea id="s_send_message" rows="3" placeholder="Hi {client}, here's my invoice for {event}. {amount} is due by {due}. Thanks!"></textarea></label>
+          <div class="small dim2">Fill-ins: {client} {event} {amount} {due} {no} {name}. Reminders use their own short wording.</div>
           <button class="btn pri" id="s_save">Save invoice details</button><div id="s_msg"></div>
         </div>
         <div class="card">
@@ -443,15 +451,35 @@
   <button class="btn ghost sm" id="iAddLine" style="margin-bottom:12px">+ Add a line</button>
   <div class="totals" id="iTotals"></div>
   <label class="f" style="margin-top:12px">Note on the invoice<textarea id="i_notes" rows="2" style="min-height:0" placeholder="Thanks for having me!"></textarea></label>
+  <div id="iPaySec" class="sec hidden">
+    <h2>Payments on this invoice <span id="iPayCount" class="count"></span></h2>
+    <div id="iPays"></div>
+    <div id="iPayBox" class="hidden" style="margin-top:8px">
+      <div class="row">
+        <input id="ip_amount" placeholder="Amount" inputmode="decimal" style="width:110px">
+        <input id="ip_paid_on" type="date" style="width:155px">
+        <input id="ip_method" placeholder="How (Venmo, Zelle, cash…)" style="width:170px">
+        <input id="ip_reference" placeholder="Reference (optional)" style="width:170px">
+        <button class="btn pri sm" id="ipSave">Save payment</button>
+      </div>
+    </div>
+  </div>
+  <div id="iAttSec" class="sec hidden">
+    <h2>Attach to the email <span id="iAttCount" class="count"></span></h2>
+    <div id="iAtts"></div>
+    <div class="row" style="margin-top:6px"><label class="btn ghost sm" style="cursor:pointer">📎 Add a file (receipt, rider, contract) <input type="file" id="iAttFile" class="hidden"></label><span class="small muted">Ticked files go out with the PDF.</span></div>
+  </div>
   <div id="iSendBox" class="sec hidden">
-    <h2>Send by email</h2>
-    <label class="f">To<input id="i_send_to" type="email"></label>
+    <h2 id="iSendH">Send by email</h2>
+    <div class="g2"><label class="f">To<input id="i_send_to" type="email"></label><label class="f">CC (optional, commas between)<input id="i_send_cc" placeholder="manager@…"></label></div>
+    <label class="f">Subject<input id="i_send_subject"></label>
     <label class="f">Message (optional — we write a short one if blank)<textarea id="i_send_msg" rows="3"></textarea></label>
-    <div class="row"><button class="btn pri" id="iSendGo">Send invoice</button><span class="small muted">It goes from “<span id="iFrom"></span> via Come With”, with the PDF attached. Replies come to you.</span></div>
+    <div class="row"><button class="btn pri" id="iSendGo">Send invoice</button><span class="small muted">It goes from “<span id="iFrom"></span> via Come With”, with the PDF<span id="iSendAtt"></span> attached. Replies come to you.</span></div>
+    <div id="iSends" class="small muted" style="margin-top:8px"></div>
   </div>
   <div class="row" style="margin-top:6px">
     <button class="btn pri" id="iSave">Save</button><button class="btn" id="iPdf">Preview PDF</button><button class="btn" id="iSend">✉ Send…</button><button class="btn hidden" id="iFile">📥 File with Come With</button>
-    <button class="btn" id="iPaid">Mark paid</button><a class="btn ghost sm" id="iLink" target="_blank" rel="noopener">Client view ↗</a>
+    <button class="btn" id="iPaid">＋ Record payment</button><a class="btn ghost sm" id="iLink" target="_blank" rel="noopener">Client view ↗</a>
     <button class="btn danger sm" id="iVoid" style="margin-left:auto">Void</button>
   </div>
   <div id="iMsg"></div>
@@ -507,7 +535,7 @@ const ROLES = ['promoter', 'venue', 'agent', 'manager', 'artist', 'other'];
 const STATUS_LABEL = { inquiry: 'Inquiry', hold: 'Hold', confirmed: 'Confirmed', played: 'Played', declined: 'Declined', cancelled: 'Cancelled' };
 const STATUS_COLOR = { inquiry: 'var(--sky)', hold: 'var(--amber)', confirmed: 'var(--lime)', played: 'var(--hot)', declined: '#666', cancelled: '#666' };
 
-const S = { me: null, prof: null, bookings: [], allBookings: [], payments: [], contacts: [], files: [], invoices: [], costs: [], settings: null, eventGigs: [],
+const S = { me: null, prof: null, bookings: [], allBookings: [], payments: [], contacts: [], files: [], invoices: [], costs: [], sends: [], atts: [], settings: null, eventGigs: [],
   tab: 'home', cal: null, editing: null, imp: null, fan: { gigs: [], radio: [] }, fanEdit: false, bkGroups: new Set(), inv: null, ct: null, showClosed: false };
 $('f_status').innerHTML = D.STATUSES.map((s) => `<option value="${s}">${STATUS_LABEL[s]}</option>`).join('');
 $('f_engagement').innerHTML = D.ENGAGEMENTS.map((e) => `<option value="${e.key}">${e.label}</option>`).join('');
@@ -565,8 +593,8 @@ async function all(table, cols) { // paged by PK: max_rows truncates silently (�
 }
 async function load() {
   try {
-    const [bk, pay, ct, fl, inv, cs] = await Promise.all([all('dj_bookings', '*'), all('dj_booking_payments', '*'), all('dj_contacts', '*'), all('dj_booking_files', '*'), all('dj_invoices', '*'), all('dj_costs', '*')]);
-    S.costs = cs.filter((c) => !c.deleted_at);
+    const [bk, pay, ct, fl, inv, cs, sd, at] = await Promise.all([all('dj_bookings', '*'), all('dj_booking_payments', '*'), all('dj_contacts', '*'), all('dj_booking_files', '*'), all('dj_invoices', '*'), all('dj_costs', '*'), all('dj_invoice_sends', '*'), all('dj_invoice_attachments', '*')]);
+    S.costs = cs.filter((c) => !c.deleted_at); S.sends = sd; S.atts = at;
     S.allBookings = bk; S.bookings = bk.filter((b) => !b.deleted_at);
     const live = new Set(S.bookings.map((b) => b.id));
     S.payments = pay.filter((p) => live.has(p.booking_id));
@@ -718,6 +746,8 @@ function renderHome() {
   const tot12 = h.months.reduce((t, m) => t + m.gigs, 0), rec12 = h.months.reduce((t, m) => t + m.received, 0);
   $('chartSub').textContent = `${plural(tot12, 'gig')} · ${D.fmtMoney(Math.round(rec12 * 100) / 100)} received`;
   const icon = { reply: '✉', mark: '✓', owed: '$', deposit: '⏰', fee: '?', confirm: '✋', disputed: '⚠' };
+  for (const i of S.invoices) if (invState(i) === 'overdue') { const b = S.bookings.find((x) => x.id === i.booking_id); if (b) h.needs.push({ b, kind: 'owed', rank: 0.5, text: `Invoice ${i.invoice_no} is overdue — send a reminder` }); }
+  h.needs.sort((x, y) => x.rank - y.rank);
   $('needCount').textContent = h.needs.length || '';
   $('needs').innerHTML = h.needs.length ? h.needs.slice(0, 7).map((n) => `<div class="need" data-open="${n.b.id}"><div class="ic ${n.kind}">${icon[n.kind] || '•'}</div><div><div style="font-weight:700;line-height:1.25">${esc(title(n.b))}</div><div class="small muted">${esc(n.text)}${n.b.event_date ? ' · ' + esc(fmtShort(n.b.event_date)) : ''}</div></div></div>`).join('') + (h.needs.length > 7 ? `<div class="small muted" style="padding-top:8px">+ ${h.needs.length - 7} more in <a data-go="bookings">Bookings</a></div>` : '')
     : `<div class="allgood"><span style="font-size:1.4rem">✨</span><span>You're all caught up. Nothing owed, nothing waiting.</span></div>`;
@@ -904,9 +934,11 @@ function table(rows, withStatus) {
 }
 // A bill to Come With is paid by Come With (276), never by the booking's client: its paid state comes from
 // Come With settling it (status 'paid', set by the database), not from the booking's payments.
-const invPays = (i) => i.to_come_with ? S.payments.filter((p) => p.invoice_id === i.id && D.isConfirmed(p)) : i.booking_id ? S.payments.filter((p) => p.booking_id === i.booking_id && D.isConfirmed(p)) : [];
-const invState = (i) => { if (['void', 'draft', 'paid'].includes(i.status)) return i.status; const t = D.invoiceTotals(i.lines, invPays(i)); if (t.balance <= 0 && t.total > 0) return 'paid'; if (i.due_date && i.due_date < todayISO()) return 'overdue'; return 'sent'; };
-const INV_PILL = { draft: '', sent: 'req', paid: 'mint', overdue: 'hot', void: '' };
+// An invoice's payments: confirmed ones recorded against it, plus (ordinary invoices only) the booking's payments
+// recorded against no invoice and not from Come With. Same rule as dj-invoice's buildDoc - change both.
+const invPays = (i) => S.payments.filter((p) => D.isConfirmed(p) && (p.invoice_id === i.id || (!i.to_come_with && !p.invoice_id && !p.cw_expense_id && i.booking_id && p.booking_id === i.booking_id)));
+const invState = (i) => { if (['void', 'draft', 'paid'].includes(i.status)) return i.status; const t = D.invoiceTotals(i.lines, invPays(i)); if (t.balance <= 0 && t.total > 0) return 'paid'; if (i.due_date && i.due_date < todayISO()) return 'overdue'; if (t.paid > 0) return 'partial'; return 'sent'; };
+const INV_PILL = { draft: '', sent: 'req', partial: 'eng', paid: 'mint', overdue: 'hot', void: '' };
 function renderMoney() {
   const years = new Set([new Date().getFullYear()]);
   S.bookings.forEach((b) => b.event_date && years.add(+b.event_date.slice(0, 4)));
@@ -934,7 +966,7 @@ function renderMoney() {
   const bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
   $('paidList').innerHTML = pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>Kind</th><th>How</th><th></th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.kind)}</td><td>${esc(p.method || '')}${p.confirmed_at === null ? (p.disputed_at ? ' <span class="pill hot">not received</span>' : ' <span class="pill req">confirm it</span>') : ''}</td><td>${S.files.some((f) => f.payment_id === p.id) ? '📎' : ''}</td><td class="num">${p.confirmed_at === null ? '<span class="muted">' + D.fmtMoney(p.amount) + '</span>' : D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No payments recorded in ' + cur + '.</div>';
   // Profit & loss: cash basis (confirmed money in, costs out), months newest on the right like the back end's charts.
-  $('plNote').textContent = '· money in = confirmed payments · money out = costs';
+  $('plNote').textContent = '· money in = confirmed payments · money out = costs'; $('expYr').textContent = cur;
   const act = pl.months.filter((m) => m.received || m.costs);
   $('plMonths').innerHTML = act.length ? `<table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${act.map((m) => `<tr><td>${esc(new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'long' }))}</td><td class="num">${D.fmtMoney(m.received)}</td><td class="num">${m.costs ? D.fmtMoney(m.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${m.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(m.net)}</td></tr>`).join('')}<tr><td><b>${cur}</b></td><td class="num"><b>${D.fmtMoney(pl.received)}</b></td><td class="num"><b>${D.fmtMoney(pl.costs)}</b></td><td class="num"><b>${D.fmtMoney(pl.net)}</b></td></tr></tbody></table>` : `<div class="muted">Nothing in or out in ${cur} yet.</div>`;
   $('plGigs').innerHTML = pl.byGig.length ? `<div class="small muted" style="margin-bottom:6px">By gig (${cur})</div><table><thead><tr><th>Date</th><th>Gig</th><th class="num">Received</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${pl.byGig.map((g) => `<tr class="click" data-open="${g.b.id}"><td>${esc(fmtShort(g.b.event_date))}</td><td>${engPill(g.b)}${esc(title(g.b))}</td><td class="num">${D.fmtMoney(g.received)}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${g.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.net)}</td></tr>`).join('')}</tbody></table>` : '';
@@ -943,6 +975,26 @@ function renderMoney() {
   $('costList').innerHTML = cs.length ? `<table><thead><tr><th>Date</th><th>Category</th><th>What</th><th></th><th class="num">Amount</th></tr></thead><tbody>${cs.map((c) => costRow(c, true)).join('')}</tbody></table>` : `<div class="muted small">No costs in ${cur}. Add travel, gear, music you bought for gigs, software — whatever running your DJ business costs.</div>`;
 }
 $('yr').onchange = renderMoney;
+// CSV export, one file per kind, for the year on screen. Money columns are plain numbers so a spreadsheet can add them.
+const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function downloadCsv(name, head, rows) {
+  const blob = new Blob(['\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+document.addEventListener('click', (e) => {
+  const x = e.target.closest('[data-export]'); if (!x) return;
+  const y = String(+$('yr').value || new Date().getFullYear()), inY = (d) => String(d || '').startsWith(y), bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
+  const kind = x.dataset.export;
+  if (kind === 'gigs') downloadCsv(`gigs-${y}.csv`, ['Date', 'Event', 'Venue', 'City', 'Type', 'Status', 'Booked by', 'Fee', 'Invoiced', 'Received', 'Costs', 'Net', 'Owed'],
+    S.bookings.filter((b) => inY(b.event_date)).sort((a, b) => a.event_date.localeCompare(b.event_date)).map((b) => { const g = D.gigNet(b, S.payments, S.costs), bal = D.balanceOf(b, paid(b));
+      return [b.event_date, b.event_name, b.venue_name, b.city, D.engagementLabel(b.engagement || 'dj_set'), b.status, b.promoter_company || b.promoter_name, b.fee, b.billed || '', g.received, g.costs, g.net, b.status === 'played' ? bal ?? '' : '']; }));
+  if (kind === 'payments') downloadCsv(`payments-${y}.csv`, ['Paid on', 'Gig', 'Gig date', 'Kind', 'How', 'Reference', 'Invoice', 'Confirmed', 'Amount'],
+    S.payments.filter((p) => inY(p.paid_on)).sort((a, b) => a.paid_on.localeCompare(b.paid_on)).map((p) => [p.paid_on, title(bk[p.booking_id] || {}), bk[p.booking_id]?.event_date, p.kind, p.method, p.reference, S.invoices.find((i) => i.id === p.invoice_id)?.invoice_no || '', p.confirmed_at === null ? (p.disputed_at ? 'not received' : 'not yet') : 'yes', p.amount]));
+  if (kind === 'invoices') downloadCsv(`invoices-${y}.csv`, ['Number', 'Issued', 'Due', 'Bill to', 'Event', 'Status', 'Total', 'Paid', 'Due now'],
+    S.invoices.filter((i) => inY(i.issue_date) && i.status !== 'void').sort((a, b) => a.invoice_no.localeCompare(b.invoice_no)).map((i) => { const tt = D.invoiceTotals(i.lines, invPays(i)); return [i.invoice_no, i.issue_date, i.due_date, i.bill_to_name, i.event_name, invState(i), tt.total, tt.paid, tt.balance]; }));
+  if (kind === 'costs') downloadCsv(`costs-${y}.csv`, ['Date', 'Category', 'What', 'Gig', 'Receipt', 'Amount'],
+    S.costs.filter((c) => inY(c.cost_date)).sort((a, b) => a.cost_date.localeCompare(b.cost_date)).map((c) => [c.cost_date, c.category, c.description, c.booking_id ? title(bk[c.booking_id] || {}) : 'business cost', S.files.some((f) => f.cost_id === c.id) ? 'yes' : '', c.amount]));
+});
 $('invNew').onclick = () => openInvoice(null, null);
 
 // ------------------------------------------------------------------ contact picker (used wherever a contact is entered)
@@ -1315,6 +1367,7 @@ function openInvoice(inv, booking) {
   syncCw();
   if (cwDefault) $('i_to_cw').onchange();
   $('iFrom').textContent = S.settings?.business_name || S.me.display_name;
+  $('iPayBox').classList.add('hidden'); drawInvExtras();
   drawLines(); $('iModal').classList.remove('hidden');
 }
 $('i_booking').onchange = () => { S.inv.booking_id = $('i_booking').value || null; syncCw(); drawTotals(); };
@@ -1327,7 +1380,7 @@ function syncCw() {
   const filed = !!S.inv?.cw_expense_id, paidCw = filed && S.inv.status === 'paid';
   $('iCwNote').textContent = !can && on ? 'Pick the booking this is for: it has to be one of Come With’s events.'
     : paidCw ? 'Come With has paid this bill.' : filed ? 'Filed in Come With’s books. Change it and press “File with Come With” again to update it.'
-    : on ? 'Billed to Come With. “File with Come With” puts it in Come With’s books as money owed to you, on this event; it shows as paid here once Come With pays it.'
+    : on ? 'Billed to Come With. “File with Come With” puts it in Come With’s books as money owed to you, on this event. When Come With pays it, you confirm you received it, and only then is it paid.'
     : 'Tick this when Come With is the one paying you for this gig. It fills in Come With’s billing details.';
   $('iFile').classList.toggle('hidden', !on || !can || paidCw || S.inv?.status === 'void');
   $('iFile').textContent = filed ? '📥 Update Come With’s copy' : '📥 File with Come With';
@@ -1392,7 +1445,7 @@ $('iAddLine').onclick = () => { S.inv.lines.push({ description: '', qty: 1, unit
 function drawTotals() {
   const pays = $('i_to_cw').checked ? [] : S.inv.booking_id ? S.payments.filter((p) => p.booking_id === S.inv.booking_id) : [];
   const t = D.invoiceTotals(S.inv.lines, pays);
-  $('iTotals').innerHTML = `<div><span>Total</span><span>${D.fmtMoney(t.total)}</span></div>${t.paid ? `<div class="muted"><span>Already paid (this booking)</span><span>−${D.fmtMoney(t.paid)}</span></div>` : ''}<div class="b"><span>Amount due</span><span>${D.fmtMoney(t.balance)}</span></div>`;
+  $('iTotals').innerHTML = `<div><span>Total</span><span>${D.fmtMoney(t.total)}</span></div>${t.paid ? `<div class="muted"><span>Already paid</span><span>−${D.fmtMoney(t.paid)}</span></div>` : ''}<div class="b"><span>Amount due</span><span>${D.fmtMoney(t.balance)}</span></div>`;
 }
 function readInvoice() {
   const row = {};
@@ -1427,23 +1480,98 @@ $('iPdf').onclick = async () => {
   } catch (e) { if (w) w.close(); msg('iMsg', e.message); }
   $('iPdf').disabled = false;
 };
-$('iSend').onclick = () => { $('i_send_to').value = $('i_bill_to_email').value; $('iSendBox').classList.toggle('hidden'); if (!$('iSendBox').classList.contains('hidden')) $('i_send_to').focus(); };
+// The send box starts from the artist's saved defaults (Settings → Sending invoices). A send after the first is a
+// REMINDER: own subject and wording, logged, and it never changes the invoice's status.
+const isReminder = () => !!S.inv?.sent_at && S.inv.status !== 'draft';
+function fillTpl(s) {
+  const i = S.inv || {}, name = S.settings?.business_name || S.me.display_name;
+  const due = D.fmtMoney(D.invoiceTotals(i.lines || [], i.id ? invPays(i) : []).balance);
+  return String(s || '').replace(/\{no\}/g, i.invoice_no || '').replace(/\{event\}/g, $('i_event_name').value || '').replace(/\{name\}/g, name)
+    .replace(/\{amount\}/g, due).replace(/\{due\}/g, $('i_due_date').value || '').replace(/\{client\}/g, ($('i_bill_to_name').value || '').split(' ')[0]);
+}
+$('iSend').onclick = () => {
+  const box = $('iSendBox'), open = box.classList.contains('hidden'); box.classList.toggle('hidden');
+  if (!open) return;
+  const st = S.settings || {}, rem = isReminder();
+  $('i_send_to').value = $('i_bill_to_email').value;
+  $('i_send_cc').value = st.send_cc || '';
+  $('i_send_subject').value = fillTpl(rem ? 'Reminder: invoice {no} from {name}' : (st.send_subject || 'Invoice {no} from {name}'));
+  $('i_send_msg').value = rem ? '' : fillTpl(st.send_message || '');
+  $('iSendH').textContent = rem ? 'Send a reminder' : 'Send by email';
+  $('iSendGo').textContent = rem ? 'Send reminder' : 'Send invoice';
+  $('i_send_to').focus();
+};
 $('iSendGo').onclick = async () => {
   const to = $('i_send_to').value.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return msg('iMsg', 'Add a valid email to send it to.');
-  if (!confirm(`Email this invoice to ${to}?`)) return;
+  if (!confirm(`${isReminder() ? 'Send a reminder for' : 'Email'} this invoice to ${to}?`)) return;
   $('iSendGo').disabled = true; msg('iMsg', '');
-  try { await saveInvoice(); const r = await fnCall('dj-invoice', { action: 'send', invoice_id: S.inv.id, to, message: $('i_send_msg').value });
-    toast('Invoice sent to ' + r.sent_to); $('iModal').classList.add('hidden'); await load(); if (S.editing) refreshEditing();
+  try { await saveInvoice(); const r = await fnCall('dj-invoice', { action: 'send', invoice_id: S.inv.id, to, cc: $('i_send_cc').value, subject: $('i_send_subject').value, message: $('i_send_msg').value });
+    toast(`${r.reminder ? 'Reminder' : 'Invoice'} sent to ${r.sent_to}${r.cc?.length ? ' (cc ' + r.cc.join(', ') + ')' : ''}${r.attachments ? ` with ${plural(r.attachments, 'file')}` : ''}`); $('iModal').classList.add('hidden'); await load(); if (S.editing) refreshEditing();
   } catch (e) { msg('iMsg', e.message); }
   $('iSendGo').disabled = false;
 };
+// Record payment: a payment recorded AGAINST this invoice (282). Several make it partial; reaching the total pays it.
+// An invoice with no booking has nowhere to hang a payment, so there it only marks the invoice paid.
 $('iPaid').onclick = async () => {
-  const i = S.inv, pays = i.booking_id ? S.payments.filter((p) => p.booking_id === i.booking_id) : [], t = D.invoiceTotals(i.lines, pays);
-  if (!confirm(i.booking_id && t.balance > 0 ? `Record ${D.fmtMoney(t.balance)} received today against the booking, and mark ${i.invoice_no} paid?` : `Mark ${i.invoice_no} paid?`)) return;
-  if (i.booking_id && t.balance > 0) { const { error } = await sb.from('dj_booking_payments').insert({ booking_id: i.booking_id, amount: t.balance, paid_on: todayISO(), kind: 'balance', method: 'Invoice ' + i.invoice_no }); if (error) return msg('iMsg', error.message); }
-  const { error } = await sb.from('dj_invoices').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', i.id); if (error) return msg('iMsg', error.message);
-  toast(`${i.invoice_no} marked paid`); $('iModal').classList.add('hidden'); await load(); if (S.editing) refreshEditing();
+  const i = S.inv;
+  if (!i.booking_id) {
+    if (!confirm(`Mark ${i.invoice_no} paid?`)) return;
+    const { error } = await sb.from('dj_invoices').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', i.id); if (error) return msg('iMsg', error.message);
+    toast(`${i.invoice_no} marked paid`); $('iModal').classList.add('hidden'); await load(); if (S.editing) refreshEditing(); return;
+  }
+  const t = D.invoiceTotals(i.lines, invPays(i));
+  $('iPayBox').classList.remove('hidden'); $('ip_amount').value = t.balance > 0 ? t.balance : ''; $('ip_paid_on').value = todayISO(); $('ip_amount').focus();
+};
+$('ipSave').onclick = async () => {
+  const i = S.inv, amount = D.parseMoney($('ip_amount').value);
+  if (!amount || amount <= 0) return msg('iMsg', 'Payment amount must be a number above 0.');
+  const before = D.invoiceTotals(i.lines, invPays(i));
+  $('ipSave').disabled = true;
+  const { error } = await sb.from('dj_booking_payments').insert({ booking_id: i.booking_id, invoice_id: i.id, amount, paid_on: $('ip_paid_on').value || todayISO(),
+    kind: amount >= before.balance ? 'balance' : 'deposit', method: $('ip_method').value.trim() || null, reference: $('ip_reference').value.trim() || null });
+  if (error) { $('ipSave').disabled = false; return msg('iMsg', error.message); }
+  if (amount >= before.balance) await sb.from('dj_invoices').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', i.id);
+  $('ipSave').disabled = false; $('ip_method').value = ''; $('ip_reference').value = '';
+  toast(amount >= before.balance ? `${i.invoice_no} paid in full` : `${D.fmtMoney(amount)} recorded — ${D.fmtMoney(before.balance - amount)} still due`);
+  await load(); S.inv = { ...S.inv, ...(S.invoices.find((x) => x.id === i.id) || {}) }; $('iPayBox').classList.add('hidden'); drawInvExtras(); drawTotals();
+  $('iPill').innerHTML = `<span class="pill ${INV_PILL[invState(S.inv)]}">${invState(S.inv)}</span>`; if (S.editing) refreshEditing();
+};
+// Payments, attachments and send history under the invoice.
+function drawInvExtras() {
+  const i = S.inv, saved = !!i?.id;
+  const pays = saved ? invPays(i).sort((a, b) => a.paid_on.localeCompare(b.paid_on)) : [];
+  const pending = saved ? S.payments.filter((p) => p.invoice_id === i.id && p.confirmed_at === null) : [];
+  $('iPaySec').classList.toggle('hidden', !saved || i.status === 'draft' || (!pays.length && !pending.length && i.to_come_with));
+  $('iPayCount').textContent = pays.length ? `· ${D.fmtMoney(pays.reduce((s, p) => s + Number(p.amount), 0))} received` : '';
+  $('iPays').innerHTML = (pays.length || pending.length) ? `<table><tbody>${pays.map((p) => `<tr><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(p.method || '')}${p.reference ? ' <span class="muted">· ' + esc(p.reference) + '</span>' : ''}</td><td class="num">${D.fmtMoney(p.amount)}</td></tr>`).join('')}${pending.map((p) => `<tr><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(p.method || '')} <span class="pill ${p.disputed_at ? 'hot">not received' : 'req">confirm it on the booking'}</span></td><td class="num muted">${D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="muted small">Nothing received yet.</div>';
+  // Attachments: the booking's files (and any added here), ticked = rides with the email.
+  const files = saved ? S.files.filter((f) => (i.booking_id && f.booking_id === i.booking_id) || S.atts.some((a) => a.invoice_id === i.id && a.file_id === f.id)) : [];
+  const on = new Set(S.atts.filter((a) => a.invoice_id === i?.id).map((a) => a.file_id));
+  $('iAttSec').classList.toggle('hidden', !saved || i.status === 'void' || !!i.to_come_with);
+  $('iAttCount').textContent = on.size ? `· ${on.size}` : '';
+  $('iAtts').innerHTML = files.length ? files.map((f) => `<label class="row small" style="gap:8px;margin:3px 0"><input type="checkbox" data-att="${f.id}" ${on.has(f.id) ? 'checked' : ''} style="width:auto"> ${esc(f.file_name)} <span class="muted">${esc(f.kind)}</span></label>`).join('') : '<div class="muted small">No files on this booking yet.</div>';
+  $('iSendAtt').textContent = on.size ? ` and ${plural(on.size, 'file')}` : '';
+  const sends = saved ? S.sends.filter((x) => x.invoice_id === i.id).sort((a, b) => a.sent_at.localeCompare(b.sent_at)) : [];
+  $('iSends').innerHTML = sends.length ? 'Sent: ' + sends.map((x) => `${x.kind === 'reminder' ? 'reminder' : 'invoice'} to ${esc(x.sent_to)}${x.cc ? ' (cc ' + esc(x.cc) + ')' : ''} · ${esc(fmtShort(x.sent_at.slice(0, 10)))}`).join('; ') : '';
+}
+document.addEventListener('change', async (e) => {
+  const cb = e.target.closest('[data-att]'); if (!cb) return;
+  const { error } = cb.checked ? await sb.from('dj_invoice_attachments').insert({ invoice_id: S.inv.id, file_id: cb.dataset.att })
+    : await sb.from('dj_invoice_attachments').delete().eq('invoice_id', S.inv.id).eq('file_id', cb.dataset.att);
+  if (error) { cb.checked = !cb.checked; return toast(error.message, true); }
+  S.atts = await all('dj_invoice_attachments', '*'); drawInvExtras();
+});
+$('iAttFile').onchange = async () => {
+  const f = $('iAttFile').files[0]; if (!f || !S.inv?.booking_id) { $('iAttFile').value = ''; return toast('Link the invoice to a booking first.', true); }
+  try {
+    await uploadFile(f, S.inv.booking_id, /rider/i.test(f.name) ? 'contract' : 'receipt');
+    await load(); const nf = S.files.filter((x) => x.booking_id === S.inv.booking_id && x.file_name === f.name).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    if (nf) { await sb.from('dj_invoice_attachments').insert({ invoice_id: S.inv.id, file_id: nf.id }); S.atts = await all('dj_invoice_attachments', '*'); }
+    drawInvExtras(); toast('File attached');
+  } catch (er) { toast(er.message, true); }
+  $('iAttFile').value = '';
 };
 $('iVoid').onclick = async () => {
   const i = S.inv; if (!i.id) return;
@@ -1458,7 +1586,7 @@ $('iVoid').onclick = async () => {
 // ------------------------------------------------------------------ settings
 function renderSettings() {
   const s = S.settings; if (!s) return;
-  for (const k of ['business_name', 'legal_name', 'address', 'invoice_email', 'phone', 'invoice_prefix', 'default_terms_days', 'invoice_footer']) $('s_' + k).value = s[k] ?? '';
+  for (const k of ['business_name', 'legal_name', 'address', 'invoice_email', 'phone', 'invoice_prefix', 'default_terms_days', 'invoice_footer', 'send_cc', 'send_subject', 'send_message']) $('s_' + k).value = s[k] ?? '';
   $('s_next').value = `${s.invoice_prefix}-${String(s.next_invoice_seq).padStart(4, '0')}`;
   drawMethods(Array.isArray(s.payment_methods) ? s.payment_methods : []);
   calLinks();
@@ -1469,7 +1597,7 @@ $('s_addMethod').onclick = () => drawMethods([...readMethods(), { label: '', det
 $('s_methods').addEventListener('click', (e) => { const r = e.target.closest('[data-rmpm]'); if (r) { r.parentElement.remove(); if (!$('s_methods').children.length) drawMethods([]); } });
 $('s_save').onclick = async () => {
   const row = { payment_methods: readMethods() };
-  for (const k of ['business_name', 'legal_name', 'address', 'invoice_email', 'phone', 'invoice_footer']) row[k] = $('s_' + k).value.trim() || null;
+  for (const k of ['business_name', 'legal_name', 'address', 'invoice_email', 'phone', 'invoice_footer', 'send_cc', 'send_subject', 'send_message']) row[k] = $('s_' + k).value.trim() || null;
   row.invoice_prefix = $('s_invoice_prefix').value.trim() || 'INV';
   row.default_terms_days = Math.max(0, Math.min(120, parseInt($('s_default_terms_days').value, 10) || 0));
   if (!/^[A-Za-z0-9-]{1,12}$/.test(row.invoice_prefix)) return msg('s_msg', 'Prefix: letters, numbers and dashes, up to 12.');

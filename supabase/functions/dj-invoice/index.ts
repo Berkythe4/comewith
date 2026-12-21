@@ -39,12 +39,14 @@ async function buildDoc(a: ReturnType<typeof admin>, inv: Record<string, any>) {
   const [{ data: st }, { data: actor }, { data: pays }, { data: u }] = await Promise.all([
     a.from("dj_settings").select("*").eq("owner_user_id", inv.owner_user_id).maybeSingle(),
     a.from("actors").select("display_name").eq("user_id", inv.owner_user_id).is("deleted_at", null).order("created_at").limit(1).maybeSingle(),
-    // A bill to Come With is paid by Come With, not by whoever paid the booking: its only payment is Come With
-    // settling the bill (276). Booking payments would read as already paid (the client paid Come With).
-    inv.to_come_with
-      ? (inv.cw_expense_id ? a.from("expenses").select("amount, settled_at, status").eq("id", inv.cw_expense_id).eq("status", "paid").is("deleted_at", null)
-          .then((r: any) => ({ data: (r.data || []).map((x: any) => ({ amount: x.amount, paid_on: String(x.settled_at || "").slice(0, 10), method: "Come With" })) })) : Promise.resolve({ data: [] }))
-      : inv.booking_id ? a.from("dj_booking_payments").select("amount, paid_on, method").eq("booking_id", inv.booking_id) : Promise.resolve({ data: [] }),
+    // An invoice's payments are the artist's CONFIRMED payments (279) recorded against it (282), plus - on an
+    // ordinary invoice - the booking's payments recorded against no invoice (older rows, payments typed on the
+    // booking). A bill to Come With counts ONLY its own: the booking's other money came from the client, who paid
+    // Come With, not the artist. Owner-filtered, so a stray invoice_id on someone else's row can never count.
+    inv.booking_id
+      ? a.from("dj_booking_payments").select("amount, paid_on, method, invoice_id, cw_expense_id").eq("booking_id", inv.booking_id).eq("owner_user_id", inv.owner_user_id).not("confirmed_at", "is", null)
+          .then((r: any) => ({ data: (r.data || []).filter((p: any) => p.invoice_id === inv.id || (!inv.to_come_with && !p.invoice_id && !p.cw_expense_id)) }))
+      : Promise.resolve({ data: [] }),
     a.auth.admin.getUserById(inv.owner_user_id),
   ]);
   const name = st?.business_name || actor?.display_name || "Artist";
@@ -64,7 +66,7 @@ async function buildDoc(a: ReturnType<typeof admin>, inv: Record<string, any>) {
     },
     pay_url: `${SITE}/dj-invoice.html?t=${inv.public_token}`,
   };
-  return { doc, name, replyTo };
+  return { doc, name, replyTo, st };
 }
 const fileName = (d: InvoiceDoc) => `Invoice ${d.invoice_no}${d.bill_to_name ? " - " + d.bill_to_name.replace(/[\\/:*?"<>|]/g, "") : ""}.pdf`;
 
@@ -93,7 +95,7 @@ Deno.serve(async (req) => {
   const { data: inv } = await a.from("dj_invoices").select("*").eq("id", String(b.invoice_id || "")).eq("owner_user_id", who.user.id).is("deleted_at", null).maybeSingle();
   if (!inv) return err(404, "Invoice not found.");
   if (!(inv.lines || []).length) return err(400, "Add at least one line first.");
-  const { doc, name, replyTo } = await buildDoc(a, inv);
+  const { doc, name, replyTo, st } = await buildDoc(a, inv);
   const totals = computeTotals(doc);
 
   if (action === "pdf") return ok({ filename: fileName(doc), pdf_base64: b64(renderInvoicePdf(doc)), totals });
@@ -102,6 +104,14 @@ Deno.serve(async (req) => {
     if (inv.status === "void") return err(400, "This invoice is void.");
     const to = String(b.to || inv.bill_to_email || "").trim().toLowerCase();
     if (!EMAIL.test(to)) return err(400, "Add the email address to send it to.");
+    // CC: what the artist typed for this send, else their saved default. Comma-separated, each one checked.
+    const ccRaw = b.cc !== undefined ? String(b.cc || "") : String(st?.send_cc || "");
+    const cc = ccRaw.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const badCc = cc.find((x) => !EMAIL.test(x));
+    if (badCc) return err(400, `"${badCc}" isn't an email address.`);
+    if (cc.length > 5) return err(400, "Five CC addresses at most.");
+    // A reminder is a send after the first one. Same invoice, same link; it is logged, and it never changes status.
+    const reminder = !!inv.sent_at && inv.status !== "draft";
     const key = Deno.env.get("RESEND_API_KEY"), fromEnv = Deno.env.get("FROM_EMAIL");
     if (!key || !fromEnv) return err(503, "Email isn't configured yet. Ask Come With.");
     const addr = (fromEnv.match(/<([^>]+)>/)?.[1] || fromEnv).trim();
@@ -109,21 +119,40 @@ Deno.serve(async (req) => {
     // Sending marks it sent first, so the emailed PDF and link say SENT, not DRAFT.
     if (inv.status === "draft") doc.status = "sent";
     const link = `${SITE}/dj-invoice.html?t=${inv.public_token}`;
-    const msg = String(b.message || "").trim().slice(0, 4000);
+    const due = totals.balance.toLocaleString("en-US", { style: "currency", currency: "USD" });
+    const fill = (s: string) => s.replace(/\{no\}/g, inv.invoice_no).replace(/\{event\}/g, inv.event_name || "").replace(/\{name\}/g, name)
+      .replace(/\{amount\}/g, due).replace(/\{due\}/g, inv.due_date || "").replace(/\{client\}/g, (inv.bill_to_name || "").split(" ")[0]);
+    const msg = fill(String(b.message ?? (reminder ? "" : st?.send_message || "")).trim()).slice(0, 4000);
+    const subject = fill(String(b.subject || "").trim() || (reminder ? `Reminder: invoice {no} from {name}` : String(st?.send_subject || "").trim() || `Invoice {no} from {name}`)).slice(0, 200);
+    // Files the artist attached to this invoice ride along. One that can't be read FAILS the send (same rule as
+    // the back end, 247): an email that says "attached" and arrives without it is worse than one not yet sent.
+    const { data: atts } = await a.from("dj_invoice_attachments").select("file_id, dj_booking_files(file_path, file_name, owner_user_id)").eq("invoice_id", inv.id).eq("owner_user_id", inv.owner_user_id);
+    const extra: { filename: string; content: string }[] = [];
+    let bytes = 0;
+    for (const x of atts || []) {
+      const f = (x as any).dj_booking_files;
+      if (!f || f.owner_user_id !== inv.owner_user_id) return err(400, "An attached file is missing - nothing was sent. Remove it and try again.");
+      const { data: blob, error: dlErr } = await a.storage.from("dj-files").download(f.file_path);
+      if (dlErr || !blob) return err(500, `Could not read the attachment "${f.file_name}" - nothing was sent.`);
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      bytes += buf.length; extra.push({ filename: f.file_name, content: b64(buf) });
+    }
+    if (bytes > 20 * 1024 * 1024) return err(413, "The attachments are too large to email together (over 20 MB). Remove some and send again.");
     const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1A1410">
-      ${msg ? `<p style="white-space:pre-wrap">${esc(msg)}</p>` : `<p>Hi${inv.bill_to_name ? " " + esc(inv.bill_to_name.split(" ")[0]) : ""},</p><p>Please find invoice ${esc(inv.invoice_no)} attached${inv.event_name ? " for " + esc(inv.event_name) : ""}.</p>`}
-      <p><strong>Amount due: ${totals.balance.toLocaleString("en-US", { style: "currency", currency: "USD" })}</strong>${inv.due_date ? ` · due ${esc(inv.due_date)}` : ""}</p>
+      ${msg ? `<p style="white-space:pre-wrap">${esc(msg)}</p>` : `<p>Hi${inv.bill_to_name ? " " + esc(inv.bill_to_name.split(" ")[0]) : ""},</p><p>${reminder ? `A friendly reminder that invoice ${esc(inv.invoice_no)}${inv.event_name ? " for " + esc(inv.event_name) : ""} is still open. It's attached again here.` : `Please find invoice ${esc(inv.invoice_no)} attached${inv.event_name ? " for " + esc(inv.event_name) : ""}.`}</p>`}
+      <p><strong>Amount due: ${due}</strong>${inv.due_date ? ` · due ${esc(inv.due_date)}` : ""}</p>
       <p><a href="${link}">View the invoice online</a></p>
       <p>Thanks,<br>${esc(name)}</p>
       <p style="color:#8A7F72;font-size:12px">Reply to this email to reach ${esc(name)} directly.</p></div>`;
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to, reply_to: replyTo || undefined, subject: `Invoice ${inv.invoice_no} from ${name}`, html,
-        attachments: [{ filename: fileName(doc), content: b64(renderInvoicePdf(doc)) }] }),
+      body: JSON.stringify({ from, to, cc: cc.length ? cc : undefined, reply_to: replyTo || undefined, subject, html,
+        attachments: [{ filename: fileName(doc), content: b64(renderInvoicePdf(doc)) }, ...extra] }),
     });
     if (!r.ok) { console.error("dj-invoice send", r.status, await r.text()); return err(502, "The email didn't go out. Try again in a minute."); }
     await a.from("dj_invoices").update({ status: inv.status === "draft" ? "sent" : inv.status, sent_at: new Date().toISOString(), sent_to: to }).eq("id", inv.id);
-    return ok({ ok: true, sent_to: to, totals });
+    await a.from("dj_invoice_sends").insert({ owner_user_id: inv.owner_user_id, invoice_id: inv.id, kind: reminder ? "reminder" : "sent", sent_to: to, cc: cc.join(", ") || null, subject, attachments: extra.length });
+    return ok({ ok: true, sent_to: to, cc, reminder, attachments: extra.length, totals });
   }
   if (action === "file_cw" || action === "unfile_cw") {
     if (!inv.to_come_with) return err(400, "This invoice isn't addressed to Come With.");

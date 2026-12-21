@@ -482,6 +482,11 @@ imported; 248 had to merge them. LEARNINGS §122.
   copy of `ledgerForSeries()` - change both.
 - **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and
   in the booking tool; an artist's own booking opens the booking.
+- **An invoice's payments are recorded AGAINST it (282, `dj_booking_payments.invoice_id`)**: confirmed payments linked to it,
+  plus - ordinary invoices only - the booking's unlinked, non-Come-With payments. Partial is DERIVED, never a status. The rule
+  is in `invPays()` (bookings.html) AND dj-invoice `buildDoc` - change both. A send after the first is a REMINDER, logged in
+  `dj_invoice_sends` (written only by dj-invoice). Ticked files (`dj_invoice_attachments`) ride with the email; an unreadable
+  one fails the send. Costs (`dj_costs`, 280) are the artist's own; P&L is cash basis (confirmed in, costs out).
 - **Artist invoices use invoice-doc's renderer, not a copy.** `dj-invoice/shared.txt` lists `invoice-doc/template.ts`
   + `pdf.ts`; `deploy_edge_function.py` ships them. Change the template there and redeploy BOTH functions.
   Sent "<Artist> via Come With" from FROM_EMAIL, reply-to the artist. Sending is the artist's action, never ours.
