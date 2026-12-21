@@ -456,6 +456,11 @@ imported; 248 had to merge them. LEARNINGS §122.
   `customer`. Logins are made by `dj-account` (master only, refuses the owner's email and an account already linked
   to another actor). There is no unlink: `actors.user_id` is also the staff alias link (§ user management).
 - **Paid is DERIVED** (payments reach the fee), never a status. A null fee is "not set", never $0.
+- **"Paid" means paid TO THE ARTIST - an artist never sees Come With's revenue (Keith, 2026-12-21; 277).** On a booking
+  Come With booked (`come_with_event_id`), the fee is what Come With pays the artist and the payments are Come With's
+  PAID expenses to the artist's actor on that event, synced by `dj_sync_cw_payment()` (`cw_expense_id`). Never load a
+  client's payment to Come With (a CW- invoice, an income row) or the client's price into an artist's booking: 271 did,
+  and 277 had to remove four rows.
 - **Public gigs:** `is_public` + confirmed/played joins `v_artist_gigs` with `event_id` null — date, event, venue only.
 - **Contacts are the artist's own (`dj_contacts`), never Come With's `actors`.** Same shape (person/company/venue + roles)
   but owner-only. Every place an artist enters a person uses the pick-or-add picker; the booking keeps a `promoter_*`
