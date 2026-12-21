@@ -453,4 +453,5 @@ test("an approved 'both' move bells BOTH owners; owner filter finds a post by it
   assert.equal(j.result.count, 1);
   assert.equal(j.result.posts[0].owner, "keith");
   assert.equal(j.result.posts[0].co_owner, "janelle");
+  assert.deepEqual(j.result.posts[0].owners, ["janelle", "keith"], "Janelle listed first");
 });

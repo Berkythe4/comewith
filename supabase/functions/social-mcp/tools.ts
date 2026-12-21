@@ -139,7 +139,10 @@ export function shapePost(p: Post) {
     id: p.id, title: p.title, scheduled_at: p.scheduled_for, platform: p.platform ?? "instagram",
     account: p.account, format: p.format, phase: p.phase, stage: p.stage,
     // On a "both" post, owner = YouTube / SC side, co_owner = Instagram side.
-    owner: ownerKey(p), co_owner: coOwnerKey(p), brief: p.brief,
+    owner: ownerKey(p), co_owner: coOwnerKey(p),
+    // Everyone on it, Janelle first: she delivers content first (Keith, 2026-12-21).
+    owners: [ownerKey(p), coOwnerKey(p)].filter((k): k is string => !!k).sort((a, b) => Number(b === "janelle") - Number(a === "janelle")),
+    brief: p.brief,
     claude_caption: p.claude_caption, final_caption: p.caption, asset_link: p.asset_url,
     asset_file: !!p.asset_path, asset_attached_at: p.asset_attached_at ?? null,
     linked_post_id: p.linked_post_id ?? null,

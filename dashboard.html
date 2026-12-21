@@ -2834,7 +2834,8 @@ const SOCIAL_PLATFORM_LABEL = { instagram: 'Instagram', youtube: 'YouTube', both
 const SOCIAL_PLATFORM_FORMATS = { instagram: ['reel', 'carousel', 'story', 'post'], youtube: ['short', 'video', 'community'], both: SOCIAL_FORMATS };
 const socialFormatList = (plat, cur) => { const l = SOCIAL_PLATFORM_FORMATS[plat] || SOCIAL_FORMATS; return cur && l.indexOf(cur) < 0 ? l.concat([cur]) : l; };
 // Owner badges: Keith = the SITE OWNER (profiles.is_owner), the others by email.
-const SOCIAL_OWNERS = ['keith', 'janelle', 'martin'];
+// Janelle first, everywhere she is listed: she delivers content first (Keith, 2026-12-21).
+const SOCIAL_OWNERS = ['janelle', 'keith', 'martin'];
 const SOCIAL_OWNER_LABEL = { keith: 'Keith', janelle: 'Janelle', martin: 'Martin', other: 'Someone else', none: 'Unassigned' };
 const SOCIAL_OWNER_EMAIL = { janelle: 'janelle@comewith.org', martin: 'martin@comewith.org' };
 // New posts: YouTube is Keith's, Instagram Janelle's (same rule as the connector).
@@ -2853,6 +2854,7 @@ const socialOwnerKey = (p) => p.owner_id ? socialOwnerKeyOf(socialPersonOf(p.own
 // side (Keith owns YouTube), co_owner_id the Instagram side.
 const socialCoOwnerKey = (p) => p.co_owner_id ? socialOwnerKeyOf(socialPersonOf(p.co_owner_id, p.co_owner)) : 'none';
 const socialOwnerKeys = (p) => { const a = [socialOwnerKey(p)], c = socialCoOwnerKey(p); if (c !== 'none' && a.indexOf(c) < 0) a.push(c); return a; };
+const socialHasJanelle = (p) => socialOwnerKeys(p).indexOf('janelle') >= 0;
 function socialBadgeFor(k, person, side) {
   if (k === 'none') return '';
   const name = person ? (person.full_name || person.email || '') : '';
@@ -2874,11 +2876,17 @@ function socialBadges(p, compact) {
   if ((p.platform || 'instagram') !== 'both') return socialPlatChips(p, compact) + socialOwnerBadge(p) + socialAssetChip(p);
   const yt = '<span class="sp-plat yt" title="YouTube / SoundCloud">\u25B6' + (compact ? '' : ' YouTube') + '</span>';
   const ig = '<span class="sp-plat ig" title="Instagram">\u25CE' + (compact ? '' : ' Instagram') + '</span>';
-  return yt + socialOwnerBadge(p) + ig + socialCoOwnerBadge(p) + socialAssetChip(p);
+  const ytSide = yt + socialOwnerBadge(p), igSide = ig + socialCoOwnerBadge(p);
+  // Whichever side is Janelle's goes first.
+  return (socialOwnerKey(p) === 'janelle' ? ytSide + igSide : igSide + ytSide) + socialAssetChip(p);
 }
-const socialOwnersText = (p) => [p.owner && (p.owner.full_name || p.owner.email), p.co_owner && (p.co_owner.full_name || p.co_owner.email)].filter(Boolean).join(' + ');
+function socialOwnersText(p) {
+  const a = [[socialOwnerKey(p), p.owner], [socialCoOwnerKey(p), p.co_owner]].filter(x => x[1]);
+  a.sort((x, y) => (y[0] === 'janelle') - (x[0] === 'janelle'));
+  return a.map(x => x[1].full_name || x[1].email).join(' + ');
+}
 const SOCIAL_LEGEND = '<span class="sp-legend li-sub"><span><span class="sp-plat yt">\u25B6 YouTube</span><span class="sp-plat ig">\u25CE Instagram</span></span>' +
-  '<span><span class="sp-ob ob-keith">K</span>Keith</span><span><span class="sp-ob ob-janelle">J</span>Janelle</span><span><span class="sp-ob ob-martin">M</span>Martin</span></span>';
+  '<span><span class="sp-ob ob-janelle">J</span>Janelle</span><span><span class="sp-ob ob-keith">K</span>Keith</span><span><span class="sp-ob ob-martin">M</span>Martin</span></span>';
 const SOCIAL_PHASES = ['awareness', 'sponsors', 'radio', 'convert', 'event', 'post', 'general'];
 const SOCIAL_PHASE_LABEL = { awareness: 'Awareness', sponsors: 'Sponsors', radio: 'Radio', convert: 'Convert', event: 'Event', post: 'Post-event', general: 'General' };
 // Same five metrics the connector's log_results writes. The editor rebuilds
@@ -3057,7 +3065,7 @@ function socialListHTML(posts) {
         escapeHtml(p.id) + '" value="' + escapeHtml((p.scheduled_for || '').slice(0, 10)) +
         '" title="When it goes out"></td>' +
       '<td>' + socialTagChips(p) + '</td>' +
-      '<td class="li-sub" style="white-space:nowrap;">' + (p.owner || p.co_owner ? socialOwnerBadge(p) + socialCoOwnerBadge(p) + escapeHtml(socialOwnersText(p)) : '\u2014') + '</td>' +
+      '<td class="li-sub" style="white-space:nowrap;">' + (p.owner || p.co_owner ? (socialCoOwnerKey(p) === 'janelle' ? socialCoOwnerBadge(p) + socialOwnerBadge(p) : socialOwnerBadge(p) + socialCoOwnerBadge(p)) + escapeHtml(socialOwnersText(p)) : '\u2014') + '</td>' +
       '<td class="num">' + (social.noteCounts[p.id] || 0) + '</td>' +
       '<td class="cc-act"><button class="hub-mini" data-sc-edit="' + escapeHtml(p.id) +
         '" title="Brief, captions, asset, notes">Open \u2192</button></td></tr>';
@@ -3202,7 +3210,9 @@ async function renderSocialGrid(posts) {
   for (let i = 0; i < startDow; i++) cells.push('<div></div>');
   for (let d = 1; d <= days; d++) {
     const ds = `${socialCal.month}-${String(d).padStart(2, '0')}`;
-    const items = (byDay[ds] || []).slice(0, 5).map(p => `<div class="cal-chip" data-post="${p.id}" title="${escapeHtml(p.title || '')}" style="cursor:pointer;border-left-color:${p.posted_at ? '#2E8E72' : p.stage === 'scheduled' ? '#E0B84C' : 'var(--border-strong)'};">${p.posted_at ? '🟢' : p.stage === 'scheduled' ? '🟡' : '⚪'}${socialBadges(p, true)}${escapeHtml((p.title || 'post').slice(0, 22))}</div>`).join('');
+    // Janelle's items first in a day: she delivers content first. Stable sort, so
+    // the time order is kept within each group.
+    const items = (byDay[ds] || []).slice().sort((a, b) => socialHasJanelle(b) - socialHasJanelle(a)).slice(0, 5).map(p => `<div class="cal-chip" data-post="${p.id}" title="${escapeHtml(p.title || '')}" style="cursor:pointer;border-left-color:${p.posted_at ? '#2E8E72' : p.stage === 'scheduled' ? '#E0B84C' : 'var(--border-strong)'};">${p.posted_at ? '🟢' : p.stage === 'scheduled' ? '🟡' : '⚪'}${socialBadges(p, true)}${escapeHtml((p.title || 'post').slice(0, 22))}</div>`).join('');
     const more = (byDay[ds] || []).length > 5 ? `<div class="cal-more">+${byDay[ds].length - 5}</div>` : '';
     cells.push(`<div class="cal-cell${ds < today ? ' past' : ''}${ds === today ? ' today' : ''}"><div class="cal-dnum"><span>${d}</span></div>${items}${more}</div>`);
   }
@@ -3370,8 +3380,8 @@ async function openPostModal(post, opts) {
         <div class="sp-btns" style="margin-top:0;"><select class="modal-input" name="stage" style="max-width:220px;">${stageOpts}</select>
         ${!isNew && SP_DRAFTABLE.indexOf(stage) >= 0 ? `<button type="button" class="hub-mini" data-sp-approve title="Save as Approved and notify the owner (🔔)">✅ Approve</button>` : ''}
         ${!isNew && stage !== 'posted' ? `<button type="button" class="hub-mini" data-sp-posted title="Save as Posted, stamped now">📤 Mark as posted</button>` : ''}</div></div>
-      <div><label class="modal-label" id="spOwnerLbl">${platform === 'both' ? '\u25B6 YouTube / SC owner' : 'Owner'}</label>${spOwnerSeg(ownerCur)}<select class="modal-input" name="owner_id" style="margin-top:6px;" title="Anyone on the team">${ownerOpts}</select>
-        <div id="spCoOwnerRow" style="margin-top:10px;${platform === 'both' ? '' : 'display:none;'}"><label class="modal-label">\u25CE Instagram owner</label>${spOwnerSeg(coCur, 'co_owner_id')}<select class="modal-input" name="co_owner_id" style="margin-top:6px;">${'<option value="">— none —</option>' + ownerList.concat(coCur && !ownerList.some(pe => pe.id === coCur) ? [{ id: coCur, full_name: (p.co_owner && (p.co_owner.full_name || p.co_owner.email)) || 'Current owner' }] : []).map(pe => `<option value="${pe.id}" ${pe.id === coCur ? 'selected' : ''}>${escapeHtml(pe.full_name || pe.email)}</option>`).join('')}</select></div></div>
+      <div style="display:flex;flex-direction:column;"><label class="modal-label" id="spOwnerLbl">${platform === 'both' ? '\u25B6 YouTube / SC owner' : 'Owner'}</label>${spOwnerSeg(ownerCur)}<select class="modal-input" name="owner_id" style="margin-top:6px;" title="Anyone on the team">${ownerOpts}</select>
+        <div id="spCoOwnerRow" style="order:-1;margin-bottom:10px;${platform === 'both' ? '' : 'display:none;'}"><label class="modal-label">\u25CE Instagram owner</label>${spOwnerSeg(coCur, 'co_owner_id')}<select class="modal-input" name="co_owner_id" style="margin-top:6px;">${'<option value="">— none —</option>' + ownerList.concat(coCur && !ownerList.some(pe => pe.id === coCur) ? [{ id: coCur, full_name: (p.co_owner && (p.co_owner.full_name || p.co_owner.email)) || 'Current owner' }] : []).map(pe => `<option value="${pe.id}" ${pe.id === coCur ? 'selected' : ''}>${escapeHtml(pe.full_name || pe.email)}</option>`).join('')}</select></div></div>
     </div>
     ${artistsKnown ? `<div class="modal-form-row"><label class="modal-label">Artists <span class="li-sub">(who this post is about - tag as many as are in it)</span></label>${artistPickDD(p.artist_ids || [])}</div>` : ''}
     <div class="modal-form-row" id="spResults" style="${stage === 'posted' ? '' : 'display:none;'}"><label class="modal-label">📈 Results</label>
@@ -21312,10 +21322,17 @@ async function raCcPlanEpisode() {
   let drop;
   if (dates.length) { const d = new Date(dates[dates.length - 1] + 'T12:00:00'); d.setDate(d.getDate() + 7); drop = d.toISOString().slice(0, 10); }
   else { const d = new Date(); d.setDate(d.getDate() + ((4 - d.getDay() + 7) % 7 || 7)); drop = d.toISOString().slice(0, 10); }  // next Thursday
-  const { data, error } = await sb.from('sc_playlists').insert({ name: `Come With Radio Ep${nextNo}`, station_no: nextNo, status: 'planned', drop_date: drop }).select('id').single();
+  // The audience's episode number ("Ep14") continues the weekly series' names,
+  // not the SHOW counter (SHOW 17 is "Come With Radio Ep13"). station_no only if
+  // no weekly episode is named yet.
+  const epNos = stations.map(s => /^Come With (NYC )?Radio Ep\s*(\d+)\s*$/i.exec(s.name || '')).filter(Boolean).map(m => Number(m[2]));
+  const nextEp = epNos.length ? Math.max(...epNos) + 1 : nextNo;
+  const { data, error } = await sb.from('sc_playlists').insert({ name: `Come With Radio Ep${nextEp}`, station_no: nextNo, status: 'planned', drop_date: drop }).select('*').single();
   if (error) { toast('Could not create: ' + error.message, 'err'); return; }
-  toast(`Planned SHOW ${nextNo} · drops ${fmtDate(drop)} — open it to assign & set details`, 'ok');
+  toast(`Planned SHOW ${nextNo} (Ep${nextEp}) · drops ${fmtDate(drop)}`, 'ok');
   await raLoadPlaylist(); raState.ccOpen = data?.id || null; await loadRadioCC();
+  // Then straight to its social posts, all ticked, for a yes / untick.
+  if (data) await raOpenSocialRun(data);
 }
 // Create a SPECIAL EDITION — a run of daily drops (e.g. a festival) instead of
 // the weekly, each its own Planned episode with a day title + a DJ assigned.
@@ -21486,8 +21503,112 @@ const RADIO_SOCIAL_RUN = [
   // ONE item for the drop itself (289): YouTube / SC is Keith's, the IG post Janelle's.
   // Go live folds into it (social_release_card) instead of adding a second card.
   { off: 0, at: '15:00', title: 'release', dj: true, fmt: 'reel', plat: 'both', ch: ['youtube', 'instagram'], brief: 'The episode drop: YouTube Premiere + SoundCloud (Keith) and the Instagram release post (Janelle). One item, two owners.' },
+  // Janelle's Instagram recap carousel, the Tuesday after the drop (265 seeded these by hand).
+  { off: 5, title: 'recap', dj: true, fmt: 'carousel', plat: 'instagram', ch: ['instagram'], brief: 'Instagram recap carousel of the episode: the DJ, the best moments, the tracklist link.' },
   { off: 5, title: 'recap (YouTube Posts tab)', fmt: 'community', plat: 'youtube', ch: ['youtube'], brief: 'YouTube Posts-tab recap, matching Janelle\'s IG Tuesday recap.' },
 ];
+
+// ---- An episode's social posts: planned from RADIO_SOCIAL_RUN, shown as a
+// checklist (all ticked) so anything can be left out, then created. Used by
+// "Generate episode tasks" and automatically after "Plan a future episode".
+// Owner follows the platform: YouTube = Keith, Instagram = Janelle, both = Keith
+// (YouTube side) + Janelle (Instagram side).
+function raSocialPlan(pl, drop, fixed, djName) {
+  const tag = raRunTag(pl);
+  return RADIO_SOCIAL_RUN.map((s, i) => {
+    const yt = s.plat !== 'instagram';
+    const owner = yt ? fixed.ownerProfileId : fixed.janelleProfileId;
+    return { i, off: s.off, step: s.title, row: {
+      title: `CWR ${tag} ${s.title}${s.dj && djName ? ` (${djName})` : ''}`,
+      brief: s.brief, channels: s.ch, stage: 'idea', format: s.fmt, platform: s.plat, phase: 'radio', account: 'come_with',
+      scheduled_for: new Date(raDatePlus(drop, s.off) + 'T' + (s.at || '12:00')).toISOString(),
+      owner_id: owner || null, station_id: pl?.id || null,
+      co_owner_id: s.plat === 'both' && fixed.janelleProfileId && fixed.janelleProfileId !== owner ? fixed.janelleProfileId : null,
+    } };
+  });
+}
+const raEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// What is already on the calendar for this episode: the same step for this
+// episode tag ("CWR Ep14 Short 1/3 (Berky)"), or the same step on the same day
+// under another tag - planned episodes have been seeded under different numbers.
+async function raSocialExisting(pl, plan) {
+  const tag = raRunTag(pl);
+  const days = plan.map(c => c.row.scheduled_for.slice(0, 10)).sort();
+  const lo = new Date(days[0] + 'T00:00:00Z'); lo.setUTCDate(lo.getUTCDate() - 2);
+  const hi = new Date(days[days.length - 1] + 'T00:00:00Z'); hi.setUTCDate(hi.getUTCDate() + 2);
+  const [{ data: byTag }, { data: byDay }] = await Promise.all([
+    sb.from('social_posts').select('id,title,scheduled_for').ilike('title', `CWR ${tag} %`).is('deleted_at', null),
+    sb.from('social_posts').select('id,title,scheduled_for').ilike('title', 'CWR Ep%').is('deleted_at', null)
+      .gte('scheduled_for', lo.toISOString()).lt('scheduled_for', hi.toISOString()),
+  ]);
+  const nyDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const out = {};
+  // A title belongs to its LONGEST matching step: "recap (YouTube Posts tab)"
+  // is not the Instagram "recap", although it starts the same.
+  const steps = RADIO_SOCIAL_RUN.map(s => s.title).sort((x, y) => y.length - x.length);
+  const stepOf = (t) => steps.find(st => new RegExp('^CWR Ep\\d+ ' + raEsc(st) + '( \\(|$)', 'i').test(t || ''));
+  const epOf = (t) => (/^CWR (Ep\d+) /i.exec(t || '') || [])[1];
+  plan.forEach(c => {
+    const hit = (byTag || []).find(r => stepOf(r.title) === c.step && (epOf(r.title) || '').toLowerCase() === tag.toLowerCase())
+      || (byDay || []).find(r => stepOf(r.title) === c.step && r.scheduled_for && nyDay(r.scheduled_for) === nyDay(c.row.scheduled_for));
+    if (hit) out[c.i] = hit;
+  });
+  return out;
+}
+function raSocialChecklist(plan, existing) {
+  const who = (row) => socialBadges({ platform: row.platform,
+    owner_id: row.owner_id, owner: row.platform === 'instagram' ? { email: 'janelle@comewith.org', full_name: 'Janelle' } : { is_owner: true, full_name: 'Keith' },
+    co_owner_id: row.co_owner_id, co_owner: row.co_owner_id ? { email: 'janelle@comewith.org', full_name: 'Janelle' } : null }, true);
+  // Janelle's posts first: she delivers first.
+  const order = plan.slice().sort((a, b) => (b.row.platform !== 'youtube') - (a.row.platform !== 'youtube') || a.off - b.off);
+  return order.map(c => {
+    const ex = existing[c.i];
+    return `<label class="hub-li" style="padding:5px 0;display:flex;align-items:center;gap:10px;cursor:${ex ? 'default' : 'pointer'};${ex ? 'opacity:.55;' : ''}">
+      <input type="checkbox" data-gw-soc="${c.i}" ${ex ? 'disabled' : 'checked'} style="width:auto;margin:0;">
+      <span class="li-main" style="flex:1;min-width:0;"><strong>${who(c.row)} ${escapeHtml(c.row.title)}</strong>
+        <span class="li-sub" style="display:block;">${escapeHtml(SOCIAL_FORMAT_LABEL[c.row.format] || c.row.format)} · <span data-gw-date="${c.off}">${escapeHtml(fmtDate(raDatePlus(c.row.scheduled_for.slice(0, 10), 0)))}</span>${ex ? ' · already on the calendar as “' + escapeHtml(ex.title) + '”' : ''}</span></span>
+    </label>`;
+  }).join('');
+}
+// Insert the ticked ones, re-checking against the calendar at the moment of the
+// write so a re-run or a second tab never doubles a post.
+async function raSocialCreate(pl, plan) {
+  const ticked = new Set([...document.querySelectorAll('[data-gw-soc]')].filter(cb => cb.checked && !cb.disabled).map(cb => Number(cb.dataset.gwSoc)));
+  const want = plan.filter(c => ticked.has(c.i));
+  if (!want.length) return { made: 0, skipped: plan.length, note: '' };
+  const existing = await raSocialExisting(pl, want);
+  const rows = want.filter(c => !existing[c.i]).map(c => c.row);
+  if (!rows.length) return { made: 0, skipped: plan.length, note: 'already on the calendar' };
+  const { error } = await sb.from('social_posts').insert(rows);
+  if (error) return { made: 0, error: error.message };
+  return { made: rows.length, skipped: plan.length - rows.length };
+}
+// Standalone: the social posts for a new episode, opened right after it is planned.
+async function raOpenSocialRun(pl) {
+  const fixed = await raRunAssignees();
+  let drop = raDefaultDrop(pl);
+  const plan = raSocialPlan(pl, drop, fixed, pl?.mix_by || '');
+  const existing = await raSocialExisting(pl, plan);
+  const free = plan.filter(c => !existing[c.i]).length;
+  openKpi('📣 Social posts for ' + escapeHtml(raRunTag(pl)), `SHOW ${pl?.station_no ?? '—'} · drops ${escapeHtml(fmtDate(drop))} · untick anything you don't want`, `
+    <label class="modal-label">Drop day (Thursday, 3 PM Premiere)</label>
+    <input class="modal-input" type="date" value="${drop}" data-ra-socrun-date style="max-width:200px;">
+    <div class="kpi-hint" style="margin:8px 0;">All of this episode's posts, ticked. Janelle's first - she delivers content first. ◎ = Instagram (Janelle), ▶ = YouTube (Keith); the drop and the Premiere teaser are one item each, owned by both. Each lands as an idea; nothing posts.</div>
+    <div class="hub-list" id="gwSocial">${raSocialChecklist(plan, existing)}</div>`,
+    async () => {
+      const d = document.querySelector('[data-ra-socrun-date]')?.value || drop;
+      const finalPlan = raSocialPlan(pl, d, fixed, pl?.mix_by || '');
+      const r = await raSocialCreate(pl, finalPlan);
+      if (r.error) throw new Error('Could not create the posts: ' + r.error);
+      closeKpi();
+      toast(r.made ? `${r.made} social posts on the calendar for ${raRunTag(pl)}` : `No new posts (${r.note || 'none ticked'})`, 'ok');
+      if (document.querySelector('#panel-social-calendar.active')) await loadSocialCalendar();
+    }, free ? `Create ${free} posts` : 'Close');
+  setTimeout(() => {
+    const de = document.querySelector('[data-ra-socrun-date]');
+    if (de) de.addEventListener('change', () => document.querySelectorAll('#gwSocial [data-gw-date]').forEach(el => { el.textContent = fmtDate(raDatePlus(de.value, Number(el.dataset.gwDate))); }));
+  }, 0);
+}
 
 // Who is the DJ on this episode?
 //
@@ -21580,6 +21701,8 @@ async function raOpenGenWeek() {
       ${right}
     </div>`;
   }).join('');
+  const socPlan = raSocialPlan(pl, drop, fixed, pl?.mix_by || dj.actor?.display_name || '');
+  const socHave = await raSocialExisting(pl, socPlan);
   const asgNote = dj.actor
     ? `<div class="kpi-hint" style="margin:8px 0;">DJ rows are assigned to <strong>${who}</strong> — ${escapeHtml(dj.src || '')}. Assigning also puts the task on their own DJ link, so untick anything they should not see.</div>`
     : `<div class="kpi-hint" style="margin:8px 0;color:var(--amber);">⚠ No DJ assigned — ${escapeHtml(dj.why || 'the DJ could not be identified')}. The DJ's tasks are still created; they just land on nobody.</div>`;
@@ -21588,8 +21711,10 @@ async function raOpenGenWeek() {
     <input class="modal-input" type="date" name="gw_drop" value="${drop}" data-ra-genweek-date style="max-width:200px;">
     <div class="kpi-hint" style="margin:8px 0;">${RADIO_CADENCE.length} tasks land on the shared board, bucketed <strong>Radio</strong>, dated off this Thursday (record day is the Tuesday before). ⭐ rows are milestones — they show on the calendar. The postings (poll, Premiere teaser, the release, 3 Shorts, recap) go on the Social Calendar as ${RADIO_SOCIAL_RUN.length} ideas, not as tasks: YouTube is Keith's; the teaser and the release are one item each, owned by Keith (YouTube) and Janelle (Instagram).</div>
     ${asgNote}
-    <div class="hub-list" id="gwPreview">${preview}</div>`,
-    raGenWeekRun, `Create ${RADIO_CADENCE.length} tasks`);
+    <div class="hub-list" id="gwPreview">${preview}</div>
+    <div class="hub-sec-bar" style="margin-top:14px;"><h3 style="font-size:.85rem;">📣 Social posts <span class="li-sub">(untick any you don't want; Janelle's first)</span></h3></div>
+    <div class="hub-list" id="gwSocial">${raSocialChecklist(socPlan, socHave)}</div>`,
+    raGenWeekRun, `Create ${RADIO_CADENCE.length} tasks + posts`);
   setTimeout(() => {
     const de = document.querySelector('[data-ra-genweek-date]');
     if (de) de.addEventListener('change', () => raGenWeekReprice(de.value));
@@ -21597,7 +21722,7 @@ async function raOpenGenWeek() {
 }
 // Live-update the preview dates when the drop day changes.
 function raGenWeekReprice(drop) {
-  document.querySelectorAll('#gwPreview [data-gw-date]').forEach(el => { el.textContent = fmtDate(raDatePlus(drop, Number(el.dataset.gwDate))); });
+  document.querySelectorAll('#gwPreview [data-gw-date], #gwSocial [data-gw-date]').forEach(el => { el.textContent = fmtDate(raDatePlus(drop, Number(el.dataset.gwDate))); });
 }
 // openKpi's submit plumbing calls this (handles the button's disabled/Saving
 // state and surfaces a thrown error), so it just does the work or throws.
@@ -21652,25 +21777,12 @@ async function raGenWeekRun() {
   // The episode's YouTube postings go on the Social Calendar as ideas (they are
   // not tasks - see RADIO_CADENCE). A card whose title already exists is
   // skipped, so a re-run or an episode 265 already seeded gets no duplicates.
+  // The ticked social posts (the checklist under the tasks). Same planner and
+  // duplicate check as the standalone box after "Plan a future episode".
   const djName = pl?.mix_by || dj?.display_name || '';
-  const cards = RADIO_SOCIAL_RUN.map(s => ({
-    title: `CWR ${tag} ${s.title}${s.dj && djName ? ` (${djName})` : ''}`,
-    brief: s.brief, channels: s.ch, stage: 'idea', format: s.fmt, platform: s.plat, phase: 'radio', account: 'come_with',
-    scheduled_for: new Date(raDatePlus(drop, s.off) + 'T' + (s.at || '12:00')).toISOString(),
-    owner_id: fixed.ownerProfileId || null, station_id: pl?.id || null,
-    co_owner_id: s.plat === 'both' && fixed.janelleProfileId && fixed.janelleProfileId !== fixed.ownerProfileId ? fixed.janelleProfileId : null,
-  }));
-  let cardNote = '';
-  const { data: have } = await sb.from('social_posts').select('title').in('title', cards.map(c => c.title)).is('deleted_at', null);
-  const haveSet = new Set((have || []).map(r => r.title));
-  // The release item may already exist under another DJ spelling ("CWR Ep11
-  // release (KRNeY)"): any "CWR <tag> release" counts, so the drop is never doubled.
-  const { data: haveRel } = await sb.from('social_posts').select('id').ilike('title', `CWR ${tag} release%`).is('deleted_at', null).limit(1);
-  const newCards = cards.filter(c => !haveSet.has(c.title) && !(/ release( \(|$)/.test(c.title) && (haveRel || []).length));
-  if (newCards.length) {
-    const { error: ce } = await sb.from('social_posts').insert(newCards);
-    cardNote = ce ? ` — social cards FAILED: ${ce.message}` : ` — ${newCards.length} YouTube cards on the Social Calendar`;
-  } else cardNote = ' — YouTube cards already on the Social Calendar';
+  const sr = await raSocialCreate(pl, raSocialPlan(pl, drop, fixed, djName));
+  const cardNote = sr.error ? ` — social posts FAILED: ${sr.error}`
+    : sr.made ? ` — ${sr.made} social posts on the calendar` : ' — no new social posts';
   if (asg.length) {
     const { error: ae } = await sb.from('task_assignments').insert(asg);
     // The tasks exist either way. Say so plainly rather than throwing, which
