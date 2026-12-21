@@ -428,6 +428,9 @@ imported; 248 had to merge them. LEARNINGS §122.
   `comewith-planner`, refresh token in vault (`planner_google_refresh_token()`, service_role only),
   `block-planner-oauth` deployed `--no-verify-jwt` with its own owner check. Service-account keys
   are blocked by the org's Secure-by-Default policy; `GOOGLE_SA_JSON` still wins if ever set.
+- **Acting on Keith's planner from a script = the `block-planner` fn with the project's `sb_secret_…` key** (the `type: secret`
+  key from `/api-keys?reveal=true`; the legacy service_role JWT answers 401). Single actions then run as the site owner
+  (`assign`, `set_outcome`, ...) and rewrite the Google description through the engine. Never write the tables directly.
 - **Not connected = documented no-op** (`planner_state.last_sync_status`), writes stored as
   pending and caught up by the next sync's checklist reconcile.
 - **A new task source is an adapter (`adapters.ts`), not a migration.** JSD Ops is linked (2026-12-08, §143): the

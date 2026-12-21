@@ -21,6 +21,12 @@ Edge fns deployed: `dj-booking-request` v1 (`--no-verify-jwt`), `dj-account` v1 
   toolbar "🎧 My bookings ↗". CLI equivalent: `scripts/dj_onboard.py` (dry by default).
 - Keith's own login is already linked (actor Berky), so the tool works for him as an artist; so do Martin/Henry/Janelle.
 
+## Close (2026-12-20)
+- Planner: today's Make Music blocks carry the work, both marked ◐ worked on (Google descriptions rewritten):
+  3-5:30 PM = "Flash Drive - Organize \"crates\"" (f6b68dfb, notes: catalog steps 1/4/7 done, 3 in progress, 2/5/6 + laptop
+  export/rescan/import/desktop sync to do); 5:30-8 PM = new task "DJ booking tool (bookings.html) - finish beta + invite
+  Kristen London" (76f2acfa, high, pick-up checklist in its description). Both open (doing), assigned to Berky.
+
 ## Round 5 (same day) - migration 274
 - **Repo and prod both 274.** `v_artist_gigs.has_page` (featured = has an event.html page); gigs on artist.html and the
   tool's "What fans see" open that page (own bookings open the booking). `dj_search_cw_people()` (admin-artists only)
