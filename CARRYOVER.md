@@ -1,3 +1,13 @@
+# Carryover - 2026-12-21 round 7 (pinned poll - DESKTOP, Quick close)
+
+Data only: one item "CWR pinned poll (YouTube Posts tab, all episodes)" (youtube / community / Keith / idea, 12-23)
+replaces per-episode polls; question NOT chosen (four options in its brief). Open for Keith:
+- Check that YouTube Studio offers Pin on a poll; posts never show on videos (pin a comment linking it per episode).
+- 12-24: Ep11 Go live should fold into "CWR Ep11 release" (note + link), no extra card.
+- Re-open the Social Calendar connector settings in claude.ai so it sees update_post_meta / owners (social-mcp v11).
+
+---
+
 # Carryover - 2026-12-21 DJ TOOL rounds 5-7 + migration-number repair (DESKTOP, Full close)
 
 **Full close 2026-12-21 on the DESKTOP.** Everything on `master`, deployed; nothing parked on a branch.
