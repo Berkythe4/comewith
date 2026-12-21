@@ -457,6 +457,11 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **Contacts are the artist's own (`dj_contacts`), never Come With's `actors`.** Same shape (person/company/venue + roles)
   but owner-only. Every place an artist enters a person uses the pick-or-add picker; the booking keeps a `promoter_*`
   snapshot for the calendar feed. A "Book me" request adds/links its sender by email.
+- **Come With's people reach an artist's contacts only through `dj_search_cw_people()` (274)**: admins who are artists
+  (Keith) can copy an actor or guest into their OWN `dj_contacts` (`cw_actor_id`/`cw_guest_id` keep the link). It returns
+  nothing for anyone else and never writes back. Never give an outside DJ a read on `actors` or `guests`.
+- **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and
+  in the booking tool; an artist's own booking opens the booking.
 - **Artist invoices use invoice-doc's renderer, not a copy.** `dj-invoice/shared.txt` lists `invoice-doc/template.ts`
   + `pdf.ts`; `deploy_edge_function.py` ships them. Change the template there and redeploy BOTH functions.
   Sent "<Artist> via Come With" from FROM_EMAIL, reply-to the artist. Sending is the artist's action, never ours.

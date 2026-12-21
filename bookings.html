@@ -91,7 +91,7 @@
   .fan{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
   .fan .g{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start}
   .fan .g .n{font-weight:700;line-height:1.25} .fan .g .m{font-size:.78rem;color:var(--dim)} .fan .g .x{margin-left:auto}
-  .fan .g.off{opacity:.75;border-style:dashed}
+  .fan .g.off{opacity:.75;border-style:dashed} .fan .g.link[data-href],.fan .g.link[data-open]{cursor:pointer} .fan .g.link[data-href]:hover,.fan .g.link[data-open]:hover{border-color:var(--lime)}
   .ep{display:flex;gap:10px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px;color:var(--cream)} .ep:hover{border-color:var(--lime);text-decoration:none}
   .ep .th{flex:0 0 52px;height:52px;border-radius:8px;background:var(--panel2) center/cover}
   .welcome{border:1px dashed var(--lime);border-radius:16px;padding:18px 20px;margin:16px 0;background:rgba(167,224,46,.05)}
@@ -136,7 +136,7 @@
   .cpick .sel .nm{font-weight:700;color:var(--cream)} .cpick .sel .x{margin-left:auto}
   .cpick .dd{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;max-height:260px;overflow:auto;z-index:70;box-shadow:0 12px 30px rgba(0,0,0,.4)}
   .cpick .opt{padding:8px 11px;cursor:pointer;border-bottom:1px solid var(--line);color:var(--cream)} .cpick .opt:hover{background:var(--panel)} .cpick .opt:last-child{border-bottom:0}
-  .cpick .opt .s{font-size:.76rem;color:var(--dim)} .cpick .opt.add{color:var(--lime);font-weight:700}
+  .cpick .opt .s{font-size:.76rem;color:var(--dim)} .cpick .opt-h{font-family:'DM Mono';font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--dim2);padding:7px 11px 3px;border-bottom:1px solid var(--line)} .cpick .opt.add{color:var(--lime);font-weight:700}
   /* invoice lines */
   .lines .ln{display:grid;grid-template-columns:1fr 70px 110px 100px 30px;gap:8px;align-items:start;margin-bottom:6px}
   .lines .ln .amt{text-align:right;font-variant-numeric:tabular-nums;padding-top:9px}
@@ -480,7 +480,7 @@ const STATUS_LABEL = { inquiry: 'Inquiry', hold: 'Hold', confirmed: 'Confirmed',
 const STATUS_COLOR = { inquiry: 'var(--sky)', hold: 'var(--amber)', confirmed: 'var(--lime)', played: 'var(--hot)', declined: '#666', cancelled: '#666' };
 
 const S = { me: null, prof: null, bookings: [], allBookings: [], payments: [], contacts: [], files: [], invoices: [], settings: null, eventGigs: [],
-  tab: 'home', cal: null, editing: null, imp: null, fan: { gigs: [], radio: [] }, fanEdit: false, bkGroup: 'all', inv: null, ct: null, showClosed: false };
+  tab: 'home', cal: null, editing: null, imp: null, fan: { gigs: [], radio: [] }, fanEdit: false, bkGroups: new Set(), inv: null, ct: null, showClosed: false };
 $('f_status').innerHTML = D.STATUSES.map((s) => `<option value="${s}">${STATUS_LABEL[s]}</option>`).join('');
 $('f_engagement').innerHTML = D.ENGAGEMENTS.map((e) => `<option value="${e.key}">${e.label}</option>`).join('');
 $('bkEng').innerHTML += D.ENGAGEMENTS.map((e) => `<option value="${e.key}">${e.label}</option>`).join('');
@@ -499,6 +499,7 @@ async function boot() {
   $('meName').textContent = S.me.display_name;
   $('viewPub').href = pubUrl();
   show('vApp');
+  sb.rpc('is_admin').then((r) => { S.isAdmin = r.data === true; });
   await Promise.all([load(), loadProfile(), loadFan(), loadSettings()]);
 }
 const pubUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'artist.html?id=' + encodeURIComponent(S.me.actor_id);
@@ -593,6 +594,7 @@ document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-go]'); if (g) { document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden')); go(g.dataset.go); return; }
   if (e.target.closest('[data-edit]')) { openProfile(); return; }
   if (e.target.closest('select,input,button,.cpick')) return;
+  const hr = e.target.closest('[data-href]'); if (hr) { window.open(hr.dataset.href, '_blank', 'noopener'); return; }
   const o = e.target.closest('[data-open]'); if (o) { const b = S.bookings.find((x) => x.id === o.dataset.open); if (b) openModal(b); return; }
   const oc = e.target.closest('[data-contact]'); if (oc) { openContact(contactOf(oc.dataset.contact)); return; }
   const oi = e.target.closest('[data-invoice]'); if (oi) { openInvoice(S.invoices.find((i) => i.id === oi.dataset.invoice)); return; }
@@ -705,11 +707,13 @@ function renderFan() {
   $('fanEdit').classList.toggle('pri', ed);
   $('fanHint').textContent = ed ? 'Hide anything you don’t want on your page, and add gigs that aren’t there yet. Changes are live straight away.' : 'This is your public page right now. Only the date, event and venue of a gig are ever public — never fees, contacts or notes.';
   $('fanRadio').innerHTML = radio.length ? `<div class="label" style="margin-bottom:8px">Radio · ${radio.length}</div><div class="fan" style="margin-bottom:16px">${radio.slice(0, ed ? 99 : 6).map((e) => `<a class="ep" href="radio.html?s=${encodeURIComponent(e.slug || '')}" target="_blank" rel="noopener"><div class="th" ${e.artwork_url ? `style="background-image:url(&quot;${esc(e.artwork_url)}&quot;)"` : ''}></div><div><div style="font-weight:700;line-height:1.2">${esc(e.name || '')}</div><div class="small muted">${e.station_no != null ? 'SHOW ' + e.station_no : ''}${e.track_count ? ' · ' + e.track_count + ' tracks' : ''}</div></div></a>`).join('')}</div>${ed ? '<p class="small dim2" style="margin:-8px 0 16px">Radio episodes you mixed are listed by Come With Radio.</p>' : ''}` : '';
-  const shownCard = (g) => `<div class="g"><div><div class="n">${esc(g.event_name || '')}</div><div class="m">${esc(fmtShort(g.event_date))}${g.venue_name ? ' · ' + esc(g.venue_name) : ''}</div></div>${ed ? `<button class="btn ghost sm x" data-fanhide="${g.booking_id ? 'b:' + g.booking_id : 'e:' + g.event_id}">Hide</button>` : ''}</div>`;
+  // A gig opens what it is: a Come With event's public page, or your own booking here.
+  const gigLink = (g) => g.has_page && g.event_id ? `data-href="event.html?id=${encodeURIComponent(g.event_id)}" title="Open the event page"` : g.booking_id ? `data-open="${g.booking_id}" title="Open this booking"` : (() => { const b = S.bookings.find((x) => x.come_with_event_id === g.event_id); return b ? `data-open="${b.id}" title="Open this booking"` : ''; })();
+  const shownCard = (g) => `<div class="g link" ${gigLink(g)}><div><div class="n">${esc(g.event_name || '')}${g.has_page ? ' <span class="dim2">↗</span>' : ''}</div><div class="m">${esc(fmtShort(g.event_date))}${g.venue_name ? ' · ' + esc(g.venue_name) : ''}</div></div>${ed ? `<button class="btn ghost sm x" data-fanhide="${g.booking_id ? 'b:' + g.booking_id : 'e:' + g.event_id}">Hide</button>` : ''}</div>`;
   $('fanGigs').innerHTML = `<div class="label" style="margin-bottom:8px">Gigs on your page · ${gigs.length}</div>` + (gigs.length ? `<div class="fan">${gigs.slice(0, ed ? 999 : 12).map(shownCard).join('')}</div>${!ed && gigs.length > 12 ? `<p class="small muted" style="margin-top:8px">+ ${gigs.length - 12} more on <a href="${esc(pubUrl())}" target="_blank" rel="noopener">your profile</a></p>` : ''}` : '<div class="muted small">No gigs on your page yet.</div>');
   if (!ed) { $('fanMore').innerHTML = ''; return; }
   const all = D.fanCandidates(S.bookings, gigs, S.eventGigs), cand = all.filter((c) => c.can), locked = all.filter((c) => !c.can);
-  $('fanMore').innerHTML = `<div class="label" style="margin:18px 0 8px">You can add · ${cand.length}</div>` + (cand.length ? `<div class="fan">${cand.map((c) => `<div class="g off"><div><div class="n">${esc(c.name || '')}</div><div class="m">${esc(fmtShort(c.date))}${c.venue ? ' · ' + esc(c.venue) : ''}</div></div><button class="btn sm x" data-fanshow="${c.kind === 'event' ? 'e:' : 'b:'}${c.id}">+ Show</button></div>`).join('')}</div>` : '<div class="muted small">Everything you can show is already showing. A gig appears here once it’s confirmed or played.</div>')
+  $('fanMore').innerHTML = `<div class="label" style="margin:18px 0 8px">You can add · ${cand.length}</div>` + (cand.length ? `<div class="fan">${cand.map((c) => `<div class="g off link" ${c.kind === 'booking' ? `data-open="${c.id}"` : ''}><div><div class="n">${esc(c.name || '')}</div><div class="m">${esc(fmtShort(c.date))}${c.venue ? ' · ' + esc(c.venue) : ''}</div></div><button class="btn sm x" data-fanshow="${c.kind === 'event' ? 'e:' : 'b:'}${c.id}">+ Show</button></div>`).join('')}</div>` : '<div class="muted small">Everything you can show is already showing. A gig appears here once it’s confirmed or played.</div>')
     + (locked.length ? `<p class="small dim2" style="margin-top:12px">${plural(locked.length, 'gig')} at Come With events that aren’t public (${locked.slice(0, 4).map((c) => esc(c.name)).join(', ')}${locked.length > 4 ? '…' : ''}) can be shown once Come With announces them.</p>` : '');
 }
 document.addEventListener('click', async (e) => {
@@ -765,7 +769,12 @@ $('pSave').onclick = async () => {
 // ------------------------------------------------------------------ BOOKINGS list
 $('bkSearch').addEventListener('input', () => renderList());
 $('bkEng').onchange = () => renderList();
-$('bkSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { S.bkGroup = b.dataset.g; renderList(); } });
+$('bkSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-g]'); if (!b) return;
+  const k = b.dataset.g, G = S.bkGroups;
+  if (k === 'all') G.clear(); else if (G.has(k)) G.delete(k); else G.add(k);
+  renderList();
+});
 function renderList() {
   const t = todayISO(), q = $('bkSearch').value.trim().toLowerCase(), eng = $('bkEng').value;
   const list = S.bookings.filter((b) => (!eng || (b.engagement || 'dj_set') === eng) && (!q || [b.event_name, b.venue_name, b.city, who(b), b.promoter_company, b.notes].some((x) => (x || '').toLowerCase().includes(q))));
@@ -773,10 +782,11 @@ function renderList() {
   for (const b of list) by[D.groupOf(b, paid(b), t)].push(b);
   const asc = (a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999');
   by.reply.sort(asc); by.upcoming.sort(asc); by.settle.sort(asc); by.history.sort((a, b) => asc(b, a)); by.closed.sort((a, b) => asc(b, a));
-  const segs = [['all', 'All', list.length], ...D.GROUPS.filter((g) => g.key !== 'closed').map((g) => [g.key, g.label, by[g.key].length])];
-  $('bkSeg').innerHTML = segs.map(([k, l, n]) => `<button data-g="${k}" class="${S.bkGroup === k ? 'on' : ''}">${l}<span class="c">${n}</span></button>`).join('');
+  const segs = [['all', 'All', list.length], ...D.GROUPS.map((g) => [g.key, g.key === 'closed' ? 'Declined' : g.label, by[g.key].length])];
+  const on = (k) => k === 'all' ? !S.bkGroups.size : S.bkGroups.has(k);
+  $('bkSeg').innerHTML = segs.map(([k, l, n]) => `<button data-g="${k}" class="${on(k) ? 'on' : ''}" title="${k === 'all' ? 'Show everything' : 'Click to add or remove'}">${k !== 'all' && on(k) ? '✓ ' : ''}${l}<span class="c">${n}</span></button>`).join('');
   if (!S.bookings.length) { $('bkList').innerHTML = `<div class="card"><b>No bookings yet.</b> <span class="muted">Add one with <b>+ New booking</b>, or bring your history in from <a data-go="import">Import</a>.</span></div>`; return; }
-  const groups = D.GROUPS.filter((g) => (S.bkGroup === 'all' || g.key === S.bkGroup) && by[g.key].length);
+  const groups = D.GROUPS.filter((g) => (!S.bkGroups.size || S.bkGroups.has(g.key) || (g.key === 'closed' && S.bkGroups.has('closed'))) && by[g.key].length);
   if (!groups.length) { $('bkList').innerHTML = '<div class="muted" style="padding:20px 6px">Nothing matches.</div>'; return; }
   $('bkList').innerHTML = groups.map((g) => {
     const rows = by[g.key];
@@ -785,7 +795,7 @@ function renderList() {
     if (g.key === 'settle') { const o = rows.reduce((s, b) => s + Math.max(0, D.balanceOf(b, paid(b)) || 0), 0); tot = o ? D.fmtMoney(o) + ' owed' : ''; }
     let body = '', lastMo = '';
     const monthHeads = g.key === 'history' || g.key === 'upcoming' || g.key === 'closed';
-    const collapsed = g.key === 'closed' && !S.showClosed && !q;
+    const collapsed = g.key === 'closed' && !S.showClosed && !q && !S.bkGroups.has('closed');
     if (collapsed) body = `<div style="padding:10px 6px"><a data-showclosed>Show ${plural(rows.length, 'booking')}</a></div>`;
     else for (const b of rows) {
       const mo = b.event_date ? fmtD(b.event_date, { month: 'long', year: 'numeric' }) : 'No date yet';
@@ -896,17 +906,31 @@ function contactPicker(el, { value, onPick, placeholder }) {
     } else {
       el.innerHTML = `<input placeholder="${esc(placeholder || 'Search your contacts, or type a new name')}" autocomplete="off"><div class="dd hidden"></div>`;
       const inp = el.querySelector('input'), dd = el.querySelector('.dd');
+      let cw = [], cwFor = '', cwT;
       const list = () => {
         const q = inp.value.trim(), m = D.searchContacts(S.contacts, q).slice(0, 8);
-        dd.innerHTML = m.map((c) => `<div class="opt" data-pick="${c.id}"><div>${esc(c.display_name)}</div><div class="s">${esc([c.company, c.email, (c.roles || []).join(', ')].filter(Boolean).join(' · '))}</div></div>`).join('')
+        const mine = new Set(S.contacts.flatMap((c) => [c.cw_actor_id, c.cw_guest_id]).filter(Boolean));
+        const cwRows = cwFor === q ? cw.filter((r) => !mine.has(r.id)) : [];
+        dd.innerHTML = (m.length ? `<div class="opt-h">Your contacts</div>` : '') + m.map((c) => `<div class="opt" data-pick="${c.id}"><div>${esc(c.display_name)}</div><div class="s">${esc([c.company, c.email, (c.roles || []).join(', ')].filter(Boolean).join(' · '))}</div></div>`).join('')
+          + (cwRows.length ? `<div class="opt-h">From Come With</div>` + cwRows.map((r, k) => `<div class="opt" data-cw="${k}"><div>${esc(r.display_name)} <span class="pill">${r.src === 'guest' ? 'customer' : r.kind === 'org' ? 'org' : 'person'}</span></div><div class="s">${esc([r.detail && r.detail !== 'Customer' ? r.detail : '', r.email, r.phone].filter(Boolean).join(' · ') || 'no contact details')} · adds to your contacts</div></div>`).join('') : '')
           + `<div class="opt add" data-new>＋ ${q ? `Add “${esc(q)}” as a new contact` : 'New contact'}</div>`;
         dd.classList.remove('hidden');
+        if (S.isAdmin && q.length >= 2 && cwFor !== q) {
+          clearTimeout(cwT);
+          cwT = setTimeout(async () => { const { data } = await sb.rpc('dj_search_cw_people', { p_q: q }); if (inp.value.trim() === q) { cw = data || []; cwFor = q; list(); } }, 220);
+        }
       };
       inp.addEventListener('focus', list); inp.addEventListener('input', list);
       inp.addEventListener('blur', () => setTimeout(() => dd.classList.add('hidden'), 180));
       dd.addEventListener('mousedown', (e) => {
         e.preventDefault();
         const p = e.target.closest('[data-pick]'); if (p) { st.id = p.dataset.pick; draw(); onPick(contactOf(st.id)); return; }
+        const w = e.target.closest('[data-cw]');
+        if (w) {
+          const r = cw.filter((x) => !new Set(S.contacts.flatMap((c) => [c.cw_actor_id, c.cw_guest_id]).filter(Boolean)).has(x.id))[+w.dataset.cw]; if (!r) return;
+          importCw(r).then((c) => { st.id = c.id; draw(); onPick(c); toast(`${c.display_name} added to your contacts`); }).catch((er) => toast(er.message, true));
+          return;
+        }
         if (e.target.closest('[data-new]')) { dd.classList.add('hidden'); openContact(null, { display_name: inp.value.trim() }, (c) => { st.id = c.id; draw(); onPick(c); }); }
       });
     }
@@ -918,6 +942,17 @@ function contactPicker(el, { value, onPick, placeholder }) {
   };
   draw();
   return { get id() { return st.id; } };
+}
+
+// Copy a person from Come With's lists into the artist's own contacts (admins only; the RPC enforces it).
+async function importCw(r) {
+  const same = D.findDuplicateContact(S.contacts, { email: r.email });
+  if (same) return same;
+  const row = { kind: r.kind === 'org' ? 'company' : 'person', display_name: r.display_name, email: r.email ? r.email.toLowerCase() : null, phone: r.phone, instagram: r.instagram,
+    roles: ['promoter'], notes: `From Come With's ${r.src === 'guest' ? 'customer list' : 'contacts'}.`, [r.src === 'guest' ? 'cw_guest_id' : 'cw_actor_id']: r.id };
+  const { data, error } = await sb.from('dj_contacts').insert(row).select().single();
+  if (error) throw error;
+  S.contacts.push(data); return data;
 }
 
 // ------------------------------------------------------------------ booking modal
@@ -1089,7 +1124,7 @@ function renderContacts() {
     const last = bk.map((b) => b.event_date).filter(Boolean).sort().pop();
     return `<div class="item" data-contact="${c.id}"><div class="datebox" style="font-size:1.3rem">${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</div>
       <div><div class="t">${esc(c.display_name)}${c.company && c.kind === 'person' ? `<span class="muted" style="font-weight:400"> · ${esc(c.company)}</span>` : ''}</div>
-      <div class="s">${(c.roles || []).map((r) => `<span class="pill">${esc(r)}</span>`).join(' ')} ${esc([c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div></div>
+      <div class="s">${(c.roles || []).map((r) => `<span class="pill">${esc(r)}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id ? ' <span class="pill mint">from Come With</span>' : ''} ${esc([c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div></div>
       <div class="r">${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) : ''}${last ? `<br>last ${esc(fmtShort(last))}` : ''}</div></div>`;
   }).join('') || '<div class="muted" style="padding:12px">Nobody matches.</div>'}</div>`;
 }
