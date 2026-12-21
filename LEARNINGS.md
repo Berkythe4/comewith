@@ -3562,3 +3562,22 @@ requires a note. A code can be counted later ("why do I decline?"); free text ca
 writes from the artist's; a security-definer RPC acting for the artist must say so (`dj.by_artist`), or the borrowed
 `dj.cw_sync` flag makes the artist's own action read as Come With's.
 
+
+## Section 158 — A hand-off is a trigger, a twin is one transaction, and a move needs Keith's word (2026-12-21)
+
+Social Calendar v3 (288). Three rules, each placed where no client can skip it:
+- **The "reel ready" bell is a DB trigger on `asset_attached_at`**, which is itself stamped by trigger whenever
+  `asset_url`/`asset_path` change. Janelle attaching from any surface (editor, a script, a future upload page) rings
+  Keith; a client-side `notify()` would only ring from the one screen that remembered to call it. The trigger swallows
+  its own errors - a bell must never fail her save - and does not bell Keith for his own attach.
+- **The YouTube Short twin is `social_make_youtube_short()`, security INVOKER**: the insert and the back-link are one
+  transaction, and a second press returns the existing twin. Two client calls could leave a twin nobody links to.
+- **`update_post_meta` is the connector's only write past `drafted`, and its gate is a flag, not a role**: Claude has
+  one identity, so "Keith agreed in chat" can only be asserted (`keith_approved: true` + a reason) and made visible:
+  a note on the post, old -> new in `connector_log`, and a bell to the owner for every approved/scheduled move. Never at
+  `posted`; never stage, account, captions or results (schema `.strict()`, rule code, and `META_WRITABLE`).
+- Backfills by TITLE won over the hidden `channels` array: channels is reliable only on the 39 rows 265 seeded (the
+  YouTube plan) - 42 live rows hold `{}` and 12 radio cards `{other}`. Where both exist they agreed 39/39. The
+  "everything else -> Janelle" rule was narrowed to rows with NO owner: a backfill must not reassign a person's choice.
+- Storage: the project's global upload cap is **50 MB** (Free plan; `config/storage fileSizeLimit`), whatever a bucket
+  says - `event-photos` claims 200 MB and cannot deliver it. Reels over 50 MB go in as a Drive link.

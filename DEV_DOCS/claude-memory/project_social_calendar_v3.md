@@ -1,0 +1,19 @@
+---
+name: project_social_calendar_v3
+description: "Social Calendar v3 shipped 2026-12-21 (288, social-mcp v9) - platform, K/J/M owner badges, reel->YouTube Short hand-off, Claude update_post_meta"
+metadata:
+  node_type: memory
+  type: project
+  originSessionId: 1ef8cb79-9597-4c1b-95df-ff1f2cfb4384
+  modified: 2026-12-21T20:32:29.896Z
+---
+
+Shipped and live 2026-12-21 (migration 288, social-mcp v9, commit 8624c71). Builds on [[project_social_calendar_v2_connector]].
+
+- `social_posts.platform` instagram/youtube/both; formats short/video/community added. Backfill by title (Premiere teaser -> both/Keith; Short -> youtube/short/Keith; YouTube poll / "(YouTube Posts tab)" -> youtube/community/Keith; else instagram, Janelle only where unowned). Backup in `backup.social_posts_288`.
+- Owner badges K (Keith = profiles.is_owner) / J / M; Martin selectable. Default owner by platform.
+- Reel hand-off: asset on an IG reel -> Keith's bell by TRIGGER; "Make YouTube Short" = `social_make_youtube_short()` RPC. Private bucket `social-assets`, 50 MB cap = the project's GLOBAL Free-plan cap; bigger reels as a Drive link.
+- Connector `update_post_meta`: never posted; approved/scheduled need keith_approved + reason, bells owner. Claude sets keith_approved only when Keith agreed that exact move in chat.
+
+**Why:** Keith uploads every IG reel as a YouTube Short and wanted Claude to make schedule fixes he approves in chat.
+**How to apply:** live tests `scripts/e2e_social_v3.py` + `scripts/e2e_social_mcp.py`. The radio release (📻 SHOW n) cards default to instagram - Keith may want them retagged (asked in the 12-21 report).

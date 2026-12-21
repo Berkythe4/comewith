@@ -549,7 +549,7 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - **Stage pipeline: idea → drafted → ready → approved → scheduled → posted.** `review`,
   `planned` and `archived` are still legal in the CHECK and still labelled; dropdowns
   use `socialStageList(cur)` so a row holding one keeps it. Never narrow that CHECK.
-- **The connector (`supabase/functions/social-mcp`) has exactly six tools and no
+- **The connector (`supabase/functions/social-mcp`) has exactly seven tools and no
   delete.** `log_results` writes ONLY `results` (merged, never replaced) and only at
   stage `posted`; the editor's result boxes must list the same five metrics (views,
   likes, comments, shares, saves) or a save wipes the missing one. Otherwise it never
@@ -557,6 +557,18 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
   skeletons at `idea` owned by Janelle, signs notes `author_name = 'Claude'`. The rule is
   enforced in the zod schema, in `tools.ts` and in the DB (§84) — keep all three.
   Every call, refused ones included, goes to `connector_log`.
+- **`update_post_meta` (288) is the one connector write past `drafted`**: title / date-time / platform / format /
+  owner only, never at `posted`, and at approved/scheduled only with `keith_approved: true` + a reason - which also
+  bells the owner. Every change adds a Claude note and logs old -> new. Claude sets the flag ONLY after Keith agreed
+  that exact move in chat. Never widen it to stage, account, captions or results. LEARNINGS §158.
+- **Platform + owner (288):** `social_posts.platform` is instagram / youtube / both; formats follow it (YouTube:
+  short / video / community; IG: reel / carousel / story / post). New-post owner default: YouTube or both -> Keith
+  (`profiles.is_owner`), Instagram -> Janelle - in the editor AND the connector. Badges K/J/M come from
+  `socialOwnerKey()`; Keith is the site owner, never an email match.
+- **Reel -> Short hand-off (288):** an IG/both reel getting an asset (`asset_url` Drive link or `asset_path` in the
+  PRIVATE `social-assets` bucket, 50 MB project cap) bells Keith BY TRIGGER; "Make YouTube Short" is
+  `social_make_youtube_short()` (one transaction, idempotent, twin linked both ways). Download = signed URL only.
+  Live test: `python scripts/e2e_social_v3.py`.
 - **The secret is the URL path segment** (`/functions/v1/social-mcp/<SOCIAL_MCP_SECRET>`,
   deployed `verify_jwt = false`). It lives in the desktop `.env` and as a Supabase
   secret, never in git. Rotating it = set a new secret + re-add the connector in claude.ai.

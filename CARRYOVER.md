@@ -1,3 +1,23 @@
+# Carryover - 2026-12-21 round 3 (SOCIAL CALENDAR v3 - DESKTOP, Quick close)
+
+**Shipped on `master`, deployed.** Migration **288** (applied + recorded; NOTE another session applied **286-287**
+(DJ backfill invoices / ext calendars) from elsewhere today - 287's file is not in this tree yet). social-mcp **v9**.
+post_apply PASS, anon sweep clean, five financial views 401. LEARNINGS §158.
+
+- Platform (instagram/youtube/both) + formats short/video/community; backfill by title (33 YouTube, 6 both, 81 IG),
+  `backup.social_posts_288` taken first. Owner badges K/J/M + legend, Platform/Owner filter chips, 📎 asset chip.
+- Reel -> YouTube Short: upload (private `social-assets`, 50 MB project cap) or Drive link; Keith's bell by trigger;
+  "Make YouTube Short" makes the linked twin (+1 day, owner Keith). Download = signed URL.
+- Connector: `update_post_meta` (never posted; approved/scheduled need keith_approved + reason, owner belled).
+- Tests: `node --test` tools 30/30 + transport 10/10, `scripts/test_social_editor.mjs` ALL PASS,
+  live `scripts/e2e_social_v3.py` + `scripts/e2e_social_mcp.py` ALL PASS.
+
+**Open for Keith:** (1) 📻 "Come With Radio SHOW n" release cards were tagged Instagram/Janelle by the "everything
+else" rule - they may really be the YouTube Premiere; say the word and they get retagged. (2) The radio release card
+creators (`radio_publish_station()` + `radio_post.ts`) still create cards with the default platform (instagram).
+
+---
+
 # Carryover - 2026-12-21 (DJ TOOL: paid-to-artist, contractor bills, confirmations, costs/P&L, invoices, lineup sync - DESKTOP, Standard Close)
 
 **Standard close 2026-12-21 on the DESKTOP.** Everything is on `master` and deployed; nothing parked on a branch.
