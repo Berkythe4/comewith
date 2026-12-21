@@ -456,6 +456,24 @@
   <label class="row small" style="margin-bottom:14px;cursor:pointer"><input type="checkbox" id="f_is_public"> <span id="f_pub_lbl">Show on my public profile (once confirmed or played)</span></label>
   <div id="mMore" class="hidden">
     <div class="sec">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">People at this gig <span id="mPeopleN" class="count"></span></h2></div>
+      <div id="mPeople"></div>
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap;align-items:flex-start"><div class="cpick" id="tagPick" style="flex:1"></div><select id="tagRole" style="width:auto"></select></div>
+    </div>
+    <div class="sec">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Social links <span id="mLinkN" class="count"></span></h2><button class="btn sm" id="mLinkNew">+ Add link</button></div>
+      <div id="mLinks"></div>
+    </div>
+    <div class="sec">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Costs <span id="mCost" class="count"></span></h2><button class="btn sm" id="mCostNew">+ Add cost</button></div>
+      <div id="mCosts"></div>
+    </div>
+    <div class="sec">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Invoices</h2><span style="flex:1"></span><label class="btn ghost sm" style="cursor:pointer;margin-right:6px">📎 Attach an invoice <input type="file" id="mInvFile" class="hidden"></label><button class="btn sm" id="mInvNew">+ Create invoice</button></div>
+      <div class="small dim2" style="margin:-4px 0 8px">Create one here and we email it for you, or attach one you made somewhere else.</div>
+      <div id="mInv"></div>
+    </div>
+    <div class="sec">
       <h2>Payments <span id="mBal" class="count"></span></h2>
       <div id="payRows"></div>
       <div class="row" style="margin-top:10px">
@@ -464,26 +482,8 @@
         <select id="p_kind" style="width:120px"><option value="deposit">Deposit</option><option value="balance" selected>Balance</option><option value="other">Other</option></select>
         <input id="p_method" placeholder="How (Venmo, cash…)" style="width:160px">
       </div>
-      <div class="row" style="margin-top:8px"><label class="btn ghost sm" style="cursor:pointer">📎 Attach your invoice or receipt <input type="file" id="p_file" class="hidden"></label><span id="p_fileName" class="small muted"></span>
+      <div class="row" style="margin-top:8px"><label class="btn ghost sm" style="cursor:pointer">📎 Attach a receipt <input type="file" id="p_file" class="hidden"></label><span id="p_fileName" class="small muted"></span>
         <span style="flex:1"></span><button class="btn sm" id="pAdd">Add payment</button></div>
-      <div class="small dim2" style="margin-top:6px">Made your invoice somewhere else? Attach it here. Or create one below and we'll email it for you.</div>
-    </div>
-    <div class="sec">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Costs <span id="mCost" class="count"></span></h2><button class="btn sm" id="mCostNew">+ Add cost</button></div>
-      <div id="mCosts"></div>
-    </div>
-    <div class="sec">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Social links <span id="mLinkN" class="count"></span></h2><button class="btn sm" id="mLinkNew">+ Add link</button></div>
-      <div id="mLinks"></div>
-    </div>
-    <div class="sec">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">People at this gig <span id="mPeopleN" class="count"></span></h2></div>
-      <div id="mPeople"></div>
-      <div class="row" style="margin-top:8px;flex-wrap:nowrap;align-items:flex-start"><div class="cpick" id="tagPick" style="flex:1"></div><select id="tagRole" style="width:auto"></select></div>
-    </div>
-    <div class="sec">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Invoices</h2><button class="btn sm" id="mInvNew">+ Create invoice</button></div>
-      <div id="mInv"></div>
     </div>
     <div class="sec">
       <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Files</h2>
@@ -1533,7 +1533,10 @@ function renderPayments() {
 }
 function renderBkInvoices() {
   const inv = S.invoices.filter((i) => i.booking_id === S.editing.id);
-  $('mInv').innerHTML = inv.length ? inv.map((i) => { const st = invState(i), t = D.invoiceTotals(i.lines, invPays(i)); return `<div class="item" data-invoice="${i.id}" style="padding:7px 4px"><b>${esc(i.invoice_no)}</b><span class="pill ${INV_PILL[st]}">${st}</span><span class="small muted">${esc(i.bill_to_name || '')}${i.sent_at ? ' · sent ' + esc(fmtShort(i.sent_at.slice(0, 10))) : ''}</span><span class="r">${D.fmtMoney(t.total)}</span></div>`; }).join('') : '<div class="muted small">No invoice for this booking yet.</div>';
+  $('mInv').innerHTML = inv.length ? inv.map((i) => { const st = invState(i), t = D.invoiceTotals(i.lines, invPays(i)); return `<div class="item" data-invoice="${i.id}" style="padding:7px 4px"><b>${esc(i.invoice_no)}</b><span class="pill ${INV_PILL[st]}">${st}</span><span class="small muted">${esc(i.bill_to_name || '')}${i.sent_at ? ' · sent ' + esc(fmtShort(i.sent_at.slice(0, 10))) : ''}</span><span class="r">${D.fmtMoney(t.total)}</span></div>`; }).join('') : '';
+  const att = S.files.filter((f) => f.booking_id === S.editing.id && f.kind === 'invoice' && !f.payment_id);
+  $('mInv').innerHTML += att.map((f) => `<div class="item" style="padding:7px 4px"><a data-dl="${f.id}">📄 ${esc(f.file_name)}</a><span class="pill">attached</span><span class="small muted">made elsewhere · ${esc(fmtShort(String(f.created_at || '').slice(0, 10)))}</span></div>`).join('');
+  if (!inv.length && !att.length) $('mInv').innerHTML = '<div class="muted small">No invoice for this booking yet.</div>';
 }
 function renderFiles() {
   const fl = S.files.filter((f) => f.booking_id === S.editing.id);
@@ -1791,6 +1794,11 @@ $('pAdd').onclick = async () => {
     await refreshEditing(); toast(f ? 'Payment and invoice added' : 'Payment added');
   } catch (e) { msg('mMsg', e.message); }
   $('pAdd').disabled = false;
+};
+$('mInvFile').onchange = async () => {
+  const f = $('mInvFile').files[0]; if (!f) return;
+  try { await uploadFile(f, S.editing.id, 'invoice'); await refreshEditing(); toast('Invoice attached'); } catch (e) { toast(e.message, true); }
+  $('mInvFile').value = '';
 };
 $('f_file').onchange = async () => {
   const f = $('f_file').files[0]; if (!f) return;
