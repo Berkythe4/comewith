@@ -103,6 +103,44 @@ HEADERS = {
 
 print(f"[db.py] project={REF} source={source}", file=sys.stderr)
 
+
+# ---------------------------------------------------------------------------
+# Refuse a migration whose NUMBER is already recorded under a DIFFERENT file,
+# BEFORE running it. The record is keyed on the number, so the old upsert let a
+# second file silently overwrite the first one's row - twice now (LEARNINGS §160:
+# 288 and 289 on 2026-12-21, both machines' work applied, one row each left).
+# Re-applying the SAME file still works. A dry run is never blocked.
+# Override (you renumbered nothing and mean it): DB_ALLOW_NUMBER_REUSE=1.
+# ---------------------------------------------------------------------------
+def _number_taken(sql_text, src):
+    import re as _re
+    name = Path(src).name
+    m = _re.match(r"^(\d{3,})_.+\.sql$", name)
+    if not m or _re.search(r"(?mi)^\s*rollback\s*;", sql_text):
+        return None
+    version = m.group(1).lstrip("0") or "0"
+    q = ("select filename from public.applied_migrations where version = '"
+         + version + "' and to_regclass('public.applied_migrations') is not null")
+    r = urllib.request.Request(URL, data=json.dumps({"query": q}).encode("utf-8"),
+                               headers=HEADERS, method="POST")
+    try:
+        with urllib.request.urlopen(r, timeout=60) as resp:
+            rows = json.loads(resp.read().decode("utf-8") or "[]")
+    except Exception:
+        return None                              # can't check: don't block on bookkeeping
+    if rows and rows[0].get("filename") not in (None, name):
+        return version, rows[0]["filename"]
+    return None
+
+
+if source not in ("<inline>", "<stdin>") and not os.environ.get("DB_ALLOW_NUMBER_REUSE"):
+    taken = _number_taken(sql, source)
+    if taken:
+        print(f"[db.py] REFUSED: migration number {taken[0]} is already applied as {taken[1]}.\n"
+              f"        Another machine took this number. git fetch, renumber {Path(source).name} to the\n"
+              f"        next free one, and dry-run again. Nothing was run.", file=sys.stderr)
+        sys.exit(2)
+
 body = json.dumps({"query": sql}).encode("utf-8")
 req = urllib.request.Request(URL, data=body, headers=HEADERS, method="POST")
 

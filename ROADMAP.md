@@ -213,7 +213,12 @@ preview — no build step required.
   expense per invoice, §154); paid = paid TO the artist and only once they confirm (§153); costs + P&L + net per gig;
   invoices with partial payments, CC/subject/defaults, logged reminders, attachments, CSV export; Come With lineups create
   the artist's booking (§156); contact edits keep bookings current; dashboard Venues tab search/filter/sort.
-- ⏳ Next: Keith's signed-in checklist (CARRYOVER), Resend SMTP, Kristen's first use, then the radio search tool.
+- ✅ 284-293 (same day): change history + reason codes; customer on a booking; Money rebuilt (one filter set, month
+  range / gigs / type / payer; tabs; By month expands to gigs); export picker (lists x columns, timestamps, Excel/CSV);
+  back-filled invoices KB-0003..5; own calendars read-only (dj-ext-calendar); gig-date rule (§160); live updates;
+  no fee + reason (§162); social links + people tagged on a booking (290). First Come With payment confirmed live.
+- ⏳ Next: Resend SMTP, Kristen's first use, then tool 2 (radio search for DJs). Parked: calendar month grid in the
+  tool; auto-tagging lineup artists as People (would copy other artists into a DJ's contacts unasked).
 
 ## Current state — reconciled 2026-12-20 (DJ MVP: booking tool live, beta user invited)
 

@@ -1,6 +1,6 @@
 ---
 name: project-dj-mvp
-description: DJ MVP is the focus — tool order bookings → radio search → Rekordbox catalog; DJ TOOL parity pass live 2026-12-21 (275-283: confirmed paid-to-artist, contractor bills, costs/P&L, invoices, lineup sync); beta Kristen London
+description: DJ MVP is the focus — bookings → radio search → Rekordbox catalog; DJ TOOL 'basically ready' per Keith 2026-12-21 (275-293); next Resend SMTP → Kristen → radio search; beta Kristen London
 metadata:
   node_type: memory
   type: project
@@ -17,6 +17,8 @@ Kristen invited 2026-12-20 at the close (login linked, customer). Round 5 (274):
 2026-12-21 ("DJ TOOL" parity pass, 275-283, all live): paid = paid TO the artist and only once they press "I received it" (Keith: treat contractors properly); founders bill Come With per event as contractors via "bill to Come With" (see [[project-founder-contractor-pay]]); costs + P&L; invoices with partial payments, CC/subject/defaults, reminders, attachments, CSV; Come With lineups auto-create the artist's booking (artist edits win). Keith's signed-in checklist is in CARRYOVER (first confirm of KB-0001/0002 once Come With pays them). Keith wants backend parity "wherever possible" but no over-complication (skip discounts/tax/tasks for DJs).
 
 Round 2 same day (284-285): every change logged in dj_activity with required reason codes (declined/cancelled/void/not received); customer on a booking; Money screen = 4 tiles + monthly chart + tabbed lists; Settings in tabs incl. full public profile/socials. Keith's taste: back-end look and function, but simpler.
+
+Rounds 3-7 same day (286-293, all live): money filters + export picker, own iCal overlay, gig-date rule (all a gig's money on its date), live updates, no fee + reason, social links + people tagged (290), editor order People/Social/Costs/Invoices/Payments/Files/History. First Come With → artist payment confirmed live (KB-0001/0002). Keith: "this version is basically ready". Next: Resend SMTP, Kristen's first use, then radio search tool. DJ migrations 288/289 were renumbered 292/293 at the close (another session on the same desktop took those numbers); db.py now refuses reused numbers.
 
 **Why:** stay focused; don't drift back to Come With internal tooling unprompted.
 **How to apply:** prioritise in that order; build for an outside DJ (owner-only data, no admin assumptions). Auth email cap (2/hr) blocks scaling until Resend SMTP is set — see [[project-supabase-auth-email-cap]].

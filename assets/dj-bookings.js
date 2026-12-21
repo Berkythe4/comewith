@@ -452,7 +452,7 @@ export const REASONS = {
   void: [['mistake', 'Made in error'], ['replaced', 'Replaced by a new invoice'], ['gig_cancelled', 'Gig was cancelled'],
     ['paid_another_way', 'Paid another way'], ['other', 'Other']],
   dispute: [['nothing_arrived', 'Nothing arrived'], ['wrong_amount', 'Wrong amount arrived'], ['other', 'Other']],
-  // 289: why a gig is played for no fee on purpose.
+  // 293: why a gig is played for no fee on purpose.
   nofee: [['favor', 'Favor for a friend'], ['promo', 'Promo / exposure'], ['own_event', 'My own event'], ['benefit', 'Benefit / charity'],
     ['showcase', 'Showcase / audition'], ['practice', 'Open decks / practice'], ['other', 'Other']],
 };

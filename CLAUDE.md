@@ -105,6 +105,9 @@ Four Come-With-specific rules on top of whichever variant you run:
   already present, and you get the misleading "Set SBP_PAT and SBP_REF" error naming both
   even though only one is missing. The literal form is also what Henry's allowlist prefix
   matches, so it is the only form that runs unprompted.
+- **`db.py` REFUSES a migration whose number is already recorded under another file** (exit 2, nothing run; §161).
+  Two sessions on the SAME machine collided on 288/289 on 2026-12-21 - it is not only a cross-machine risk. On a
+  refusal: `git fetch`, take the next free number, dry-run again. `DB_ALLOW_NUMBER_REUSE=1` only if you truly mean it.
 - **DRY-RUN EVERY MIGRATION BEFORE APPLYING IT.** Copy the file with `commit;` swapped for
   `rollback;` and run that first. It executes the whole thing against real prod schema and
   data, then throws it away. This caught a nested-window-function error in 142 that
@@ -490,7 +493,7 @@ imported; 248 had to merge them. LEARNINGS §122.
   not received REQUIRE a reason code; the codes are a CHECK in the DB and `REASONS` in assets/dj-bookings.js - add one in
   both. The log trigger never fails the write it records. `dj_confirm_payment` sets `dj.by_artist` so the artist's own
   confirm/dispute is not logged as Come With's (285).
-- **"No fee" is a decision, not a blank (289):** `no_fee` + a REQUIRED `no_fee_reason` code (REASONS.nofee; CHECK in the
+- **"No fee" is a decision, not a blank (293):** `no_fee` + a REQUIRED `no_fee_reason` code (REASONS.nofee; CHECK in the
   DB) stores fee 0, counts $0 earned and stops the "record your fee" prompts. A blank fee still means "not agreed yet".
 - **A booking carries Social links and People tagged (290):** `dj_booking_links` (photo/video/post/flyer/handle/event page,
   a URL and/or a handle) and `dj_booking_people` (the artist's OWN contacts, with a role; a tag is never a payer). Both
@@ -503,7 +506,7 @@ imported; 248 had to merge them. LEARNINGS §122.
   and its costs, whenever they were paid or spent - in `gigMoney()` / `rangePL()` / `yearTotals()` / `homeStats()`. Only
   business costs (no gig) use their own date. Every played or booked gig shows in its month even with nothing paid yet
   (Refuge was missing because only money that had MOVED was listed). A gig's new cost defaults to the gig's date.
-- **The tool updates live (288):** the five dj tables are in `supabase_realtime`; the page reloads on any change to the
+- **The tool updates live (292):** the five dj tables are in `supabase_realtime`; the page reloads on any change to the
   artist's own rows (RLS-scoped) and when a backgrounded tab returns. An open form is never overwritten.
 - **Money is filtered by ONE filter set (month range + gigs / type of work / who pays)** that drives the tiles, chart, every
   tab AND the export (`rangePL()` in assets/dj-bookings.js). Filtering by gig leaves business costs out, and says so.

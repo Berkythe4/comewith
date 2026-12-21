@@ -1,3 +1,34 @@
+# Carryover - 2026-12-21 DJ TOOL rounds 5-7 + migration-number repair (DESKTOP, Full close)
+
+**Full close 2026-12-21 on the DESKTOP.** Everything on `master`, deployed; nothing parked on a branch.
+**Migrations: repo = prod = 293**, record 1:1 with the files (286-293). LEARNINGS ends at **§162**.
+post_apply 6 PASS / 3 INFO; anon sweep clean (new dj_booking_links / dj_booking_people 401); five financial views 401.
+
+**Two sessions ran on this desktop today and collided:** the DJ session and the social session both took 288, 289 and
+§158. Repaired: DJ files renumbered **288 -> 292** (realtime + cost date fix) and **289 -> 293** (no fee), each with a
+merge note; social keeps 288/289; the overwritten social rows were restored in `applied_migrations` (applied_at inferred,
+said in `note`). The DJ gig-date section is now **§160**. **`db.py` now refuses a reused migration number before running
+anything** (§161) - if you hit it, fetch and take the next number.
+
+**Tomorrow's default:** Resend SMTP in Supabase Auth (2 auth emails/hour project-wide), then Kristen's first use (re-send
+her invite if it expired), then tool 2 - radio search for DJs.
+
+## This session shipped (rounds 5-7)
+- 293 (as 289) "No fee, on purpose" + required reason code; $0 earned, no prompts; shown on money rows and export. The 16
+  older $0-fee bookings carry no reason (not guessed) - an artist ticks No fee to give one.
+- First live Come With -> artist payment: KB-0001 ($200) / KB-0002 ($100) paid in the dashboard, synced unconfirmed,
+  Keith confirmed, both invoices paid. Owed to Berky = $0.
+- Home preview lists every radio episode (was capped at 6 and hid SHOW 1 - the public page always had it).
+- 290 Social links (photo/video/post/flyer/handle/event page; copyable tag line) + People tagged (own contacts, role;
+  count toward that contact's gigs). Booking editor order: People, Social, Costs, Invoices (create or attach), Payments,
+  Files, History.
+
+## Keith's checklist (still unpressed live)
+Add a cost with a receipt; Settings -> Sending defaults; send a test invoice to yourself with an attachment + a reminder;
+paste a private iCal link (Settings -> Calendar); Come With's invoice settings still lack a legal name / address.
+
+---
+
 # Carryover - 2026-12-21 round 6 (episode = 5 posts - DESKTOP, Quick close)
 
 Shipped on `master`, deployed. Migration **291** (applied; backup `backup.social_posts_291`): Ep11-16 polls +
@@ -53,7 +84,7 @@ creators (`radio_publish_station()` + `radio_post.ts`) still create cards with t
 **Standard close 2026-12-21 on the DESKTOP.** Everything is on `master` and deployed; nothing parked on a branch.
 **Migrations: repo and prod both 290** (275-290 this session; 289 = no-fee option, 290 = social links + people tagged on a booking). Home preview now lists every radio episode (was capped at 6, dropping SHOW 1). post_apply 6 PASS every time; anon sweep clean (new
 dj_costs / dj_invoice_sends / dj_invoice_attachments 401); five financial views 401. Edge fns: dj-invoice v5, dj-calendar v2.
-LEARNINGS now ends at §157 (153-157 this session).
+LEARNINGS then ended at §157 (153-157); see the top block for §160-162.
 
 **Tomorrow's default:** Keith's signed-in pass of the new DJ TOOL pieces (below), then Resend SMTP, then Kristen's first
 use; then tool 2 (radio search for DJs).
@@ -95,11 +126,11 @@ use; then tool 2 (radio search for DJs).
   Untested with a real private link signed in - Keith's first paste is its live test.
 - Migrations repo = prod = 287.
 
-## Round 4 (same day) - migration 288
+## Round 4 (same day) - migration 288 (renumbered 292 at the Full close)
 - Gig-date rule: a gig's worth, payments and costs all sit on the gig's date; unpaid gigs show in their month (Refuge
   was missing, Vampire Ball's cost sat in December). Money tabs, home stats and export all follow it. Vampire Ball's
   per-diem re-dated to Oct 30. Live updates: dj tables in supabase_realtime + refresh on tab focus.
-- Migrations repo = prod = 288.
+- Migrations repo = prod = 288 (the DJ file is now 292).
 
 ## Keith's checklist (needs his login - none of these presses has been made live yet)
 1. KB-0001 / KB-0002 are filed. When Come With marks those bills paid, the bookings show "Come With reports paying you" -

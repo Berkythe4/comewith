@@ -258,7 +258,7 @@ test('money sits on the GIG date: a late cost and a late payment land in the gig
   assert.equal(D.yearTotals(bookings, payments, 2026).received, 1350);
 });
 
-test('no fee on purpose: $0 earned, nothing owed, no "record your fee" prompt, reason has a label (289)', () => {
+test('no fee on purpose: $0 earned, nothing owed, no "record your fee" prompt, reason has a label (293)', () => {
   const b = { id: 'n', status: 'played', no_fee: true, no_fee_reason: 'favor', fee: 0, event_date: '2026-11-01' };
   assert.equal(D.agreedOf(b), 0);
   const g = D.gigMoney(b, [], []);

@@ -3582,16 +3582,6 @@ Social Calendar v3 (288). Three rules, each placed where no client can skip it:
 - Storage: the project's global upload cap is **50 MB** (Free plan; `config/storage fileSizeLimit`), whatever a bucket
   says - `event-photos` claims 200 MB and cannot deliver it. Reels over 50 MB go in as a Drive link.
 
-## Section 158 — An artist's money sits on the GIG's date, and a gig with nothing paid is still a row (2026-12-21)
-
-The Money screen grouped by when money MOVED (paid_on, cost_date). Two failures, both reported by Keith on his own
-data: Vampire Ball's per-diem, typed on Dec 21, showed in December with no revenue beside it; Refuge (invoiced, unpaid)
-vanished entirely, because only money that had moved was listed. Keith's rule: each event's revenue and cost logged on
-the same date. So `gigMoney()` values a gig (fee, else invoiced, else paid) and everything tied to it is placed by the
-gig's event_date; only business costs use their own date. The rows come from the GIGS, not from the money - a list
-built from payments can never show what has not been paid, which is exactly the thing an artist is chasing.
-
-
 ## Section 159 — Ownership follows the platform; one item may have two owners (2026-12-21)
 
 Keith: "keep YouTube and IG distinct because I own YT ... for posting an episode there is a YT/SC post and an IG
@@ -3602,3 +3592,48 @@ be TWO entries (Janelle's planned IG release + the 📻 card Go live inserted); 
 now call one SQL function that folds into the planned item, so there is a single copy of the rule as well as a
 single entry. History was retagged (📻 cards = the YouTube side) but never merged: posted items keep their
 own results. Same-day recaps (IG carousel + YouTube Posts-tab) were left as two items pending Keith's word.
+
+---
+
+## Section 160 — An artist's money sits on the GIG's date, and a gig with nothing paid is still a row (2026-12-21)
+
+*(Merge note: written as a second "§158" the same afternoon another session published §158 (social hand-off), which
+CLAUDE.md already cites. That one keeps 158; this became 160. Nothing referenced this one by number.)*
+
+The Money screen grouped by when money MOVED (paid_on, cost_date). Two failures, both reported by Keith on his own
+data: Vampire Ball's per-diem, typed on Dec 21, showed in December with no revenue beside it; Refuge (invoiced, unpaid)
+vanished entirely, because only money that had moved was listed. Keith's rule: each event's revenue and cost logged on
+the same date. So `gigMoney()` values a gig (fee, else invoiced, else paid) and everything tied to it is placed by the
+gig's event_date; only business costs use their own date. The rows come from the GIGS, not from the money - a list
+built from payments can never show what has not been paid, which is exactly the thing an artist is chasing.
+
+---
+
+## Section 161 — Two sessions on ONE machine collide on numbers too; the recorder now refuses (2026-12-21)
+
+§81 and the 2026-08 record repair were cross-MACHINE collisions. This one happened on the desktop alone: two Claude
+sessions (DJ tool, social calendar) each took 288 and 289 within minutes of each other, and both took §158. Every
+step each session ran was individually correct - each pulled, each applied, each recorded - and prod ended with all
+four migrations applied and only two of them in `applied_migrations`, because the record is an upsert keyed on the
+number: the second file silently overwrote the first file's row. Nothing broke; the record lied.
+
+The repair followed the precedent: the numbers already published and cited (social 288/289, social §158) kept them;
+the newcomers were renumbered to the next free (DJ 292/293, §160) with a merge note in each file; the overwritten rows
+were restored with their committed sha256 and an applied_at INFERRED from the commit, said so in `note`. And the fix
+"if this recurs" is now in: **`db.py` refuses, before running anything, a migration whose number is already recorded
+under a different filename** (exit 2, "Nothing was run"); re-applying the same file and every dry run still pass.
+`DB_ALLOW_NUMBER_REUSE=1` overrides. A check that only warns after the apply is a log line; one that stops first is a gate.
+
+---
+
+## Section 162 — "No fee" is a decision with a reason; a tag on a gig is never money (2026-12-21)
+
+A blank fee meant two opposite things - "not agreed yet" (chase it) and "played for free on purpose" (stop asking) -
+and the tool could only nag about both. `no_fee` + a REQUIRED reason code (favor, promo, own event, benefit, showcase,
+practice, other; CHECK in the DB, REASONS.nofee in JS) makes the second a recorded decision: $0 earned, nothing owed,
+no prompt, and the reason counts later ("how many free gigs were promo?"). The 16 pre-existing $0 fees were NOT
+back-filled with a guessed reason - a reason is the artist's claim, not ours.
+
+People tagged on a booking (`dj_booking_people`) and social links (`dj_booking_links`) are context, not money: a tag
+never becomes a payer, and the tagged contact must be the artist's own (a trigger checks the contact as well as the
+booking - RLS on the child row alone would let a guessed id point at someone else's contact).

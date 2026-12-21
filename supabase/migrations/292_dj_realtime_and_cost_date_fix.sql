@@ -1,4 +1,7 @@
--- 288_dj_realtime_and_cost_date_fix.sql
+-- 292_dj_realtime_and_cost_date_fix.sql
+-- MERGE NOTE (2026-12-21 close): applied to prod as 288, the same day another session applied
+-- 288_social_*. db.py's record is keyed on the number, so this one overwrote the social row. Renumbered
+-- to 292 (next free) and the record repaired: both are applied; the social file keeps 288. LEARNINGS §160.
 -- Keith, 2026-12-21: "another pass on the connectivity of data with dynamic updates".
 -- 1. The artist tool listens for changes to the artist's own rows (Supabase Realtime), so a payment Come With records,
 --    a lineup edit on the dashboard or an edit from another device shows up without a reload. Realtime applies the

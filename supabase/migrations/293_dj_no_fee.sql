@@ -1,4 +1,7 @@
--- 289_dj_no_fee.sql
+-- 293_dj_no_fee.sql
+-- MERGE NOTE (2026-12-21 close): applied to prod as 289, the same day another session applied
+-- 289_social_*. db.py's record is keyed on the number, so this one overwrote the social row. Renumbered
+-- to 293 (next free) and the record repaired: both are applied; the social file keeps 289. LEARNINGS §160.
 -- Keith, 2026-12-21: "add a no fee option with reason codes". A booking can be marked NO FEE on purpose, which is a
 -- different claim from a blank fee ("not agreed yet"): it stops the "record what you were paid" prompts and counts as
 -- $0 earned. Ticking it requires a reason code (labels in REASONS.nofee in assets/dj-bookings.js - add a code in both).
