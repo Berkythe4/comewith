@@ -4,7 +4,7 @@
 
 Part F of the 2026-12-21 sprint, live:
   1. the backfill tagged Shorts, polls and Posts-tab recaps YouTube / Keith
-  2. Tuesday 2026-12-29 has the two recaps: one Instagram/Janelle, one YouTube/Keith
+  2. Tuesday 2026-12-29 has ONE shared recap: Both, Keith (YouTube) + Janelle (Instagram) - 291
   3. Janelle attaches a reel file -> Keith's bell rings; "Make YouTube Short" (the RPC,
      as Keith) creates the linked twin; Keith can read the file (storage RLS) and a
      signed URL downloads the same bytes
@@ -72,18 +72,18 @@ def main():
                         and (title ~* '\\mshorts?\\M' or title ~* 'youtube poll' or title ~* '\\(youtube posts tab\\)')""")
         bad = [r["title"] for r in rows if r["platform"] != "youtube" or not r["keith"]
                or r["format"] not in ("short", "community")]
-        check(len(rows) >= 30 and not bad, f"1. backfill: {len(rows)} Shorts / polls / Posts-tab recaps are YouTube + Keith"
+        check(len(rows) >= 15 and not bad, f"1. backfill: {len(rows)} Shorts / polls / Posts-tab recaps are YouTube + Keith"
               + (f" (wrong: {bad[:3]})" if bad else ""))
-        teas = sql("select count(*) filter (where platform = 'both' and (select is_owner from profiles where id = owner_id))::int ok, "
-                   "count(*)::int n from social_posts where deleted_at is null and title ~* 'premiere teaser'")[0]
-        check(teas["n"] > 0 and teas["ok"] == teas["n"], f"   Premiere teasers are Both + Keith ({teas['n']})")
+        gone = sql("select count(*)::int n from social_posts where deleted_at is null and title ~* '^CWR Ep1[1-6] (youtube poll|premiere teaser)'")[0]
+        check(gone["n"] == 0, f"   no pre-drop poll / teaser left for Ep11-16 (291): {gone['n']}")
 
         # ---- 2. the Tuesday with both recaps ----------------------------------------------
         tue = sql("""select title, platform, (select case when is_owner then 'K' when email = 'janelle@comewith.org' then 'J' else '?' end
-                     from profiles where id = owner_id) o from social_posts where deleted_at is null and title ~* 'recap'
+                     from profiles where id = owner_id) || (select case when email = 'janelle@comewith.org' then 'J' else '' end
+                     from profiles where id = co_owner_id) o from social_posts where deleted_at is null and title ~* 'recap'
                      and (scheduled_for at time zone 'America/New_York')::date = '2026-12-29'""")
         pairs = sorted((r["platform"], r["o"]) for r in tue)
-        check(pairs == [("instagram", "J"), ("youtube", "K")], f"2. Tue 12-29 recaps: one ◎ J + one ▶ K -> {pairs}")
+        check(pairs == [("both", "KJ")], f"2. Tue 12-29: ONE shared recap, ◎ J ▶ K -> {pairs}")
 
         # ---- 3. the reel hand-off --------------------------------------------------------
         r = tool("create_post_skeleton", {"title": f"E2E v3 reel {STAMP} - delete me", "scheduled_at": "2027-06-01T18:00:00-04:00",
