@@ -490,6 +490,8 @@ imported; 248 had to merge them. LEARNINGS §122.
   not received REQUIRE a reason code; the codes are a CHECK in the DB and `REASONS` in assets/dj-bookings.js - add one in
   both. The log trigger never fails the write it records. `dj_confirm_payment` sets `dj.by_artist` so the artist's own
   confirm/dispute is not logged as Come With's (285).
+- **"No fee" is a decision, not a blank (289):** `no_fee` + a REQUIRED `no_fee_reason` code (REASONS.nofee; CHECK in the
+  DB) stores fee 0, counts $0 earned and stops the "record your fee" prompts. A blank fee still means "not agreed yet".
 - **A booking's customer (`client_contact_id`) is who PAYS, when it isn't who booked you**; null = the same person. Invoices
   bill the customer first. Public profile extras (`actors.socials` jsonb, `based_in`, `genres`) are written only by
   `artist-self` (whitelisted keys, http(s) links) and read by artist.html via `v_public_artists`.

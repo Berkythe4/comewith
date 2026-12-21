@@ -446,7 +446,7 @@
     <label class="row" style="gap:5px"><input type="radio" name="custMode" value="other" style="width:auto"> someone else</label></div>
   <div class="f hidden" id="custRow" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Customer<div class="cpick" id="bkClient" style="margin-top:4px"></div></div>
   <div class="g3">
-    <label class="f">Fee ($) — blank = not agreed yet<input id="f_fee" inputmode="decimal"></label>
+    <label class="f">Fee ($) — blank = not agreed yet<input id="f_fee" inputmode="decimal"><span class="row small" style="gap:6px;margin-top:6px;color:var(--dim)"><input type="checkbox" id="f_no_fee" style="width:auto"> No fee, on purpose <span id="f_nf_why" class="dim2"></span></span></label>
     <label class="f">Deposit ($)<input id="f_deposit_amount" inputmode="decimal"></label>
     <label class="f">Deposit due<input id="f_deposit_due" type="date"></label>
   </div>
@@ -1208,7 +1208,7 @@ $('mfClear').onclick = () => { S.mf = null; renderMoney(); };
 function gigRow(g, sub) {
   const dash = '<span class="muted">—</span>', m = (v) => v ? D.fmtMoney(v) : dash;
   if (!g.id) return `<tr class="${sub ? 'sub ' : ''}click" data-mtabgo="costs"><td colspan="2">${sub ? '<span class="dim2">↳</span> ' : ''}<span class="muted">Business costs (not tied to a gig)</span></td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:var(--hot)">${D.fmtMoney(g.profit)}</span></td></tr>`;
-  const b = g.b, tags = [b.status === 'confirmed' ? '<span class="pill">booked</span>' : '', g.pending ? `<span class="pill req">${D.fmtMoney(g.pending)} to confirm</span>` : '', g.noValue ? '<span class="pill">no fee set</span>' : ''].filter(Boolean).join(' ');
+  const b = g.b, tags = [b.status === 'confirmed' ? '<span class="pill">booked</span>' : '', g.pending ? `<span class="pill req">${D.fmtMoney(g.pending)} to confirm</span>` : '', g.noValue ? '<span class="pill">fee not set</span>' : '', b.no_fee ? `<span class="pill">no fee · ${esc(D.reasonLabel(b.no_fee_reason))}</span>` : ''].filter(Boolean).join(' ');
   const first = sub ? `<td colspan="2"><span class="dim2">↳</span> ${engPill(b)}${esc(title(b))} <span class="dim2">· ${esc(fmtShort(b.event_date))}</span> ${tags} <span class="small" style="color:var(--lime)">open ↗</span></td>`
     : `<td>${esc(fmtShort(b.event_date))}</td><td>${engPill(b)}${esc(title(b))} ${tags}</td>`;
   return `<tr class="${sub ? 'sub ' : ''}click" data-open="${b.id}">${first}<td class="num">${m(g.earned)}</td><td class="num">${m(g.received)}</td><td class="num">${g.owed ? `<span style="color:var(--hot)">${D.fmtMoney(g.owed)}</span>` : dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:${g.profit < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.profit)}</span></td></tr>`;
@@ -1292,7 +1292,7 @@ const contactName = (id) => S.contacts.find((c) => c.id === id)?.display_name ||
 const XCOLS = {
   gigs: { label: 'Gigs', rows: () => S.bookings.filter((b) => !b.deleted_at && mfIn(b.event_date) && (!S.mView.gids || S.mView.gids.has(b.id))).sort((a, b) => a.event_date.localeCompare(b.event_date)),
     cols: [['date', 'Date', 1, (b) => b.event_date], ['event', 'Event', 1, (b) => b.event_name], ['venue', 'Venue', 1, (b) => b.venue_name], ['city', 'City', 1, (b) => b.city],
-      ['type', 'Type of work', 1, (b) => D.engagementLabel(b.engagement || 'dj_set')], ['status', 'Status', 1, (b) => b.status], ['reason', 'Status reason', 1, (b) => b.status_reason ? D.reasonLabel(b.status_reason) + (b.status_note ? ' — ' + b.status_note : '') : ''],
+      ['type', 'Type of work', 1, (b) => D.engagementLabel(b.engagement || 'dj_set')], ['no_fee', 'No fee (why)', 1, (b) => b.no_fee ? D.reasonLabel(b.no_fee_reason) + (b.no_fee_note ? ' — ' + b.no_fee_note : '') : ''], ['status', 'Status', 1, (b) => b.status], ['reason', 'Status reason', 1, (b) => b.status_reason ? D.reasonLabel(b.status_reason) + (b.status_note ? ' — ' + b.status_note : '') : ''],
       ['booked_by', 'Booked by', 1, (b) => b.promoter_company || b.promoter_name], ['customer', 'Who pays', 1, (b) => payer(b)], ['fee', 'Fee', 1, (b) => b.fee],
       ['invoiced', 'Invoiced', 1, (b) => b.billed || ''], ['worth', 'Worth', 1, (b) => D.gigMoney(b, S.payments, S.costs).earned], ['received', 'Received', 1, (b) => D.gigMoney(b, S.payments, S.costs).received],
       ['pending', 'To confirm', 0, (b) => D.gigMoney(b, S.payments, S.costs).pending || ''], ['owed', 'Owed', 1, (b) => D.gigMoney(b, S.payments, S.costs).owed || ''], ['costs', 'Costs', 1, (b) => D.gigMoney(b, S.payments, S.costs).costs],
@@ -1474,6 +1474,7 @@ function openModal(b, preset) {
   S.editing = b || null; msg('mMsg', '');
   $('mTitle').textContent = b ? title(b) : 'New booking';
   for (const f of FIELDS) $('f_' + f).value = b && b[f] != null ? (TIME_F.test(f) ? String(b[f]).slice(0, 5) : b[f]) : '';
+  $('f_no_fee').checked = !!b?.no_fee; noFeeUi();
   syncTimeRows(null);
   if (!b) { $('f_status').value = 'confirmed'; $('f_engagement').value = 'dj_set'; }
   $('f_is_public').checked = !!(b && b.is_public);
@@ -1595,6 +1596,20 @@ $('kDel').onclick = async () => {
 $('mCostNew').onclick = () => openCost(null, S.editing?.id);
 $('costNew').onclick = () => openCost(null, null);
 document.addEventListener('click', (e) => { const c = e.target.closest('[data-cost]'); if (!c || e.target.closest('[data-dl]')) return; openCost(S.costs.find((x) => x.id === c.dataset.cost)); });
+function noFeeUi() {
+  const on = $('f_no_fee').checked, b = S.editing;
+  $('f_fee').disabled = $('f_deposit_amount').disabled = $('f_deposit_due').disabled = on;
+  if (on) { $('f_fee').value = ''; $('f_fee').placeholder = '$0 — no fee'; } else $('f_fee').placeholder = '';
+  $('f_nf_why').innerHTML = on && b?.no_fee && b.no_fee_reason ? `· <span class="pill">${esc(D.reasonLabel(b.no_fee_reason))}</span>${b.no_fee_note ? ' “' + esc(b.no_fee_note) + '”' : ''} <a data-nfwhy>change</a>` : on ? '· you’ll pick why when you save' : '';
+}
+$('f_no_fee').addEventListener('change', noFeeUi);
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-nfwhy]') || !S.editing) return;
+  const r = await askReason('nofee', `No fee: ${title(S.editing)}`); if (!r) return;
+  const { error } = await sb.from('dj_bookings').update({ no_fee_reason: r.code, no_fee_note: r.note }).eq('id', S.editing.id);
+  if (error) return toast(error.message, true);
+  S.editing.no_fee_reason = r.code; S.editing.no_fee_note = r.note; noFeeUi(); toast('Reason updated'); load();
+});
 function readForm() {
   const row = {};
   for (const f of FIELDS) {
@@ -1605,6 +1620,7 @@ function readForm() {
     } else row[f] = v || null;
   }
   row.status = row.status || 'inquiry'; row.engagement = row.engagement || 'dj_set';
+  row.no_fee = $('f_no_fee').checked; if (row.no_fee) { row.fee = 0; row.deposit_amount = null; row.deposit_due = null; }
   row.is_public = $('f_is_public').checked;
   // The venue keeps a name snapshot too (public gigs, calendar feed and invoices print venue_name).
   const vc = contactOf(venPick?.id);
@@ -1630,6 +1646,14 @@ $('mSave').onclick = async () => {
       Object.assign(row, { status_reason: r.code, status_note: r.note });
     }
   } else Object.assign(row, { status_reason: null, status_note: null });
+  // No fee is a decision, so it carries a reason (289). Kept while it stays ticked; asked again only if it is new.
+  if (row.no_fee) {
+    if (!S.editing?.no_fee || !S.editing.no_fee_reason) {
+      const r = await askReason('nofee', `No fee: ${row.event_name || row.venue_name || 'this booking'}`);
+      if (!r) return msg('mMsg', 'Pick why there is no fee, or untick “No fee”.');
+      Object.assign(row, { no_fee_reason: r.code, no_fee_note: r.note });
+    }
+  } else Object.assign(row, { no_fee_reason: null, no_fee_note: null });
   $('mSave').disabled = true;
   const { error } = S.editing ? await sb.from('dj_bookings').update(row).eq('id', S.editing.id) : await sb.from('dj_bookings').insert(row);
   $('mSave').disabled = false;

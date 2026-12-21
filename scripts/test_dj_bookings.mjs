@@ -257,3 +257,15 @@ test('money sits on the GIG date: a late cost and a late payment land in the gig
   assert.equal(onlyV.costs, 50); assert.equal(onlyV.businessCosts, 0); assert.equal(onlyV.profit, 50);
   assert.equal(D.yearTotals(bookings, payments, 2026).received, 1350);
 });
+
+test('no fee on purpose: $0 earned, nothing owed, no "record your fee" prompt, reason has a label (289)', () => {
+  const b = { id: 'n', status: 'played', no_fee: true, no_fee_reason: 'favor', fee: 0, event_date: '2026-11-01' };
+  assert.equal(D.agreedOf(b), 0);
+  const g = D.gigMoney(b, [], []);
+  assert.equal(g.earned, 0); assert.equal(g.owed, 0); assert.equal(g.noValue, false);
+  assert.equal(D.homeStats([b], [], '2026-12-01').needs.filter((n) => n.kind === 'fee').length, 0);
+  assert.equal(D.homeStats([{ ...b, no_fee: false, fee: null }], [], '2026-12-01').needs.filter((n) => n.kind === 'fee').length, 1);
+  assert.equal(D.reasonLabel('promo'), 'Promo / exposure');
+  assert.equal(D.describeActivity({ entity: 'booking', action: 'updated', changes: { no_fee: [false, true], no_fee_reason: [null, 'benefit'] } }),
+    'Booking: no fee: no → yes; no-fee reason: — → Benefit / charity');
+});

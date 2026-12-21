@@ -24,7 +24,7 @@ export const STAGES = [
 ];
 
 const num = (v) => (v == null || v === '' ? null : Number(v));
-export const agreedOf = (b) => { const f = num(b && b.fee); if (f != null) return f; const v = num(b && b.billed); return v ? v : null; };
+export const agreedOf = (b) => { if (b && b.no_fee) return 0; const f = num(b && b.fee); if (f != null) return f; const v = num(b && b.billed); return v ? v : null; };
 // Totals of each booking's live invoices (sent or paid; drafts and voids are not a claim on anyone).
 export function billedByBooking(invoices) {
   const out = {};
@@ -452,6 +452,9 @@ export const REASONS = {
   void: [['mistake', 'Made in error'], ['replaced', 'Replaced by a new invoice'], ['gig_cancelled', 'Gig was cancelled'],
     ['paid_another_way', 'Paid another way'], ['other', 'Other']],
   dispute: [['nothing_arrived', 'Nothing arrived'], ['wrong_amount', 'Wrong amount arrived'], ['other', 'Other']],
+  // 289: why a gig is played for no fee on purpose.
+  nofee: [['favor', 'Favor for a friend'], ['promo', 'Promo / exposure'], ['own_event', 'My own event'], ['benefit', 'Benefit / charity'],
+    ['showcase', 'Showcase / audition'], ['practice', 'Open decks / practice'], ['other', 'Other']],
 };
 export const reasonLabel = (code) => { for (const k in REASONS) for (const [c, l] of REASONS[k]) if (c === code) return l; return code || ''; };
 // A status that needs a reason before it can be saved.
@@ -463,9 +466,9 @@ const FIELD = { status: 'status', fee: 'fee', event_date: 'date', event_name: 'e
   promoter_phone: 'phone', deposit_amount: 'deposit', deposit_due: 'deposit due', notes: 'notes', is_public: 'on profile', engagement: 'type of work',
   amount: 'amount', paid_on: 'date', method: 'how', confirmed_at: 'confirmed', disputed_at: 'not received', sent_at: 'sent', viewed_at: 'viewed',
   category: 'category', cost_date: 'date', description: 'what', due_date: 'due', bill_to_name: 'bill to', bill_to_email: 'bill-to email', lines: 'lines',
-  client_contact_id: 'customer', contact_id: 'who booked you', venue_contact_id: 'venue', display_name: 'name', email: 'email', phone: 'phone' };
+  client_contact_id: 'customer', no_fee: 'no fee', no_fee_reason: 'no-fee reason', no_fee_note: 'no-fee note', contact_id: 'who booked you', venue_contact_id: 'venue', display_name: 'name', email: 'email', phone: 'phone' };
 const HIDE = new Set(['status_reason', 'status_note', 'void_reason', 'void_note', 'dispute_reason', 'dispute_note', 'cw_expense_id', 'invoice_id', 'deleted_at', 'come_with_event_id', 'external_ref', 'source', 'request_message', 'reference', 'to_come_with', 'contact_id', 'venue_contact_id', 'client_contact_id', 'paid_at']);
-const show = (k, v) => v == null || v === '' ? '—' : /fee|amount|deposit_amount/.test(k) ? fmtMoney(v) : k === 'is_public' ? (v ? 'yes' : 'no') : /_at$/.test(k) ? String(v).slice(0, 10) : k === 'lines' ? 'edited' : String(v);
+const show = (k, v) => v == null || v === '' ? '—' : k === 'no_fee' ? (v ? 'yes' : 'no') : k === 'no_fee_reason' ? reasonLabel(v) : /fee|amount|deposit_amount/.test(k) ? fmtMoney(v) : k === 'is_public' ? (v ? 'yes' : 'no') : /_at$/.test(k) ? String(v).slice(0, 10) : k === 'lines' ? 'edited' : String(v);
 export function describeActivity(a) {
   const what = { booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact' }[a.entity] || a.entity;
   if (a.action !== 'updated') return `${what} ${a.action}`;
