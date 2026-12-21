@@ -239,3 +239,15 @@ test('money formatting puts the minus before the dollar sign', () => {
   assert.equal(D.fmtMoney(-14.99), '−$14.99');
   assert.equal(D.fmtMoney(1350), '$1,350');
 });
+
+test('history reads in plain words; reason codes have labels (284)', () => {
+  assert.equal(D.describeActivity({ entity: 'booking', action: 'updated', changes: { status: ['confirmed', 'cancelled'], status_reason: [null, 'event_cancelled'], fee: [0, 300] } }),
+    'Booking: status: confirmed → cancelled; fee: $0 → $300');
+  assert.equal(D.reasonLabel('fee_too_low'), 'Fee too low');
+  assert.ok(D.statusNeedsReason('declined') && !D.statusNeedsReason('played'));
+});
+
+test('the import template maps every column with no fixing', () => {
+  const m = D.guessMapping(D.IMPORT_TEMPLATE[0]);
+  for (const f of D.FIELDS) assert.ok(m[f.key] >= 0, f.key + ' unmapped');
+});

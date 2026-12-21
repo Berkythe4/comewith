@@ -462,3 +462,43 @@ export function yearPL(bookings, payments, costs, year) {
     .sort((a, b) => String(b.b.event_date).localeCompare(String(a.b.event_date)));
   return { received: r2(received), costs: r2(cost), net: r2(received - cost), businessCosts: r2(business), months, byGig };
 }
+
+// ---------------------------------------------------------------- reason codes (284)
+// The DB CHECKs hold the same codes; a label lives only here. Add a code = add it in BOTH places.
+export const REASONS = {
+  declined: [['date_taken', 'Already booked that date'], ['fee_too_low', 'Fee too low'], ['not_a_fit', 'Not the right fit'],
+    ['too_far', 'Too far / travel'], ['no_response', 'They stopped replying'], ['other', 'Other']],
+  cancelled: [['event_cancelled', 'Event was cancelled'], ['promoter_cancelled', 'Promoter cancelled me'], ['artist_cancelled', 'I cancelled'],
+    ['rescheduled', 'Moved to another date'], ['emergency', 'Illness / emergency'], ['other', 'Other']],
+  void: [['mistake', 'Made in error'], ['replaced', 'Replaced by a new invoice'], ['gig_cancelled', 'Gig was cancelled'],
+    ['paid_another_way', 'Paid another way'], ['other', 'Other']],
+  dispute: [['nothing_arrived', 'Nothing arrived'], ['wrong_amount', 'Wrong amount arrived'], ['other', 'Other']],
+};
+export const reasonLabel = (code) => { for (const k in REASONS) for (const [c, l] of REASONS[k]) if (c === code) return l; return code || ''; };
+// A status that needs a reason before it can be saved.
+export const statusNeedsReason = (s) => s === 'declined' || s === 'cancelled';
+
+// One line of history in plain words. Field names are mapped; anything unmapped is shown as-is.
+const FIELD = { status: 'status', fee: 'fee', event_date: 'date', event_name: 'event', venue_name: 'venue', city: 'city', set_start: 'set start',
+  set_end: 'set end', show_start: 'show start', show_end: 'show end', promoter_name: 'contact', promoter_company: 'company', promoter_email: 'email',
+  promoter_phone: 'phone', deposit_amount: 'deposit', deposit_due: 'deposit due', notes: 'notes', is_public: 'on profile', engagement: 'type of work',
+  amount: 'amount', paid_on: 'date', method: 'how', confirmed_at: 'confirmed', disputed_at: 'not received', sent_at: 'sent', viewed_at: 'viewed',
+  category: 'category', cost_date: 'date', description: 'what', due_date: 'due', bill_to_name: 'bill to', bill_to_email: 'bill-to email', lines: 'lines',
+  client_contact_id: 'customer', contact_id: 'who booked you', venue_contact_id: 'venue', display_name: 'name', email: 'email', phone: 'phone' };
+const HIDE = new Set(['status_reason', 'status_note', 'void_reason', 'void_note', 'dispute_reason', 'dispute_note', 'cw_expense_id', 'invoice_id', 'deleted_at', 'come_with_event_id', 'external_ref', 'source', 'request_message', 'reference', 'to_come_with', 'contact_id', 'venue_contact_id', 'client_contact_id', 'paid_at']);
+const show = (k, v) => v == null || v === '' ? '—' : /fee|amount|deposit_amount/.test(k) ? fmtMoney(v) : k === 'is_public' ? (v ? 'yes' : 'no') : /_at$/.test(k) ? String(v).slice(0, 10) : k === 'lines' ? 'edited' : String(v);
+export function describeActivity(a) {
+  const what = { booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact' }[a.entity] || a.entity;
+  if (a.action !== 'updated') return `${what} ${a.action}`;
+  const parts = Object.entries(a.changes || {}).filter(([k]) => !HIDE.has(k)).map(([k, [o, n]]) => k === 'lines' ? 'lines edited' : `${FIELD[k] || k.replace(/_/g, ' ')}: ${show(k, o)} → ${show(k, n)}`);
+  const ids = Object.keys(a.changes || {}).filter((k) => ['contact_id', 'venue_contact_id', 'client_contact_id'].includes(k)).map((k) => `${FIELD[k]} changed`);
+  return `${what}: ${[...parts, ...ids].join('; ') || 'updated'}`;
+}
+
+// ---------------------------------------------------------------- import template
+// Every header here is one guessMapping() recognises, so a filled-in template maps with no fixing (tested).
+export const IMPORT_TEMPLATE = [
+  ['Date', 'Event', 'Venue', 'City', 'Promoter', 'Company', 'Email', 'Phone', 'Fee', 'Paid', 'Status', 'Set time', 'Type', 'Notes'],
+  ['2026-03-14', 'Spring Thing', 'Elsewhere', 'Brooklyn', 'Sam Lee', 'Night Owls', 'sam@example.com', '555-0100', '400', '400', 'Played', '11pm-1am', 'DJ set', 'Paid by Venmo'],
+  ['2026-04-02', 'Warehouse Party', 'Knockdown Center', 'Queens', 'Alex Kim', '', 'alex@example.com', '', '600', '200', 'Confirmed', '1am-3am', 'DJ set', 'Deposit received'],
+];

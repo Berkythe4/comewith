@@ -14,7 +14,9 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const JH = { ...CORS, "Content-Type": "application/json" };
-const ALLOWED = ["bio", "instagram", "soundcloud", "tiktok", "website"];
+const ALLOWED = ["bio", "instagram", "soundcloud", "tiktok", "website", "based_in", "genres"];
+// Extra profile links (284), stored together in actors.socials. Only these keys, only http(s) links.
+const SOCIAL_KEYS = ["spotify", "youtube", "bandcamp", "mixcloud", "beatport", "resident_advisor", "apple_music"];
 
 function err(s: number, m: string) {
   return new Response(JSON.stringify({ error: m }), { status: s, headers: JH });
@@ -32,7 +34,7 @@ Deno.serve(async (req) => {
 
   // Two ways in, same fields: the private edit link (token), or a signed-in artist from
   // bookings.html (their JWT; the actor whose user_id is them). 2026-12-20.
-  const cols = "id, display_name, bio, instagram, soundcloud, tiktok, website, photo_path, deleted_at";
+  const cols = "id, display_name, bio, instagram, soundcloud, tiktok, website, photo_path, deleted_at, socials, based_in, genres, public_profile";
   let a: Record<string, any> | null = null;
   if (token) {
     a = (await admin.from("actors").select(cols).eq("edit_token", token).maybeSingle()).data;
@@ -52,12 +54,24 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, artist: {
       display_name: a.display_name, bio: a.bio, instagram: a.instagram,
       soundcloud: a.soundcloud, tiktok: a.tiktok, website: a.website, photo_url: photoUrl(a.photo_path),
+      socials: a.socials || {}, based_in: a.based_in, genres: a.genres, public_profile: a.public_profile,
     } }), { headers: JH });
   }
 
   if (action === "save") {
-    const patch: Record<string, string | null> = {};
-    for (const f of ALLOWED) if (f in b) { const v = (b[f] == null ? "" : String(b[f])).trim(); patch[f] = v || null; }
+    const patch: Record<string, unknown> = {};
+    for (const f of ALLOWED) if (f in b) { const v = (b[f] == null ? "" : String(b[f])).trim().slice(0, f === "bio" ? 4000 : 300); patch[f] = v || null; }
+    if (b.socials && typeof b.socials === "object") {
+      const s: Record<string, string> = {};
+      for (const k of SOCIAL_KEYS) {
+        const v = String((b.socials as Record<string, unknown>)[k] ?? "").trim();
+        if (!v) continue;
+        const url = /^https?:\/\//i.test(v) ? v : "https://" + v;
+        try { new URL(url); } catch { return err(400, `That ${k.replace("_", " ")} link doesn't look right.`); }
+        s[k] = url.slice(0, 300);
+      }
+      patch.socials = s;
+    }
     const { error } = await admin.from("actors").update(patch).eq("id", a.id);
     if (error) { console.error("artist-self save failed:", error.message); return err(500, "Could not save — please try again."); }
     return new Response(JSON.stringify({ ok: true }), { headers: JH });

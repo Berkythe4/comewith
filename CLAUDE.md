@@ -485,6 +485,14 @@ imported; 248 had to merge them. LEARNINGS §122.
   event edits overwrite a field only while it still holds Come With's last value, so an artist's own edit wins. Off the lineup
   = an unplayed booking is cancelled, never deleted. Those triggers swallow their own errors: they must never fail a dashboard
   write. Editing a `dj_contacts` row rewrites the `promoter_*` / `venue_name` snapshot on that artist's bookings.
+- **Every change is recorded (284, `dj_activity`)** by trigger on bookings, payments, invoices, costs and contacts: who
+  (`by_cw` = Come With's side), when, old -> new, and the REASON. Declined / cancelled bookings, voided invoices and payments
+  not received REQUIRE a reason code; the codes are a CHECK in the DB and `REASONS` in assets/dj-bookings.js - add one in
+  both. The log trigger never fails the write it records. `dj_confirm_payment` sets `dj.by_artist` so the artist's own
+  confirm/dispute is not logged as Come With's (285).
+- **A booking's customer (`client_contact_id`) is who PAYS, when it isn't who booked you**; null = the same person. Invoices
+  bill the customer first. Public profile extras (`actors.socials` jsonb, `based_in`, `genres`) are written only by
+  `artist-self` (whitelisted keys, http(s) links) and read by artist.html via `v_public_artists`.
 - **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and
   in the booking tool; an artist's own booking opens the booking.
 - **An invoice's payments are recorded AGAINST it (282, `dj_booking_payments.invoice_id`)**: confirmed payments linked to it,

@@ -73,6 +73,17 @@
   .stat.next .v{font-size:1.1rem;line-height:1.2}
   .grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-bottom:16px}
   .chart{display:flex;align-items:flex-end;justify-content:flex-end;gap:8px;height:170px;padding-top:10px}
+  .mtiles{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))} .mtiles .tile .sub2{font-size:.8rem;color:var(--dim);margin-top:2px}
+  .lg{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--dim);margin-right:14px} .lg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .mchart{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;height:190px;padding-top:18px;position:relative}
+  .mchart .mo{flex:0 1 52px;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;cursor:default;position:relative}
+  .mchart .pair{display:flex;align-items:flex-end;gap:2px;width:100%;height:100%;justify-content:center}
+  .mchart .pair i{display:block;width:42%;max-width:16px;border-radius:4px 4px 0 0;min-height:0}
+  .mchart .base{width:100%;border-top:1px solid var(--line);margin-top:0}
+  .mchart .ml{font-family:'DM Mono';font-size:.68rem;color:var(--dim);margin-top:5px;text-transform:uppercase}
+  .mchart .mo:hover .ml{color:var(--cream)} .mchart .mo:hover{background:rgba(255,255,255,.03);border-radius:6px}
+  .mtip{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:.78rem;white-space:nowrap;pointer-events:none;display:none;z-index:5;margin-bottom:4px}
+  .mchart .mo:hover .mtip{display:block}
   .chart .m{flex:0 1 46px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
   .chart .stack{width:100%;display:flex;flex-direction:column-reverse;border-radius:6px 6px 2px 2px;overflow:hidden;min-height:2px;background:var(--line)}
   .chart .stack i{display:block;width:100%} .chart .n{font-family:'DM Mono';font-size:.72rem;color:var(--cream);min-height:1em}
@@ -264,22 +275,23 @@
     </section>
 
     <section id="t-money" class="hidden">
-      <div class="row" style="margin:18px 0 12px"><span class="muted">Year</span><select id="yr" style="width:auto"></select></div>
-      <div class="tiles" id="tiles"></div>
-      <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Invoices <span class="count" id="invCount"></span></h2><button class="btn sm pri" id="invNew">+ New invoice</button></div>
-      <div id="invList" style="margin-bottom:24px"></div>
-      <h2>Still owed</h2><div id="owed" style="margin-bottom:22px"></div>
-      <h2>Payments received</h2><div id="paidList" style="margin-bottom:24px"></div>
-      <h2>Profit &amp; loss <span class="count" id="plNote"></span></h2><div id="plMonths" style="margin-bottom:18px"></div><div id="plGigs" style="margin-bottom:24px"></div>
-      <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Costs <span class="count" id="costCount"></span></h2><button class="btn sm" id="costNew">+ Add cost</button></div>
-      <div id="costList" style="margin-bottom:24px"></div>
-      <div class="row small"><span class="muted">Export <span id="expYr"></span> for your accountant (CSV):</span>
+      <div class="row" style="margin:18px 0 12px"><span class="muted">Year</span><select id="yr" style="width:auto"></select><span style="flex:1"></span>
+        <button class="btn sm" id="costNew">+ Add cost</button><button class="btn sm pri" id="invNew">+ New invoice</button></div>
+      <div class="tiles mtiles" id="tiles"></div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="row" style="margin-bottom:4px"><span class="lg"><i style="background:#74a81c"></i>Money in</span><span class="lg"><i style="background:#e0488f"></i>Costs</span><span style="flex:1"></span><h2 style="margin:0" id="mcTitle">By month</h2></div>
+        <div class="mchart" id="mChart"></div>
+        <div class="small dim2" style="text-align:right;margin-top:6px">Money in = payments you’ve confirmed · Costs = what you entered · hover a month for the numbers</div>
+      </div>
+      <div class="seg" id="mSeg" style="margin-bottom:12px"></div>
+      <div id="mPanel"></div>
+      <div class="row small" style="margin-top:22px"><span class="muted">Export <span id="expYr"></span> for your accountant (CSV):</span>
         <button class="btn ghost sm" data-export="gigs">Gigs</button><button class="btn ghost sm" data-export="payments">Payments</button>
         <button class="btn ghost sm" data-export="invoices">Invoices</button><button class="btn ghost sm" data-export="costs">Costs</button></div>
     </section>
 
     <section id="t-contacts" class="hidden">
-      <div class="toolbar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctKind" style="width:auto"><option value="">All contacts</option><option value="person">People</option><option value="company">Companies</option><option value="venue">Venues</option></select><select id="ctRole" style="width:auto"><option value="">Every role</option></select><span style="flex:1"></span><button class="btn pri sm" id="ctNew">+ New contact</button></div>
+      <div class="toolbar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctKind" style="width:auto"><option value="">All contacts</option><option value="person">People</option><option value="company">Companies</option><option value="venue">Venues</option></select><select id="ctRole" style="width:auto"><option value="">Every role</option></select><select id="ctSort" style="width:auto" title="Sort"><option value="busy">Most booked</option><option value="name">Name A–Z</option><option value="paid">Most paid</option><option value="last">Last booked</option><option value="new">Recently added</option></select><span style="flex:1"></span><button class="btn pri sm" id="ctNew">+ New contact</button></div>
       <div id="ctList"></div>
     </section>
 
@@ -287,6 +299,7 @@
       <div class="card" style="margin-top:18px">
         <h2>Import your bookings</h2>
         <p class="muted small" style="margin-bottom:12px">Upload a spreadsheet (CSV or Excel), or copy the rows in Google Sheets / Excel / Numbers and paste them below, header row included. Nothing is saved until you press Import. Rows whose date can't be read are held and listed, never guessed. Importing the same sheet twice skips what's already in.</p>
+        <div class="row" style="margin-bottom:10px;padding:10px 12px;border:1px dashed rgba(255,255,255,.18);border-radius:10px"><span class="small">Starting from scratch? <b>Download the template</b>, fill in one row per gig, and upload it here.</span><span style="flex:1"></span><button class="btn sm" id="impTpl">⬇ Template (CSV)</button></div>
         <div class="row" style="margin-bottom:10px"><input type="file" id="impFile" accept=".csv,.tsv,.txt,.xlsx,.xls" style="width:auto"></div>
         <textarea id="impPaste" placeholder="…or paste here"></textarea>
         <div class="row" style="margin-top:8px"><button class="btn" id="impRead">Read</button><span id="impSrc" class="muted small"></span></div>
@@ -299,10 +312,42 @@
     </section>
 
     <section id="t-settings" class="hidden">
-      <div class="grid2" style="margin-top:18px">
-        <div class="card">
-          <h2>Invoice details</h2>
-          <p class="muted small" style="margin:-4px 0 12px">What prints on your invoices. Blank fields are left off.</p>
+      <div class="seg" id="sSeg" style="margin:18px 0 14px"><button data-stab="profile">Public profile</button><button data-stab="invoicing">Invoicing</button><button data-stab="sending">Sending invoices</button><button data-stab="calendar">Calendar</button><button data-stab="account">Account</button></div>
+      <div class="card sp" data-sp="profile" style="max-width:760px">
+        <h2>Your public page</h2>
+        <p class="muted small" style="margin:-4px 0 12px">What promoters and fans see at your link. Fees, contacts and notes are never shown.</p>
+        <div class="row" style="gap:16px;align-items:center;margin-bottom:16px">
+    <div class="pho" id="pPho" style="width:96px;height:96px;font-size:2.2rem;cursor:default"><span id="pPhoInit"></span></div>
+    <div><input type="file" id="pFile" accept="image/jpeg,image/png,image/webp" class="hidden">
+      <div class="row"><button class="btn sm" id="pPick">Upload a photo</button><button class="btn ghost sm" id="pRemove">Remove</button></div>
+      <div class="small muted" style="margin-top:6px">A square-ish photo of you works best. JPG, PNG or WebP.</div></div>
+  </div>
+  <label class="f">Name on your profile<input id="pName" disabled></label>
+  <div class="small dim2" style="margin:-8px 0 12px">Your artist name is set with Come With. Ask us to change it.</div>
+  <label class="f">Bio <span class="dim2" id="pBioN"></span><textarea id="pBio" rows="5" maxlength="1200" placeholder="Who you are, what you play, where you've played. A few lines in your own voice."></textarea></label>
+  <div class="g2"><label class="f">Based in<input id="pBased" placeholder="Brooklyn, NY"></label><label class="f">Genres / sound<input id="pGenres" placeholder="House, disco, UK garage"></label></div>
+  <div class="small muted" style="margin:4px 0 8px;font-weight:700">Links on your page <span class="dim2" style="font-weight:400">— fill in the ones you use; blank ones don't show</span></div>
+  <div class="g2">
+    <label class="f">Instagram<input id="pIg" placeholder="@yourhandle"></label>
+    <label class="f">SoundCloud<input id="pSc" placeholder="soundcloud.com/…"></label>
+    <label class="f">TikTok<input id="pTt" placeholder="tiktok.com/@…"></label>
+    <label class="f">Website<input id="pWeb" placeholder="yoursite.com"></label>
+    <label class="f">Spotify<input data-soc="spotify" placeholder="open.spotify.com/artist/…"></label>
+    <label class="f">YouTube<input data-soc="youtube" placeholder="youtube.com/@…"></label>
+    <label class="f">Bandcamp<input data-soc="bandcamp" placeholder="you.bandcamp.com"></label>
+    <label class="f">Mixcloud<input data-soc="mixcloud" placeholder="mixcloud.com/…"></label>
+    <label class="f">Resident Advisor<input data-soc="resident_advisor" placeholder="ra.co/dj/…"></label>
+    <label class="f">Beatport<input data-soc="beatport" placeholder="beatport.com/artist/…"></label>
+    <label class="f">Apple Music<input data-soc="apple_music" placeholder="music.apple.com/…"></label>
+  </div>
+  <div class="row"><button class="btn pri" id="pSave">Save profile</button><span class="small muted">Changes show on your public page straight away.</span><span style="flex:1"></span><a class="btn ghost sm" id="pView" target="_blank" rel="noopener">View my page ↗</a></div>
+  
+        <div class="sec"><h2>“Book me” button</h2><div class="row"><span class="small muted" id="sBookNote" style="flex:1"></span><button class="btn sm" id="sBook"></button></div></div>
+        <div id="pMsg"></div>
+      </div>
+      <div class="card sp hidden" data-sp="invoicing" style="max-width:760px">
+        <h2>Invoice details</h2>
+        <p class="muted small" style="margin:-4px 0 12px">What prints on your invoices. Blank fields are left off.</p>
           <div class="g2"><label class="f">Name on invoices<input id="s_business_name" placeholder="Your artist name"></label><label class="f">Legal / business name<input id="s_legal_name"></label></div>
           <label class="f">Address<textarea id="s_address" rows="2" style="min-height:0"></textarea></label>
           <div class="g2"><label class="f">Reply-to email<input id="s_invoice_email" type="email" placeholder="Defaults to your login email"></label><label class="f">Phone<input id="s_phone"></label></div>
@@ -310,21 +355,34 @@
           <div id="s_methods"></div><button class="btn ghost sm" id="s_addMethod" style="margin:4px 0 14px">+ Add a way to pay</button>
           <div class="g3"><label class="f">Number prefix<input id="s_invoice_prefix" maxlength="12"></label><label class="f">Next number<input id="s_next" disabled></label><label class="f">Due after (days)<input id="s_default_terms_days" type="number" min="0" max="120"></label></div>
           <label class="f">Footer line<input id="s_invoice_footer" placeholder="Thanks for booking me!"></label>
-          <div class="small muted" style="margin:14px 0 6px;font-weight:700">Sending invoices</div>
-          <label class="f">Always CC (optional)<input id="s_send_cc" placeholder="your manager or accountant"></label>
+          <button class="btn pri" data-ssave>Save invoice details</button><div class="smsg"></div>
+      </div>
+      <div class="card sp hidden" data-sp="sending" style="max-width:760px">
+        <h2>Sending invoices</h2>
+        <p class="muted small" style="margin:-4px 0 12px">Defaults for every invoice email. You can still change them on each send.</p>
+        <label class="f">Always CC (optional)<input id="s_send_cc" placeholder="your manager or accountant"></label>
           <label class="f">Subject<input id="s_send_subject" placeholder="Invoice {no} from {name}"></label>
           <label class="f">Default message<textarea id="s_send_message" rows="3" placeholder="Hi {client}, here's my invoice for {event}. {amount} is due by {due}. Thanks!"></textarea></label>
           <div class="small dim2">Fill-ins: {client} {event} {amount} {due} {no} {name}. Reminders use their own short wording.</div>
-          <button class="btn pri" id="s_save">Save invoice details</button><div id="s_msg"></div>
-        </div>
-        <div class="card">
-          <h2>Calendar</h2>
+          <button class="btn pri" data-ssave>Save sending defaults</button><div class="smsg"></div>
+      </div>
+      <div class="card sp hidden" data-sp="calendar" style="max-width:760px">
+        <h2>Calendar</h2>
           <p class="muted small" style="margin-bottom:12px">Your bookings as a calendar feed. Add it once and every booking (with holds marked) shows up in your own calendar. It's one-way: change bookings here, not in Google. Fees, emails and notes are never in the feed.</p>
           <label class="f">Your private feed link<input id="calUrl" readonly onclick="this.select()"></label>
           <div class="row" style="margin-bottom:14px"><a class="btn pri sm" id="gcalAdd2" target="_blank" rel="noopener">Add to Google Calendar</a><a class="btn sm" id="webcal">Apple / Outlook</a><button class="btn ghost sm" id="calCopy">Copy link</button></div>
           <p class="small muted">Google checks the feed every few hours, so a new booking can take a while to appear there.</p>
           <p class="small muted" style="margin-top:10px">Shared the link by mistake? <a id="calRotate">Make a new link</a> — the old one stops working.</p>
-        </div>
+        
+      </div>
+      <div class="card sp hidden" data-sp="account" style="max-width:760px">
+        <h2>Account</h2>
+        <label class="f">You sign in as<input id="aEmail" disabled></label>
+        <div class="small muted" style="margin:-6px 0 14px">To change your sign-in email, ask Come With.</div>
+        <div class="g2"><label class="f">New password<input id="aPw" type="password" autocomplete="new-password"></label><label class="f">Type it again<input id="aPw2" type="password" autocomplete="new-password"></label></div>
+        <div class="row"><button class="btn" id="aPwSave">Change password</button><span style="flex:1"></span><button class="btn ghost sm" data-signout>Sign out</button></div>
+        <div id="aMsg"></div>
+        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are private to you. Come With can't see them, except a bill you file with Come With and payments Come With makes to you. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
       </div>
     </section>
     <div style="height:70px"></div>
@@ -354,7 +412,11 @@
     <label class="f">Show ends<input id="f_show_end" type="time"></label>
   </div>
   <div class="row small" id="timeAdds" style="gap:8px;margin:-4px 0 12px"><button type="button" class="btn ghost sm" data-addtime="rowSet">＋ Set times</button><button type="button" class="btn ghost sm" data-addtime="rowShow">＋ Show times</button></div>
-  <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Who booked you<div class="cpick" id="bkContact" style="margin-top:4px"></div></div>
+  <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:6px">Who booked you<div class="cpick" id="bkContact" style="margin-top:4px"></div></div>
+  <div class="row small" style="gap:14px;margin:0 0 8px;color:var(--dim)">Customer (who pays you):
+    <label class="row" style="gap:5px"><input type="radio" name="custMode" value="same" checked style="width:auto"> same as who booked you</label>
+    <label class="row" style="gap:5px"><input type="radio" name="custMode" value="other" style="width:auto"> someone else</label></div>
+  <div class="f hidden" id="custRow" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Customer<div class="cpick" id="bkClient" style="margin-top:4px"></div></div>
   <div class="g3">
     <label class="f">Fee ($) — blank = not agreed yet<input id="f_fee" inputmode="decimal"></label>
     <label class="f">Deposit ($)<input id="f_deposit_amount" inputmode="decimal"></label>
@@ -388,6 +450,10 @@
       <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Files</h2>
         <label class="btn sm" style="cursor:pointer">+ Upload <input type="file" id="f_file" class="hidden"></label></div>
       <div id="mFiles"></div>
+    </div>
+    <div class="sec">
+      <h2>History <span class="count" id="mHistN"></span></h2>
+      <div id="mHist" class="small"></div>
     </div>
   </div>
   <div class="row"><button class="btn pri" id="mSave">Save</button><button class="btn danger sm" id="mDel" style="margin-left:auto">Delete</button></div>
@@ -477,6 +543,7 @@
     <div class="row"><button class="btn pri" id="iSendGo">Send invoice</button><span class="small muted">It goes from “<span id="iFrom"></span> via Come With”, with the PDF<span id="iSendAtt"></span> attached. Replies come to you.</span></div>
     <div id="iSends" class="small muted" style="margin-top:8px"></div>
   </div>
+  <div id="iHistSec" class="sec hidden"><h2>History</h2><div id="iHist" class="small"></div></div>
   <div class="row" style="margin-top:6px">
     <button class="btn pri" id="iSave">Save</button><button class="btn" id="iPdf">Preview PDF</button><button class="btn" id="iSend">✉ Send…</button><button class="btn hidden" id="iFile">📥 File with Come With</button>
     <button class="btn" id="iPaid">＋ Record payment</button><a class="btn ghost sm" id="iLink" target="_blank" rel="noopener">Client view ↗</a>
@@ -486,25 +553,14 @@
 </div></div>
 
 <!-- profile modal -->
-<div id="pModal" class="modal hidden"><div class="card" style="max-width:640px">
-  <div class="mh"><h2>Edit your profile</h2><button class="btn ghost sm" data-close="pModal" style="margin-left:auto">✕</button></div>
-  <div class="row" style="gap:16px;align-items:center;margin-bottom:16px">
-    <div class="pho" id="pPho" style="width:96px;height:96px;font-size:2.2rem;cursor:default"><span id="pPhoInit"></span></div>
-    <div><input type="file" id="pFile" accept="image/jpeg,image/png,image/webp" class="hidden">
-      <div class="row"><button class="btn sm" id="pPick">Upload a photo</button><button class="btn ghost sm" id="pRemove">Remove</button></div>
-      <div class="small muted" style="margin-top:6px">A square-ish photo of you works best. JPG, PNG or WebP.</div></div>
-  </div>
-  <label class="f">Name on your profile<input id="pName" disabled></label>
-  <div class="small dim2" style="margin:-8px 0 12px">Your artist name is set with Come With. Ask us to change it.</div>
-  <label class="f">Bio <span class="dim2" id="pBioN"></span><textarea id="pBio" rows="5" maxlength="1200" placeholder="Who you are, what you play, where you've played. A few lines in your own voice."></textarea></label>
-  <div class="g2">
-    <label class="f">Instagram<input id="pIg" placeholder="@yourhandle"></label>
-    <label class="f">SoundCloud<input id="pSc" placeholder="https://soundcloud.com/…"></label>
-    <label class="f">TikTok<input id="pTt" placeholder="https://tiktok.com/@…"></label>
-    <label class="f">Website<input id="pWeb" placeholder="https://…"></label>
-  </div>
-  <div class="row"><button class="btn pri" id="pSave">Save profile</button><span class="small muted">Changes show on your public page straight away.</span></div>
-  <div id="pMsg"></div>
+
+
+<div id="rModal" class="modal hidden" style="z-index:80"><div class="card" style="max-width:440px">
+  <div class="mh"><h2 id="rTitle">Why?</h2></div>
+  <label class="f">Reason<select id="r_code"></select></label>
+  <label class="f">Note (optional)<textarea id="r_note" rows="2" style="min-height:0"></textarea></label>
+  <div class="row"><button class="btn pri" id="rOk">Save</button><button class="btn ghost" id="rCancel">Cancel</button></div>
+  <div id="rMsg"></div>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -533,7 +589,7 @@ const igUrl = (h) => { h = String(h || '').trim(); if (!h) return ''; return /^h
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The agreed fee and what was invoiced should agree; say so when they don't (it's usually a typo or a changed deal).
 const feeMismatch = (b) => b.fee != null && b.billed != null && Math.abs(Number(b.fee) - Number(b.billed)) > 0.005 ? `Fee is ${D.fmtMoney(b.fee)} but you invoiced ${D.fmtMoney(b.billed)}` : '';
-const ROLES = ['promoter', 'venue', 'agent', 'manager', 'artist', 'other'];
+const ROLES = ['promoter', 'customer', 'venue', 'agent', 'manager', 'artist', 'other'];
 const STATUS_LABEL = { inquiry: 'Inquiry', hold: 'Hold', confirmed: 'Confirmed', played: 'Played', declined: 'Declined', cancelled: 'Cancelled' };
 const STATUS_COLOR = { inquiry: 'var(--sky)', hold: 'var(--amber)', confirmed: 'var(--lime)', played: 'var(--hot)', declined: '#666', cancelled: '#666' };
 
@@ -648,7 +704,7 @@ function go(tab) {
   render(); window.scrollTo({ top: 0 });
 }
 document.querySelectorAll('#tabs .tab').forEach((t) => t.onclick = () => go(t.dataset.tab));
-document.addEventListener('click', (e) => { const g = e.target.closest('[data-tab-go]'); if (!g) return; document.querySelectorAll('.modal:not(.hidden)').forEach((m) => m.classList.add('hidden')); go(g.dataset.tabGo); });
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-tab-go]'); if (!g) return; document.querySelectorAll('.modal:not(.hidden)').forEach((m) => m.classList.add('hidden')); if (g.dataset.tabGo === 'settings') S.sTab = 'invoicing'; go(g.dataset.tabGo); });
 document.addEventListener('click', (e) => {
   const cl = e.target.closest('[data-close]'); if (cl) { $(cl.dataset.close).classList.add('hidden'); return; }
   const g = e.target.closest('[data-go]'); if (g) { document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden')); go(g.dataset.go); return; }
@@ -670,7 +726,7 @@ const where = (b) => [b.event_name && b.venue_name ? b.venue_name : '', b.city].
 const who = (b) => { const c = contactOf(b.contact_id); return c ? c.display_name : (b.promoter_name || b.promoter_company || ''); };
 // Who owes the money: whoever the gig's live invoice is billed to (a bill to Come With is owed by Come With, whoever booked
 // the night), else the booking's contact.
-const payer = (b) => { const i = S.invoices.filter((x) => x.booking_id === b.id && ['sent', 'paid'].includes(x.status)).sort((x, y) => (y.issue_date || '').localeCompare(x.issue_date || ''))[0]; return i ? (i.to_come_with ? 'Come With' : i.bill_to_name || who(b)) : who(b); };
+const payer = (b) => { const i = S.invoices.filter((x) => x.booking_id === b.id && ['sent', 'paid'].includes(x.status)).sort((x, y) => (y.issue_date || '').localeCompare(x.issue_date || ''))[0]; const cl = contactOf(b.client_contact_id); return i ? (i.to_come_with ? 'Come With' : i.bill_to_name || who(b)) : cl ? cl.display_name : who(b); };
 function feeLine(b) {
   const p = paid(b), bal = D.balanceOf(b, p);
   const a = D.agreedOf(b), inv = b.fee == null && a != null ? ' invoiced' : '';
@@ -796,11 +852,19 @@ document.addEventListener('click', async (e) => {
 // ------------------------------------------------------------------ profile editor
 let pPhotoData = null, pPhotoRemove = false;
 function openProfile(focus) {
+  S.sTab = 'profile'; go('settings'); openProfileFields(focus);
+}
+function openProfileFields(focus) {
   const p = S.prof || {};
   $('pName').value = p.display_name || S.me.display_name || '';
   $('pBio').value = p.bio || ''; $('pIg').value = p.instagram || ''; $('pSc').value = p.soundcloud || ''; $('pTt').value = p.tiktok || ''; $('pWeb').value = p.website || '';
+  $('pBased').value = p.based_in || ''; $('pGenres').value = p.genres || '';
+  document.querySelectorAll('[data-soc]').forEach((el) => { el.value = (p.socials || {})[el.dataset.soc] || ''; });
+  $('pView').href = pubUrl();
+  const open = !!p.booking_requests_open;
+  $('sBookNote').textContent = !S.me.public_profile ? 'Your page isn’t public yet — Come With publishes it. Then a “Book me” button can take requests.' : open ? 'On: people can send you a booking request from your page. Requests land in Bookings and your email.' : 'Off: your page shows no “Book me” button.';
+  $('sBook').textContent = open ? 'Turn off' : 'Turn on'; $('sBook').disabled = !S.me.public_profile;
   pPhotoData = null; pPhotoRemove = false; setPPhoto(p.photo_url); bioCount(); msg('pMsg', '');
-  $('pModal').classList.remove('hidden');
   const f = { bio: 'pBio', instagram: 'pIg', soundcloud: 'pSc' }[focus]; if (f) setTimeout(() => $(f).focus(), 60);
   if (focus === 'photo') setTimeout(() => $('pFile').click(), 60);
 }
@@ -825,10 +889,12 @@ function downscale(file, max) {
 $('pSave').onclick = async () => {
   $('pSave').disabled = true; msg('pMsg', '');
   try {
-    await profCall({ action: 'save', bio: $('pBio').value, instagram: $('pIg').value, soundcloud: $('pSc').value, tiktok: $('pTt').value, website: $('pWeb').value });
+    const socials = {}; document.querySelectorAll('[data-soc]').forEach((el) => { if (el.value.trim()) socials[el.dataset.soc] = el.value.trim(); });
+    await profCall({ action: 'save', bio: $('pBio').value, instagram: $('pIg').value, soundcloud: $('pSc').value, tiktok: $('pTt').value, website: $('pWeb').value,
+      based_in: $('pBased').value, genres: $('pGenres').value, socials });
     if (pPhotoData) await profCall({ action: 'photo', dataUrl: pPhotoData });
     else if (pPhotoRemove) await profCall({ action: 'photo_remove' });
-    await loadProfile(); $('pModal').classList.add('hidden'); toast('Profile saved. It’s live on your page.');
+    await loadProfile(); openProfile(); msg('pMsg', 'Saved — it’s live on your page.', true); toast('Profile saved. It’s live on your page.');
   } catch (e) { msg('pMsg', 'Could not save: ' + e.message); }
   $('pSave').disabled = false;
 };
@@ -889,7 +955,14 @@ function rowHtml(b, yr) {
 document.addEventListener('click', (e) => { if (e.target.closest('[data-showclosed]')) { S.showClosed = true; renderList(); } });
 document.addEventListener('change', async (e) => {
   const s = e.target.closest('[data-status]'); if (!s) return;
-  const { error } = await sb.from('dj_bookings').update({ status: s.value }).eq('id', s.dataset.status);
+  const b0 = S.bookings.find((x) => x.id === s.dataset.status);
+  const patch = { status: s.value, status_reason: null, status_note: null };
+  if (D.statusNeedsReason(s.value)) {
+    const r = await askReason(s.value, `${STATUS_LABEL[s.value]}: ${title(b0 || {})}`);
+    if (!r) { s.value = b0?.status || s.value; return; }
+    Object.assign(patch, { status_reason: r.code, status_note: r.note });
+  }
+  const { error } = await sb.from('dj_bookings').update(patch).eq('id', s.dataset.status);
   if (error) return toast(error.message, true);
   toast('Marked ' + STATUS_LABEL[s.value].toLowerCase()); await load();
 });
@@ -946,38 +1019,57 @@ function renderMoney() {
   const years = new Set([new Date().getFullYear()]);
   S.bookings.forEach((b) => b.event_date && years.add(+b.event_date.slice(0, 4)));
   S.payments.forEach((p) => years.add(+p.paid_on.slice(0, 4)));
+  S.costs.forEach((c) => years.add(+String(c.cost_date).slice(0, 4)));
   const ys = [...years].sort((a, b) => b - a), cur = +$('yr').value || new Date().getFullYear();
   $('yr').innerHTML = ys.map((y) => `<option ${y === cur ? 'selected' : ''}>${y}</option>`).join('');
-  const t = D.yearTotals(S.bookings, S.payments, cur), f = D.futureEarnings(S.bookings, S.payments, todayISO());
-  $('tiles').innerHTML = `
-    <div class="card tile"><div class="label">Booked in ${cur}</div><div class="v">${D.fmtMoney(t.booked)}</div><div class="muted small">${plural(t.bookedCount, 'confirmed / played gig')}${t.noFee ? ` · <span style="color:var(--amber)">${t.noFee} with no fee set, not counted</span>` : ''}</div></div>
-    <div class="card tile"><div class="label">Received in ${cur}</div><div class="v">${D.fmtMoney(t.received)}</div><div class="muted small">payments dated ${cur}</div></div>
-    <div class="card tile"><div class="label">Owed to you</div><div class="v" style="color:${t.outstanding ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(t.outstanding)}</div><div class="muted small">${plural(t.owedCount, 'played gig')} not fully paid (any year)</div></div>
-    <div class="card tile"><div class="label">Coming in</div><div class="v" style="color:${f.confirmed ? 'var(--mint)' : 'inherit'}">${D.fmtMoney(f.confirmed)}</div><div class="muted small">confirmed upcoming${f.pending ? ` · + ${D.fmtMoney(f.pending)} on hold` : ''}</div></div>`;
-  const pl = D.yearPL(S.bookings, S.payments, S.costs, cur);
-  $('tiles').innerHTML += `
-    <div class="card tile"><div class="label">Costs in ${cur}</div><div class="v">${D.fmtMoney(pl.costs)}</div><div class="muted small">${pl.businessCosts ? D.fmtMoney(pl.businessCosts) + ' not tied to a gig' : 'gig and business costs'}</div></div>
-    <div class="card tile"><div class="label">Net in ${cur}</div><div class="v" style="color:${pl.net < 0 ? 'var(--hot)' : pl.net > 0 ? 'var(--mint)' : 'inherit'}">${D.fmtMoney(pl.net)}</div><div class="muted small">received minus costs</div></div>`;
+  const t = D.yearTotals(S.bookings, S.payments, cur), f = D.futureEarnings(S.bookings, S.payments, todayISO()), pl = D.yearPL(S.bookings, S.payments, S.costs, cur);
+  const pending = S.payments.filter((p) => p.confirmed_at === null && !p.disputed_at);
+  // Four numbers, the same four the back end leads with: in, owed, out, net.
+  const tile = (label, v, sub, color) => `<div class="card tile"><div class="label">${label}</div><div class="v" style="color:${color || 'inherit'}">${v}</div><div class="sub2">${sub}</div></div>`;
+  $('tiles').innerHTML =
+    tile(`Received ${cur}`, D.fmtMoney(pl.received), pending.length ? `+ ${D.fmtMoney(pending.reduce((s, p) => s + Number(p.amount), 0))} waiting for you to confirm` : `booked ${D.fmtMoney(t.booked)} in ${cur}`) +
+    tile('Owed to you', D.fmtMoney(t.outstanding), t.outstanding ? `${plural(t.owedCount, 'played gig')} not fully paid` : 'all paid up', t.outstanding ? 'var(--hot)' : '') +
+    tile(`Costs ${cur}`, D.fmtMoney(pl.costs), pl.businessCosts ? `${D.fmtMoney(pl.businessCosts)} not tied to a gig` : 'gig and business costs') +
+    tile(`Net ${cur}`, D.fmtMoney(pl.net), f.confirmed ? `${D.fmtMoney(f.confirmed)} more coming from booked gigs` : 'received minus costs', pl.net < 0 ? 'var(--hot)' : pl.net > 0 ? 'var(--mint)' : '');
+  // Chart: in vs costs per month, newest month on the right (right-anchored like the back end's boards).
+  const max = Math.max(1, ...pl.months.map((m) => Math.max(m.received, m.costs)));
+  const lastM = cur === new Date().getFullYear() ? new Date().getMonth() : 11;
+  $('mcTitle').textContent = `In and out by month, ${cur}`;
+  $('mChart').innerHTML = pl.months.slice(0, lastM + 1).map((m) => { const mn = new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short' });
+    return `<div class="mo"><div class="mtip"><b>${mn} ${cur}</b><br>In ${D.fmtMoney(m.received)}<br>Costs ${D.fmtMoney(m.costs)}<br>Net ${D.fmtMoney(m.net)}</div>
+      <div class="pair"><i style="height:${(m.received / max) * 100}%;background:#74a81c"></i><i style="height:${(m.costs / max) * 100}%;background:#e0488f"></i></div>
+      <div class="base"></div><div class="ml">${mn}</div></div>`; }).join('');
+  $('expYr').textContent = cur;
+  // One list at a time, picked from the tabs, instead of six tables stacked down the page.
   const invs = S.invoices.slice().sort((a, b) => b.issue_date.localeCompare(a.issue_date) || b.invoice_no.localeCompare(a.invoice_no));
-  $('invCount').textContent = invs.length || '';
-  $('invList').innerHTML = invs.length ? `<table><thead><tr><th>No.</th><th>Bill to</th><th>For</th><th>Issued</th><th>Status</th><th class="num">Total</th><th class="num">Due</th></tr></thead><tbody>${invs.map((i) => { const tt = D.invoiceTotals(i.lines, invPays(i)), st = invState(i);
-    return `<tr class="click" data-invoice="${i.id}"><td><b>${esc(i.invoice_no)}</b></td><td>${esc(i.bill_to_name || '')}</td><td>${esc(i.event_name || '')}</td><td>${esc(fmtShort(i.issue_date))}</td><td><span class="pill ${INV_PILL[st]}">${st}</span>${i.viewed_at && st !== 'paid' ? ' <span class="small dim2">viewed</span>' : ''}</td><td class="num">${D.fmtMoney(tt.total)}</td><td class="num">${st === 'paid' || st === 'void' ? '—' : D.fmtMoney(tt.balance)}</td></tr>`; }).join('')}</tbody></table>`
-    : '<div class="muted small">No invoices yet. Open a booking and press <b>Create invoice</b>, or use <b>+ New invoice</b>.</div>';
   const owed = S.bookings.filter((b) => b.status === 'played' && (D.balanceOf(b, paid(b)) ?? 0) > 0).sort((a, b) => (a.event_date || '').localeCompare(b.event_date || ''));
-  $('owed').innerHTML = owed.length ? table(owed) : '<div class="muted">Nobody owes you anything. ✨</div>';
   const pays = S.payments.filter((p) => p.paid_on.startsWith(String(cur))).sort((a, b) => b.paid_on.localeCompare(a.paid_on));
-  const bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
-  $('paidList').innerHTML = pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>Kind</th><th>How</th><th></th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.kind)}</td><td>${esc(p.method || '')}${p.confirmed_at === null ? (p.disputed_at ? ' <span class="pill hot">not received</span>' : ' <span class="pill req">confirm it</span>') : ''}</td><td>${S.files.some((f) => f.payment_id === p.id) ? '📎' : ''}</td><td class="num">${p.confirmed_at === null ? '<span class="muted">' + D.fmtMoney(p.amount) + '</span>' : D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No payments recorded in ' + cur + '.</div>';
-  // Profit & loss: cash basis (confirmed money in, costs out), months newest on the right like the back end's charts.
-  $('plNote').textContent = '· money in = confirmed payments · money out = costs'; $('expYr').textContent = cur;
-  const act = pl.months.filter((m) => m.received || m.costs);
-  $('plMonths').innerHTML = act.length ? `<table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${act.map((m) => `<tr><td>${esc(new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'long' }))}</td><td class="num">${D.fmtMoney(m.received)}</td><td class="num">${m.costs ? D.fmtMoney(m.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${m.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(m.net)}</td></tr>`).join('')}<tr><td><b>${cur}</b></td><td class="num"><b>${D.fmtMoney(pl.received)}</b></td><td class="num"><b>${D.fmtMoney(pl.costs)}</b></td><td class="num"><b>${D.fmtMoney(pl.net)}</b></td></tr></tbody></table>` : `<div class="muted">Nothing in or out in ${cur} yet.</div>`;
-  $('plGigs').innerHTML = pl.byGig.length ? `<div class="small muted" style="margin-bottom:6px">By gig (${cur})</div><table><thead><tr><th>Date</th><th>Gig</th><th class="num">Received</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${pl.byGig.map((g) => `<tr class="click" data-open="${g.b.id}"><td>${esc(fmtShort(g.b.event_date))}</td><td>${engPill(g.b)}${esc(title(g.b))}</td><td class="num">${D.fmtMoney(g.received)}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${g.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.net)}</td></tr>`).join('')}</tbody></table>` : '';
   const cs = S.costs.filter((c) => String(c.cost_date).startsWith(String(cur))).sort((x, y) => y.cost_date.localeCompare(x.cost_date));
-  $('costCount').textContent = cs.length || '';
-  $('costList').innerHTML = cs.length ? `<table><thead><tr><th>Date</th><th>Category</th><th>What</th><th></th><th class="num">Amount</th></tr></thead><tbody>${cs.map((c) => costRow(c, true)).join('')}</tbody></table>` : `<div class="muted small">No costs in ${cur}. Add travel, gear, music you bought for gigs, software — whatever running your DJ business costs.</div>`;
+  const openInv = invs.filter((i) => ['sent', 'partial', 'overdue'].includes(invState(i))).length;
+  const TABS = [['invoices', 'Invoices', openInv ? `${openInv} open` : invs.length], ['owed', 'Owed to you', owed.length], ['payments', 'Payments', pays.length], ['costs', 'Costs', cs.length], ['gigs', 'By gig', pl.byGig.length], ['months', 'By month', '']];
+  S.mTab = S.mTab || (pending.length || owed.length ? 'owed' : 'invoices');
+  $('mSeg').innerHTML = TABS.map(([k, l, c]) => `<button data-mtab="${k}" class="${S.mTab === k ? 'on' : ''}">${l}${c !== '' && c !== 0 ? `<span class="c">${c}</span>` : ''}</button>`).join('');
+  const bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
+  const P = {
+    invoices: () => invs.length ? `<table><thead><tr><th>No.</th><th>Bill to</th><th>For</th><th>Issued</th><th>Status</th><th class="num">Total</th><th class="num">Due</th></tr></thead><tbody>${invs.map((i) => { const tt = D.invoiceTotals(i.lines, invPays(i)), st = invState(i);
+      return `<tr class="click" data-invoice="${i.id}"><td><b>${esc(i.invoice_no)}</b></td><td>${esc(i.to_come_with ? 'Come With' : i.bill_to_name || '')}</td><td>${esc(i.event_name || '')}</td><td>${esc(fmtShort(i.issue_date))}</td><td><span class="pill ${INV_PILL[st]}">${st}</span></td><td class="num">${D.fmtMoney(tt.total)}</td><td class="num">${st === 'void' ? '—' : D.fmtMoney(tt.balance)}</td></tr>`; }).join('')}</tbody></table>`
+      : '<div class="muted small">No invoices yet. Open a booking and press <b>Create invoice</b>, or use <b>+ New invoice</b>.</div>',
+    owed: () => (pending.length ? `<div class="pend-box" style="margin:0 0 12px"><b>${plural(pending.length, 'payment')} from Come With waiting for you to confirm.</b> Open the gig to confirm or flag it.<div style="margin-top:6px">${pending.map((p) => `<a data-open="${p.booking_id}">${esc(title(bk[p.booking_id] || {}))} · ${D.fmtMoney(p.amount)}</a>`).join(' &nbsp; ')}</div></div>` : '')
+      + (owed.length ? table(owed) : '<div class="muted">Nobody owes you anything. ✨</div>'),
+    payments: () => pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>How</th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.method || '')}${p.confirmed_at === null ? (p.disputed_at ? ' <span class="pill hot">not received</span>' : ' <span class="pill req">confirm it</span>') : ''}${S.files.some((x) => x.payment_id === p.id) ? ' 📎' : ''}</td><td class="num">${p.confirmed_at === null ? '<span class="muted">' + D.fmtMoney(p.amount) + '</span>' : D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>`
+      : `<div class="muted">No payments in ${cur}.</div>`,
+    costs: () => cs.length ? `<table><thead><tr><th>Date</th><th>Category</th><th>What</th><th></th><th class="num">Amount</th></tr></thead><tbody>${cs.map((c) => costRow(c, true)).join('')}</tbody></table>`
+      : `<div class="muted small">No costs in ${cur}. Add travel, gear, music you bought for gigs, software — whatever running your DJ business costs.</div>`,
+    gigs: () => pl.byGig.length ? `<table><thead><tr><th>Date</th><th>Gig</th><th class="num">Received</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${pl.byGig.map((g) => `<tr class="click" data-open="${g.b.id}"><td>${esc(fmtShort(g.b.event_date))}</td><td>${engPill(g.b)}${esc(title(g.b))}</td><td class="num">${D.fmtMoney(g.received)}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${g.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.net)}</td></tr>`).join('')}</tbody></table>`
+      : `<div class="muted">No money in or out on ${cur} gigs yet.</div>`,
+    months: () => { const act = pl.months.filter((m) => m.received || m.costs);
+      return act.length ? `<table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${act.map((m) => `<tr><td>${esc(new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'long' }))}</td><td class="num">${D.fmtMoney(m.received)}</td><td class="num">${m.costs ? D.fmtMoney(m.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${m.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(m.net)}</td></tr>`).join('')}<tr><td><b>${cur}</b></td><td class="num"><b>${D.fmtMoney(pl.received)}</b></td><td class="num"><b>${D.fmtMoney(pl.costs)}</b></td><td class="num"><b>${D.fmtMoney(pl.net)}</b></td></tr></tbody></table>` : `<div class="muted">Nothing in or out in ${cur} yet.</div>`; },
+  };
+  $('mPanel').innerHTML = P[S.mTab]();
 }
+$('mSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-mtab]'); if (!b) return; S.mTab = b.dataset.mtab; renderMoney(); });
 $('yr').onchange = renderMoney;
+$('impTpl').onclick = () => downloadCsv('bookings-template.csv', D.IMPORT_TEMPLATE[0], D.IMPORT_TEMPLATE.slice(1));
 // CSV export, one file per kind, for the year on screen. Money columns are plain numbers so a spreadsheet can add them.
 const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function downloadCsv(name, head, rows) {
@@ -1084,7 +1176,7 @@ async function importCwVenue(r) {
 // ------------------------------------------------------------------ booking modal
 const FIELDS = ['status', 'engagement', 'event_date', 'city', 'event_name', 'set_start', 'set_end', 'show_start', 'show_end', 'fee', 'deposit_amount', 'deposit_due', 'notes'];
 const TIME_F = /_(start|end)$/;
-let bkPick = null, venPick = null;
+let bkPick = null, venPick = null, clPick;
 // Times are an add-on: a row shows only when it holds a value or its "+" was pressed.
 function syncTimeRows(open) {
   for (const [row, a, b] of [['rowSet', 'f_set_start', 'f_set_end'], ['rowShow', 'f_show_start', 'f_show_end']]) {
@@ -1106,7 +1198,7 @@ function openModal(b, preset) {
   $('f_is_public').disabled = !!locked;
   $('f_pub_lbl').textContent = locked ? 'Show on my public profile — available once Come With announces this event' : 'Show on my public profile (once confirmed or played)';
   $('mPills').innerHTML = b && b.source !== 'manual' ? ` <span class="pill ${b.source === 'request' ? 'req' : ''}">${b.source === 'request' ? 'From your profile' : 'Imported'}</span>` : '';
-  $('mReq').innerHTML = b && b.request_message ? `<div class="reqmsg">${esc(b.request_message)}</div>` : '';
+  $('mReq').innerHTML = (b && b.request_message ? `<div class="reqmsg">${esc(b.request_message)}</div>` : '') + (b && b.status_reason && D.statusNeedsReason(b.status) ? `<div class="small" style="margin:-6px 0 12px"><span class="pill eng">${esc(STATUS_LABEL[b.status])}: ${esc(D.reasonLabel(b.status_reason))}</span>${b.status_note ? ' <span class="muted">' + esc(b.status_note) + '</span>' : ''}</div>` : '');
   const cid = b?.contact_id || preset?.contact_id || null;
   // Venue: the linked venue contact, else an own venue contact with the same name as the stored snapshot.
   const vnm = (b?.venue_name || '').trim().toLowerCase();
@@ -1114,6 +1206,9 @@ function openModal(b, preset) {
   venPick = contactPicker($('bkVenue'), { venue: true, value: vid, onPick: (c) => { if (c && c.city && !$('f_city').value.trim()) $('f_city').value = c.city; },
     placeholder: b && !vid && b.venue_name ? `${b.venue_name} (not in your contacts yet — search or add)` : null });
   bkPick = contactPicker($('bkContact'), { value: cid, onPick: () => {}, placeholder: b && !cid && (b.promoter_name || b.promoter_company) ? `${b.promoter_name || b.promoter_company} (not in your contacts yet — search or add)` : null });
+  clPick = contactPicker($('bkClient'), { value: b?.client_contact_id || null, onPick: () => {}, placeholder: 'Who pays you — search contacts or add one' });
+  document.querySelector(`input[name=custMode][value=${b?.client_contact_id ? 'other' : 'same'}]`).checked = true; $('custRow').classList.toggle('hidden', !b?.client_contact_id);
+  $('mHist').innerHTML = ''; $('mHistN').textContent = ''; if (b) loadHistory('booking', b.id, 'mHist', 'mHistN');
   $('mDel').classList.toggle('hidden', !b); $('mMore').classList.toggle('hidden', !b);
   if (b) { renderPayments(); renderCosts(); renderBkInvoices(); renderFiles(); }
   $('p_paid_on').value = todayISO(); $('p_file').value = ''; $('p_fileName').textContent = '';
@@ -1141,6 +1236,33 @@ function renderFiles() {
   $('mFiles').innerHTML = fl.length ? fl.map((f) => `<span class="file"><a data-dl="${f.id}">📄 ${esc(f.file_name)}</a><span class="dim2">${esc(f.kind)}</span><a data-delfile="${f.id}" title="Remove">✕</a></span>`).join('') : '<div class="muted small">Contracts, riders, invoices you made elsewhere — keep them with the booking.</div>';
 }
 $('newBk').onclick = () => openModal(null);
+// ------------------------------------------------------------------ reasons + history (284)
+// A defined reason is required for declined / cancelled bookings, voided invoices and payments not received.
+function askReason(kind, heading) {
+  return new Promise((done) => {
+    $('rTitle').textContent = heading; msg('rMsg', ''); $('r_note').value = '';
+    $('r_code').innerHTML = '<option value="">— pick a reason —</option>' + D.REASONS[kind].map(([c, l]) => `<option value="${c}">${esc(l)}</option>`).join('');
+    const close = (v) => { $('rModal').classList.add('hidden'); $('rOk').onclick = $('rCancel').onclick = null; done(v); };
+    $('rOk').onclick = () => {
+      const code = $('r_code').value, note = $('r_note').value.trim() || null;
+      if (!code) return msg('rMsg', 'Pick a reason.');
+      if (code === 'other' && !note) return msg('rMsg', 'Add a short note for “Other”.');
+      close({ code, note });
+    };
+    $('rCancel').onclick = () => close(null);
+    $('rModal').classList.remove('hidden'); $('r_code').focus();
+  });
+}
+// Everything that happened to a booking (or invoice), newest first, with who did it and why.
+async function loadHistory(kind, id, el, countEl) {
+  const q = sb.from('dj_activity').select('*').order('at', { ascending: false }).limit(200);
+  const { data, error } = await (kind === 'booking' ? q.eq('booking_id', id) : q.eq('entity_id', id));
+  if (error) { $(el).innerHTML = `<span class="muted">${esc(error.message)}</span>`; return; }
+  if (countEl) $(countEl).textContent = data.length ? `· ${data.length}` : '';
+  $(el).innerHTML = data.length ? `<table><tbody>${data.map((a) => `<tr><td style="white-space:nowrap;width:1%">${esc(new Date(a.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(D.describeActivity(a))}${a.reason ? ` <span class="pill eng">${esc(D.reasonLabel(a.reason))}</span>` : ''}${a.note ? ` <span class="muted">“${esc(a.note)}”</span>` : ''}</td><td class="muted" style="white-space:nowrap;width:1%">${a.by_cw ? 'Come With' : 'you'}</td></tr>`).join('')}</tbody></table>`
+    : '<span class="muted">Changes are recorded from Dec 21, 2026 on.</span>';
+}
+document.addEventListener('change', (e) => { if (e.target.name === 'custMode') $('custRow').classList.toggle('hidden', e.target.value !== 'other'); });
 // ------------------------------------------------------------------ costs (280)
 const costRow = (c, withGig) => { const fl = S.files.filter((f) => f.cost_id === c.id), b = c.booking_id ? S.bookings.find((x) => x.id === c.booking_id) : null;
   return `<tr class="click" data-cost="${c.id}"><td>${esc(fmtShort(c.cost_date))}</td><td>${esc(c.category)}</td><td>${esc(c.description || '')}${withGig ? `<span class="muted"> · ${b ? esc(title(b)) : 'business cost'}</span>` : ''}</td><td>${fl.map((f) => `<a data-dl="${f.id}" title="${esc(f.file_name)}">📎</a>`).join(' ')}</td><td class="num">${D.fmtMoney(c.amount)}</td></tr>`; };
@@ -1155,7 +1277,7 @@ function openCost(c, bookingId) {
   S.cost = c || null; kFor = c ? c.booking_id : (bookingId || null); msg('kMsg', '');
   $('kTitle').textContent = c ? 'Cost' : 'Add a cost';
   $('k_date').value = c?.cost_date || todayISO(); $('k_amount').value = c ? c.amount : ''; $('k_description').value = c?.description || '';
-  $('k_category').innerHTML = D.COST_CATEGORIES.map((x) => `<option ${x === (c?.category || 'Travel') ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  $('k_category').innerHTML = '<option value="">— pick a category —</option>' + D.COST_CATEGORIES.map((x) => `<option ${x === c?.category ? 'selected' : ''}>${esc(x)}</option>`).join('');
   $('k_booking').innerHTML = '<option value="">— none: a business cost —</option>' + S.bookings.slice().sort((a, x) => (x.event_date || '').localeCompare(a.event_date || '')).map((x) => `<option value="${x.id}" ${x.id === kFor ? 'selected' : ''}>${esc(fmtShort(x.event_date))} · ${esc(title(x))}</option>`).join('');
   $('k_file').value = ''; $('k_fileName').textContent = '';
   const fl = c ? S.files.filter((f) => f.cost_id === c.id) : [];
@@ -1167,6 +1289,7 @@ $('k_file').onchange = () => { $('k_fileName').textContent = $('k_file').files[0
 $('kSave').onclick = async () => {
   const amount = D.parseMoney($('k_amount').value);
   if (!amount || amount <= 0) return msg('kMsg', 'Amount must be a number above 0.');
+  if (!$('k_category').value) { $('k_category').focus(); return msg('kMsg', 'Pick a category for this cost.'); }
   const row = { cost_date: $('k_date').value || todayISO(), amount, category: $('k_category').value, description: $('k_description').value.trim() || null, booking_id: $('k_booking').value || null };
   $('kSave').disabled = true;
   const { data, error } = S.cost ? await sb.from('dj_costs').update(row).eq('id', S.cost.id).select().single() : await sb.from('dj_costs').insert(row).select().single();
@@ -1204,11 +1327,22 @@ function readForm() {
   row.contact_id = c ? c.id : null;
   // The booking keeps a snapshot of who booked it (prints on the calendar feed and older views).
   if (c) Object.assign(row, { promoter_name: c.kind === 'person' ? c.display_name : null, promoter_company: c.kind === 'person' ? c.company : c.display_name, promoter_email: c.email, promoter_phone: c.phone });
+  // Customer: null = the same as who booked you; otherwise a separate contact who pays.
+  const other = document.querySelector('input[name=custMode]:checked')?.value === 'other';
+  row.client_contact_id = other ? (contactOf(clPick?.id)?.id || null) : null;
+  if (other && !row.client_contact_id) throw new Error('Pick the customer who pays you, or choose “same as who booked you”.');
   if (!row.event_name && !row.venue_name && !c && !(S.editing && (S.editing.promoter_name || S.editing.promoter_company))) throw new Error('Add an event, a venue or who booked you, so you can find it again.');
   return row;
 }
 $('mSave').onclick = async () => {
   let row; try { row = readForm(); } catch (e) { return msg('mMsg', e.message); }
+  if (D.statusNeedsReason(row.status)) {
+    if (!S.editing || S.editing.status !== row.status || !S.editing.status_reason) {
+      const r = await askReason(row.status, `${STATUS_LABEL[row.status]}: ${row.event_name || row.venue_name || 'this booking'}`);
+      if (!r) return;
+      Object.assign(row, { status_reason: r.code, status_note: r.note });
+    }
+  } else Object.assign(row, { status_reason: null, status_note: null });
   $('mSave').disabled = true;
   const { error } = S.editing ? await sb.from('dj_bookings').update(row).eq('id', S.editing.id) : await sb.from('dj_bookings').insert(row);
   $('mSave').disabled = false;
@@ -1263,11 +1397,11 @@ document.addEventListener('click', async (e) => {
   const cf = e.target.closest('[data-confpay],[data-disppay]');
   if (cf) {
     const yes = !!cf.dataset.confpay, id = cf.dataset.confpay || cf.dataset.disppay;
-    let note = null;
-    if (!yes) { note = prompt('Not received — tell Come With what you see (optional):', ''); if (note === null) return; }
+    let r = { code: null, note: null };
+    if (!yes) { r = await askReason('dispute', 'Not received — what happened?'); if (!r) return; }
     else if (!confirm('Confirm you received this payment?')) return;
     cf.disabled = true;
-    const { error } = await sb.rpc('dj_confirm_payment', { p_payment: id, p_received: yes, p_note: note });
+    const { error } = await sb.rpc('dj_confirm_payment', { p_payment: id, p_received: yes, p_note: r.note, p_reason: r.code });
     if (error) { cf.disabled = false; return toast(error.message, true); }
     toast(yes ? 'Payment confirmed' : 'Come With has been told it didn’t arrive'); await refreshEditing(); return;
   }
@@ -1322,18 +1456,29 @@ $('cDel').onclick = async () => {
 };
 $('cBook').onclick = () => { const c = S.ct; $('cModal').classList.add('hidden'); openModal(null, c.kind === 'venue' ? { venue_contact_id: c.id } : { contact_id: c.id }); };
 $('ctNew').onclick = () => openContact(null);
-$('ctSearch').addEventListener('input', () => renderContacts()); $('ctRole').onchange = () => renderContacts(); $('ctKind').onchange = () => renderContacts();
+$('ctSearch').addEventListener('input', () => renderContacts()); $('ctRole').onchange = () => renderContacts(); $('ctKind').onchange = () => renderContacts(); $('ctSort').onchange = () => renderContacts();
 function renderContacts() {
   const role = $('ctRole').value, kind = $('ctKind').value;
   const list = D.searchContacts(S.contacts, $('ctSearch').value).filter((c) => (!role || (c.roles || []).includes(role)) && (!kind || c.kind === kind));
+  // Default: who you're busiest with - open bookings first, then all bookings, then most recent.
+  const st = {};
+  for (const c of list) {
+    const bk = S.bookings.filter((b) => b.contact_id === c.id || b.venue_contact_id === c.id || b.client_contact_id === c.id);
+    st[c.id] = { open: bk.filter((b) => ['inquiry', 'hold', 'confirmed'].includes(b.status)).length, n: bk.length, paid: bk.reduce((t, b) => t + paid(b), 0), last: bk.map((b) => b.event_date || '').sort().pop() || '' };
+  }
+  const nm = (c) => (c.display_name || '').toLowerCase();
+  const SORT = { busy: (a, b) => st[b.id].open - st[a.id].open || st[b.id].n - st[a.id].n || st[b.id].last.localeCompare(st[a.id].last) || nm(a).localeCompare(nm(b)),
+    name: (a, b) => nm(a).localeCompare(nm(b)), paid: (a, b) => st[b.id].paid - st[a.id].paid || nm(a).localeCompare(nm(b)),
+    last: (a, b) => st[b.id].last.localeCompare(st[a.id].last) || nm(a).localeCompare(nm(b)), new: (a, b) => String(b.created_at).localeCompare(String(a.created_at)) };
+  list.sort(SORT[$('ctSort').value] || SORT.busy);
   if (!S.contacts.length) { $('ctList').innerHTML = '<div class="card"><b>Your contact list is empty.</b> <span class="muted">Promoters, venues and agents you work with land here — add one now, or pick “Add as a new contact” when you enter who booked you.</span></div>'; return; }
   $('ctList').innerHTML = `<div class="list">${list.map((c) => {
-    const bk = S.bookings.filter((b) => b.contact_id === c.id || b.venue_contact_id === c.id), got = bk.reduce((t, b) => t + paid(b), 0);
+    const bk = S.bookings.filter((b) => b.contact_id === c.id || b.venue_contact_id === c.id || b.client_contact_id === c.id), got = bk.reduce((t, b) => t + paid(b), 0), open = st[c.id]?.open || 0;
     const last = bk.map((b) => b.event_date).filter(Boolean).sort().pop();
     return `<div class="item" data-contact="${c.id}"><div class="datebox" style="font-size:1.3rem">${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</div>
       <div><div class="t">${esc(c.display_name)}${c.company && c.kind === 'person' ? `<span class="muted" style="font-weight:400"> · ${esc(c.company)}</span>` : ''}</div>
       <div class="s">${(c.roles || []).map((r) => `<span class="pill">${esc(r)}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id || c.cw_venue_id ? ' <span class="pill mint">from Come With</span>' : ''} ${esc([c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div></div>
-      <div class="r">${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) : ''}${last ? `<br>last ${esc(fmtShort(last))}` : ''}</div></div>`;
+      <div class="r">${open ? `<span class="pill req">${open} open</span> ` : ''}${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) : ''}${last ? `<br>last ${esc(fmtShort(last))}` : ''}</div></div>`;
   }).join('') || '<div class="muted" style="padding:12px">Nobody matches.</div>'}</div>`;
 }
 
@@ -1342,7 +1487,7 @@ let invPick = null;
 function openInvoice(inv, booking) {
   const today = todayISO(), days = S.settings?.default_terms_days ?? 14;
   const b = booking || (inv?.booking_id ? S.bookings.find((x) => x.id === inv.booking_id) : null);
-  const c = contactOf(inv?.contact_id || b?.contact_id);
+  const c = contactOf(inv?.contact_id || b?.client_contact_id || b?.contact_id);
   const desc = b ? `${D.engagementLabel(b.engagement || 'dj_set')} — ${[b.event_name, b.venue_name].filter(Boolean).join(' @ ')}` : '';
   S.inv = inv ? { ...inv, lines: (inv.lines || []).map((l) => ({ ...l })) } : {
     status: 'draft', issue_date: today, due_date: addDaysISO(today, days), booking_id: b?.id || null, contact_id: c?.id || null,
@@ -1558,6 +1703,7 @@ function drawInvExtras() {
   $('iAtts').innerHTML = files.length ? files.map((f) => `<label class="row small" style="gap:8px;margin:3px 0"><input type="checkbox" data-att="${f.id}" ${on.has(f.id) ? 'checked' : ''} style="width:auto"> ${esc(f.file_name)} <span class="muted">${esc(f.kind)}</span></label>`).join('') : '<div class="muted small">No files on this booking yet.</div>';
   $('iSendAtt').textContent = on.size ? ` and ${plural(on.size, 'file')}` : '';
   const sends = saved ? S.sends.filter((x) => x.invoice_id === i.id).sort((a, b) => a.sent_at.localeCompare(b.sent_at)) : [];
+  $('iHistSec').classList.toggle('hidden', !saved); if (saved) loadHistory('invoice', i.id, 'iHist');
   $('iSends').innerHTML = sends.length ? 'Sent: ' + sends.map((x) => `${x.kind === 'reminder' ? 'reminder' : 'invoice'} to ${esc(x.sent_to)}${x.cc ? ' (cc ' + esc(x.cc) + ')' : ''} · ${esc(fmtShort(x.sent_at.slice(0, 10)))}`).join('; ') : '';
 }
 document.addEventListener('change', async (e) => {
@@ -1580,9 +1726,11 @@ $('iAttFile').onchange = async () => {
 $('iVoid').onclick = async () => {
   const i = S.inv; if (!i.id) return;
   const draft = i.status === 'draft';
-  if (!confirm(draft ? `Delete draft ${i.invoice_no}?` : `Void ${i.invoice_no}? Your client's link stops working.${i.cw_expense_id ? ' It is also taken out of Come With’s books.' : ''}`)) return;
+  let vr = null;
+  if (draft) { if (!confirm(`Delete draft ${i.invoice_no}?`)) return; }
+  else { vr = await askReason('void', `Void ${i.invoice_no}? Your client's link stops working.${i.cw_expense_id ? ' It is also taken out of Come With’s books.' : ''}`); if (!vr) return; }
   if (i.cw_expense_id) { try { await fnCall('dj-invoice', { action: 'unfile_cw', invoice_id: i.id }); } catch (e) { return msg('iMsg', e.message); } }
-  const { error } = await sb.from('dj_invoices').update(draft ? { deleted_at: new Date().toISOString() } : { status: 'void' }).eq('id', i.id);
+  const { error } = await sb.from('dj_invoices').update(draft ? { deleted_at: new Date().toISOString() } : { status: 'void', void_reason: vr.code, void_note: vr.note }).eq('id', i.id);
   if (error) return msg('iMsg', error.message);
   toast(draft ? 'Draft deleted' : 'Invoice voided'); $('iModal').classList.add('hidden'); await load(); if (S.editing) refreshEditing();
 };
@@ -1594,21 +1742,37 @@ function renderSettings() {
   $('s_next').value = `${s.invoice_prefix}-${String(s.next_invoice_seq).padStart(4, '0')}`;
   drawMethods(Array.isArray(s.payment_methods) ? s.payment_methods : []);
   calLinks();
+  document.querySelectorAll('#sSeg [data-stab]').forEach((b) => b.classList.toggle('on', b.dataset.stab === (S.sTab || 'profile')));
+  document.querySelectorAll('[data-sp]').forEach((el) => el.classList.toggle('hidden', el.dataset.sp !== (S.sTab || 'profile')));
+  if ((S.sTab || 'profile') === 'profile' && S.prof && !S.profFilled) { S.profFilled = true; openProfileFields(); }
+  sb.auth.getUser().then(({ data }) => { $('aEmail').value = data?.user?.email || ''; });
 }
+$('sSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-stab]'); if (!b) return; S.sTab = b.dataset.stab; renderSettings(); if (S.sTab === 'profile') openProfileFields(); });
+$('sBook').onclick = async () => { await $('bookToggle').onclick(); openProfileFields(); };
+$('aPwSave').onclick = async () => {
+  const a = $('aPw').value, b = $('aPw2').value;
+  if (a.length < 8) return msg('aMsg', 'Use at least 8 characters.');
+  if (a !== b) return msg('aMsg', 'The two passwords don’t match.');
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return msg('aMsg', error.message);
+  $('aPw').value = $('aPw2').value = ''; msg('aMsg', 'Password changed.', true);
+};
 function drawMethods(ms) { $('s_methods').innerHTML = (ms.length ? ms : [{ label: '', detail: '' }]).map((m) => `<div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><input class="pm-l" value="${esc(m.label || '')}" placeholder="Venmo / Zelle / Cash App…" style="max-width:180px"><input class="pm-d" value="${esc(m.detail || '')}" placeholder="@handle, email or account"><button class="btn ghost sm" data-rmpm>✕</button></div>`).join(''); }
 const readMethods = () => [...$('s_methods').children].map((r) => ({ label: r.querySelector('.pm-l').value.trim(), detail: r.querySelector('.pm-d').value.trim() })).filter((m) => m.label || m.detail);
 $('s_addMethod').onclick = () => drawMethods([...readMethods(), { label: '', detail: '' }]);
 $('s_methods').addEventListener('click', (e) => { const r = e.target.closest('[data-rmpm]'); if (r) { r.parentElement.remove(); if (!$('s_methods').children.length) drawMethods([]); } });
-$('s_save').onclick = async () => {
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-ssave]'); if (b) saveSettings(b.parentElement.querySelector('.smsg')); });
+async function saveSettings(out) {
+  const say = (m, ok) => { out.className = 'smsg ' + (ok ? 'ok' : 'err'); out.textContent = m; };
   const row = { payment_methods: readMethods() };
   for (const k of ['business_name', 'legal_name', 'address', 'invoice_email', 'phone', 'invoice_footer', 'send_cc', 'send_subject', 'send_message']) row[k] = $('s_' + k).value.trim() || null;
   row.invoice_prefix = $('s_invoice_prefix').value.trim() || 'INV';
   row.default_terms_days = Math.max(0, Math.min(120, parseInt($('s_default_terms_days').value, 10) || 0));
-  if (!/^[A-Za-z0-9-]{1,12}$/.test(row.invoice_prefix)) return msg('s_msg', 'Prefix: letters, numbers and dashes, up to 12.');
+  if (!/^[A-Za-z0-9-]{1,12}$/.test(row.invoice_prefix)) return say('Prefix: letters, numbers and dashes, up to 12.');
   const { error } = await sb.from('dj_settings').update(row).eq('owner_user_id', S.settings.owner_user_id);
-  if (error) return msg('s_msg', error.message);
-  await loadSettings(); msg('s_msg', 'Saved.', true); toast('Invoice details saved');
-};
+  if (error) return say(error.message);
+  await loadSettings(); say('Saved.', true); toast('Settings saved');
+}
 
 // ------------------------------------------------------------------ import
 let XLSX = null;

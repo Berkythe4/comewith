@@ -81,6 +81,7 @@ MUST_BE_EMPTY = [
     ("dj_invoices", "invoices DJs send their clients"),
     ("dj_settings", "DJ invoice details + calendar tokens"),
     ("dj_costs", "a DJ's own costs (280)"),
+    ("dj_activity", "a DJ's change history (284)"),
     ("dj_invoice_sends", "who a DJ emailed invoices to (282)"),
     ("dj_invoice_attachments", "files on a DJ's invoice emails (282)"),
     ("artist_gig_hidden", "which gigs an artist hid"),
