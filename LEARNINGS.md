@@ -3552,3 +3552,13 @@ clobbered and no "edited" flags are needed. The triggers run inside the dashboar
 catches its errors and raises a WARNING instead: a DJ-tool problem must never stop Come With editing its own event.
 Removal from a lineup cancels an unplayed booking with a note; it never deletes (payments/invoices may hang off it).
 
+## Section 157 — The artist tool keeps a history by trigger, and "why" is a code, not prose (2026-12-21)
+
+Keith: every change recorded and timestamped, with defined reason codes where it makes sense (declined is the example).
+`dj_activity` is written ONLY by an AFTER trigger on the five dj tables (clients cannot insert), so nothing can change
+without leaving a row, and the trigger swallows its own errors so history can never block the change. Reasons are codes
+enforced by CHECK (labels in one JS map), required in the UI for declined, cancelled, void and not received; "Other"
+requires a note. A code can be counted later ("why do I decline?"); free text cannot. `by_cw` separates Come With's
+writes from the artist's; a security-definer RPC acting for the artist must say so (`dj.by_artist`), or the borrowed
+`dj.cw_sync` flag makes the artist's own action read as Come With's.
+

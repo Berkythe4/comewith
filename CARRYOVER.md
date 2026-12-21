@@ -1,9 +1,9 @@
 # Carryover - 2026-12-21 (DJ TOOL: paid-to-artist, contractor bills, confirmations, costs/P&L, invoices, lineup sync - DESKTOP, Standard Close)
 
 **Standard close 2026-12-21 on the DESKTOP.** Everything is on `master` and deployed; nothing parked on a branch.
-**Migrations: repo and prod both 283** (275-283 this session). post_apply 6 PASS every time; anon sweep clean (new
+**Migrations: repo and prod both 285** (275-285 this session). post_apply 6 PASS every time; anon sweep clean (new
 dj_costs / dj_invoice_sends / dj_invoice_attachments 401); five financial views 401. Edge fns: dj-invoice v5, dj-calendar v2.
-LEARNINGS now ends at §156 (153-156 this session).
+LEARNINGS now ends at §157 (153-157 this session).
 
 **Tomorrow's default:** Keith's signed-in pass of the new DJ TOOL pieces (below), then Resend SMTP, then Kristen's first
 use; then tool 2 (radio search for DJs).
@@ -23,6 +23,16 @@ use; then tool 2 (radio search for DJs).
   later edits flow only to fields the artist hasn't changed; off the lineup = cancelled. Contact edits rewrite booking
   snapshots. Contacts tab Venues view; "fee ≠ invoiced" flag.
 - Also: YouTube banner compressed (`COMEWITHRADIO/YTUBE CWR BANNER_web.jpg`, `_youtube_2560x1440.jpg`; not in git).
+
+## Round 2 (same day) - migrations 284-285, artist-self v30
+- Change history (`dj_activity`, every booking/payment/invoice/cost/contact change, who + when + old -> new) shown on each
+  booking and invoice; REQUIRED reason codes for declined / cancelled / void / not received.
+- Customer on a booking (same as who booked you, or someone else); invoices bill the customer.
+- Money screen rebuilt: 4 numbers, monthly in-vs-costs chart, one tabbed list at a time. Cost category must be picked.
+- Contacts sort (open + most booked first; name / paid / last / new). Import: downloadable CSV template.
+- Settings in tabs: Public profile (bio, based in, genres, 11 link types, Book me), Invoicing, Sending, Calendar, Account
+  (password change). artist.html shows the new links + based in / genres.
+- Migrations repo = prod = 285. post_apply PASS, anon sweep clean (dj_activity 401), five financial views 401.
 
 ## Keith's checklist (needs his login - none of these presses has been made live yet)
 1. KB-0001 / KB-0002 are filed. When Come With marks those bills paid, the bookings show "Come With reports paying you" -

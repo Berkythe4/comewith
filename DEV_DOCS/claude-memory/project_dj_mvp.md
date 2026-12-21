@@ -16,5 +16,7 @@ Kristen invited 2026-12-20 at the close (login linked, customer). Round 5 (274):
 
 2026-12-21 ("DJ TOOL" parity pass, 275-283, all live): paid = paid TO the artist and only once they press "I received it" (Keith: treat contractors properly); founders bill Come With per event as contractors via "bill to Come With" (see [[project-founder-contractor-pay]]); costs + P&L; invoices with partial payments, CC/subject/defaults, reminders, attachments, CSV; Come With lineups auto-create the artist's booking (artist edits win). Keith's signed-in checklist is in CARRYOVER (first confirm of KB-0001/0002 once Come With pays them). Keith wants backend parity "wherever possible" but no over-complication (skip discounts/tax/tasks for DJs).
 
+Round 2 same day (284-285): every change logged in dj_activity with required reason codes (declined/cancelled/void/not received); customer on a booking; Money screen = 4 tiles + monthly chart + tabbed lists; Settings in tabs incl. full public profile/socials. Keith's taste: back-end look and function, but simpler.
+
 **Why:** stay focused; don't drift back to Come With internal tooling unprompted.
 **How to apply:** prioritise in that order; build for an outside DJ (owner-only data, no admin assumptions). Auth email cap (2/hr) blocks scaling until Resend SMTP is set — see [[project-supabase-auth-email-cap]].
