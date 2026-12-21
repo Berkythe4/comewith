@@ -404,6 +404,7 @@
 <div id="iModal" class="modal top hidden"><div class="card" style="max-width:780px">
   <div class="mh"><h2 id="iTitle">Invoice</h2><span id="iPill"></span><button class="btn ghost sm" data-close="iModal" style="margin-left:auto">✕</button></div>
   <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Bill to<div class="cpick" id="invContact" style="margin-top:4px"></div></div>
+  <div id="iCwBox" class="reqmsg hidden" style="margin:-4px 0 12px;white-space:normal"><label class="row small" style="cursor:pointer"><input type="checkbox" id="i_to_cw"> <b>This is a bill to Come With</b></label><div class="small muted" id="iCwNote" style="margin-top:4px">Come With pays it: “File with Come With” puts it in Come With's books as money owed to you, on this event. It shows as paid here once Come With pays it.</div></div>
   <div class="g2">
     <label class="f">Name on invoice<input id="i_bill_to_name"></label>
     <label class="f">Send to (email)<input id="i_bill_to_email" type="email"></label>
@@ -415,7 +416,6 @@
     <label class="f">For booking<select id="i_booking"></select></label>
   </div>
   <div class="g2"><label class="f">Event<input id="i_event_name"></label><label class="f">Event date<input id="i_event_date" type="date"></label></div>
-  <div id="iCwBox" class="reqmsg hidden" style="margin-bottom:12px;white-space:normal"><label class="row small" style="cursor:pointer"><input type="checkbox" id="i_to_cw"> <b>This is a bill to Come With</b></label><div class="small muted" id="iCwNote" style="margin-top:4px">Come With pays it: “File with Come With” puts it in Come With's books as money owed to you, on this event. It shows as paid here once Come With pays it.</div></div>
   <div class="small muted" style="margin-bottom:6px">What you're charging for</div>
   <div class="lines" id="iLines"></div>
   <button class="btn ghost sm" id="iAddLine" style="margin-bottom:12px">+ Add a line</button>
@@ -1196,7 +1196,7 @@ function openInvoice(inv, booking) {
   $('iTitle').textContent = inv ? `Invoice ${inv.invoice_no}` : 'New invoice';
   for (const k of ['bill_to_name', 'bill_to_email', 'bill_to_address', 'issue_date', 'due_date', 'event_name', 'event_date', 'notes']) $('i_' + k).value = i[k] || '';
   $('i_booking').innerHTML = '<option value="">— none —</option>' + S.bookings.slice().sort((a, x) => (x.event_date || '').localeCompare(a.event_date || '')).map((x) => `<option value="${x.id}" ${x.id === i.booking_id ? 'selected' : ''}>${esc(fmtShort(x.event_date))} · ${esc(title(x))}</option>`).join('');
-  invPick = contactPicker($('invContact'), { value: i.contact_id, placeholder: 'Who pays you — search contacts or add one', onPick: (ct) => { if (ct) { $('i_bill_to_name').value = ct.kind === 'person' && ct.company ? ct.company : ct.display_name; $('i_bill_to_email').value = ct.email || ''; } if (!S.inv?.cw_expense_id) { $('i_to_cw').checked = isCwContact(ct); syncCw(); drawTotals(); } } });
+  makeInvPick(i.contact_id);
   const st = inv ? invState(inv) : 'draft';
   $('iPill').innerHTML = `<span class="pill ${INV_PILL[st]}">${st}</span>${inv?.viewed_at ? ' <span class="small muted">viewed ' + esc(fmtShort(inv.viewed_at.slice(0, 10))) + '</span>' : ''}`;
   $('iSendBox').classList.add('hidden'); msg('iMsg', '');
@@ -1220,13 +1220,33 @@ function syncCw() {
   const filed = !!S.inv?.cw_expense_id, paidCw = filed && S.inv.status === 'paid';
   $('iCwNote').textContent = !can && on ? 'Pick the booking this is for: it has to be one of Come With’s events.'
     : paidCw ? 'Come With has paid this bill.' : filed ? 'Filed in Come With’s books. Change it and press “File with Come With” again to update it.'
-    : 'Come With pays it: “File with Come With” puts it in Come With’s books as money owed to you, on this event. It shows as paid here once Come With pays it.';
+    : on ? 'Billed to Come With. “File with Come With” puts it in Come With’s books as money owed to you, on this event; it shows as paid here once Come With pays it.'
+    : 'Tick this when Come With is the one paying you for this gig. It fills in Come With’s billing details.';
   $('iFile').classList.toggle('hidden', !on || !can || paidCw || S.inv?.status === 'void');
   $('iFile').textContent = filed ? '📥 Update Come With’s copy' : '📥 File with Come With';
   $('iPaid').classList.toggle('hidden', on || !S.inv?.id || ['paid', 'void', 'draft'].includes(S.inv?.status));
   $('i_to_cw').disabled = filed;
 }
-$('i_to_cw').onchange = () => { syncCw(); drawTotals(); };
+function makeInvPick(value) {
+  invPick = contactPicker($('invContact'), { value, placeholder: 'Who pays you — search contacts or add one', onPick: (ct) => {
+    if (ct) { $('i_bill_to_name').value = ct.kind === 'person' && ct.company ? ct.company : ct.display_name; $('i_bill_to_email').value = ct.email || ''; }
+    if (!S.inv?.cw_expense_id) { $('i_to_cw').checked = isCwContact(ct); if (isCwContact(ct)) fillCwBilling(); syncCw(); drawTotals(); }
+  } });
+}
+// Come With's own billing details (278: name / email / address only, artists only).
+async function fillCwBilling() {
+  const { data } = await sb.rpc('dj_come_with_billing');
+  const b = (Array.isArray(data) ? data[0] : data) || { bill_to_name: 'Come With' };
+  $('i_bill_to_name').value = b.bill_to_name || 'Come With'; $('i_bill_to_email').value = b.bill_to_email || ''; $('i_bill_to_address').value = b.bill_to_address || '';
+}
+$('i_to_cw').onchange = async () => {
+  if ($('i_to_cw').checked) {
+    const cw = S.contacts.find((c) => isCwContact(c));
+    if (invPick?.id !== cw?.id) makeInvPick(cw ? cw.id : null); // never leave another payer's contact on a bill to Come With
+    await fillCwBilling();
+  }
+  syncCw(); drawTotals();
+};
 $('iFile').onclick = async () => {
   $('iFile').disabled = true; msg('iMsg', '');
   try {
