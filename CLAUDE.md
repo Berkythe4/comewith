@@ -493,6 +493,11 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **A booking's customer (`client_contact_id`) is who PAYS, when it isn't who booked you**; null = the same person. Invoices
   bill the customer first. Public profile extras (`actors.socials` jsonb, `based_in`, `genres`) are written only by
   `artist-self` (whitelisted keys, http(s) links) and read by artist.html via `v_public_artists`.
+- **Money is filtered by ONE filter set (month range + gigs / type of work / who pays)** that drives the tiles, chart, every
+  tab AND the export (`rangePL()` in assets/dj-bookings.js). Filtering by gig leaves business costs out, and says so.
+- **An artist's own calendars are READ-ONLY and never stored (287, `dj-ext-calendar`).** `dj_settings.ext_calendars` holds
+  their private iCal links (owner-only); the function reads them for the signed-in caller only (https, public hosts, 5 MB,
+  9 s), parses with `ics.ts` (tested) and returns events in a window. Nothing is written to their calendar or kept.
 - **A gig links to what it is**: `v_artist_gigs.has_page` (= featured, i.e. `event.html?id=` has a recap) on artist.html and
   in the booking tool; an artist's own booking opens the booking.
 - **An invoice's payments are recorded AGAINST it (282, `dj_booking_payments.invoice_id`)**: confirmed payments linked to it,

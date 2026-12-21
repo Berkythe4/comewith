@@ -157,6 +157,18 @@
   @media (max-width:1080px){.stats{grid-template-columns:repeat(3,1fr)}}
   @media (max-width:980px){.hero .in{grid-template-columns:150px 1fr}.hero .strength{grid-column:1/-1}.pho{width:150px;height:150px}.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.srow{grid-template-columns:48px 1fr 150px}.srow .money{grid-column:2/-1;text-align:left}}
   @media (max-width:620px){.hero .in{grid-template-columns:1fr;padding:20px}.pho{width:120px;height:120px;font-size:3rem}.g2,.g3{grid-template-columns:1fr}.cal .day{min-height:62px}.me .nm{display:none}.brand span{display:none}.chart{gap:4px}.srow{grid-template-columns:48px 1fr}.srow select{grid-column:2}.lines .ln{grid-template-columns:1fr 60px 90px 30px}.lines .ln .amt{display:none}}
+  .mfbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 6px} .mfbar select{width:auto;padding:6px 9px} .mfbar input[type=month]{width:158px;padding:6px 9px}
+  .msel{position:relative} .msel>.btn.on{border-color:var(--lime);color:var(--lime)}
+  .msel .mdd{display:none;position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:290px;max-width:380px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 14px 34px rgba(0,0,0,.55)} .msel.open .mdd{display:block}
+  .msel .mlist{max-height:290px;overflow:auto;margin-top:6px} .mopt{display:flex;gap:8px;align-items:flex-start;padding:5px 6px;border-radius:7px;cursor:pointer;font-size:.85rem} .mopt:hover{background:var(--panel)} .mopt input{margin-top:3px}
+  tr.sub td{background:rgba(0,0,0,.2);font-size:.86rem} tr.sub td:first-child{padding-left:26px} .caret{display:inline-block;width:12px;color:var(--dim2)}
+  .mchart .mo{cursor:pointer} .mchart.dense{gap:4px} .mchart.dense .ml{font-size:.55rem}
+  .xl{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px} .xl:not(.on){opacity:.65} .xh{display:flex;gap:8px;align-items:center;cursor:pointer}
+  .xcols{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px} .xcols label{display:flex;gap:5px;align-items:center;font-size:.78rem;border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer}
+  .xl:not(.on) .xcols,.xl:not(.on) .xmini{display:none} .xmini{font-size:.75rem;margin-top:6px;color:var(--dim2)}
+  .cal .ev.busy{background:rgba(143,184,255,.08);color:var(--dim);cursor:default;font-size:.92em}
+  .ecrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px} .ecrow>i{width:12px;height:12px;border-radius:3px;flex:0 0 12px} .ecrow .ec-l{flex:0 1 170px} .ecrow .ec-u{flex:1 1 280px;font-family:'DM Mono';font-size:.78rem}
+  details.how{font-size:.84rem;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:7px 11px;margin-top:6px} details.how summary{cursor:pointer;color:var(--cream);font-weight:600} details.how[open] summary{margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -269,14 +281,22 @@
     <section id="t-calendar" class="hidden">
       <div class="calbar"><span>📅 <b>See your bookings in Google Calendar</b> <span class="muted small">— or Apple / Outlook. Updates every few hours.</span></span>
         <span style="flex:1"></span><a class="btn sm pri" id="gcalAdd" target="_blank" rel="noopener">Add to Google Calendar</a><button class="btn sm" data-go="settings">Other calendars</button></div>
-      <div class="calhd"><button class="btn sm" id="calPrev">‹</button><h2 id="calTitle" style="margin:0;min-width:180px"></h2><button class="btn sm" id="calNext">›</button><button class="btn sm ghost" id="calToday">Today</button></div>
+      <div class="calhd"><button class="btn sm" id="calPrev">‹</button><h2 id="calTitle" style="margin:0;min-width:180px"></h2><button class="btn sm" id="calNext">›</button><button class="btn sm ghost" id="calToday">Today</button><span style="flex:1"></span><label class="row small hidden" id="extTogW" style="gap:6px"><input type="checkbox" id="extTog" checked style="width:auto"> Show my own calendars</label><a class="small" id="extManage">＋ Your own calendars</a></div>
+      <div class="small" id="extNote" style="margin:-4px 0 8px"></div>
       <div class="cal" id="cal"></div>
       <h2 style="margin-top:24px">Coming up</h2><div class="list" id="upcoming"></div>
     </section>
 
     <section id="t-money" class="hidden">
-      <div class="row" style="margin:18px 0 12px"><span class="muted">Year</span><select id="yr" style="width:auto"></select><span style="flex:1"></span>
-        <button class="btn sm" id="costNew">+ Add cost</button><button class="btn sm pri" id="invNew">+ New invoice</button></div>
+      <div class="mfbar">
+        <select id="mPreset"><option value="year">This year</option><option value="lastyear">Last year</option><option value="12m">Last 12 months</option><option value="month">This month</option><option value="all">All time</option><option value="custom">Custom range</option></select>
+        <input type="month" id="mFrom" title="From month"><span class="muted small">to</span><input type="month" id="mTo" title="To month">
+        <div class="msel" id="fGigs"></div><div class="msel" id="fTypes"></div><div class="msel" id="fPayers"></div>
+        <button class="btn ghost sm hidden" id="mfClear">Clear filters</button>
+        <span style="flex:1"></span>
+        <button class="btn sm" id="costNew">+ Add cost</button><button class="btn sm pri" id="invNew">+ New invoice</button>
+      </div>
+      <div class="small dim2" id="mfNote" style="margin:0 0 12px"></div>
       <div class="tiles mtiles" id="tiles"></div>
       <div class="card" style="margin-bottom:16px">
         <div class="row" style="margin-bottom:4px"><span class="lg"><i style="background:#74a81c"></i>Money in</span><span class="lg"><i style="background:#e0488f"></i>Costs</span><span style="flex:1"></span><h2 style="margin:0" id="mcTitle">By month</h2></div>
@@ -285,9 +305,7 @@
       </div>
       <div class="seg" id="mSeg" style="margin-bottom:12px"></div>
       <div id="mPanel"></div>
-      <div class="row small" style="margin-top:22px"><span class="muted">Export <span id="expYr"></span> for your accountant (CSV):</span>
-        <button class="btn ghost sm" data-export="gigs">Gigs</button><button class="btn ghost sm" data-export="payments">Payments</button>
-        <button class="btn ghost sm" data-export="invoices">Invoices</button><button class="btn ghost sm" data-export="costs">Costs</button></div>
+      <div class="row small" style="margin-top:22px"><span class="muted">For your accountant, or your own spreadsheet:</span><button class="btn sm" id="expOpen">⬇ Export…</button></div>
     </section>
 
     <section id="t-contacts" class="hidden">
@@ -373,6 +391,16 @@
           <div class="row" style="margin-bottom:14px"><a class="btn pri sm" id="gcalAdd2" target="_blank" rel="noopener">Add to Google Calendar</a><a class="btn sm" id="webcal">Apple / Outlook</a><button class="btn ghost sm" id="calCopy">Copy link</button></div>
           <p class="small muted">Google checks the feed every few hours, so a new booking can take a while to appear there.</p>
           <p class="small muted" style="margin-top:10px">Shared the link by mistake? <a id="calRotate">Make a new link</a> — the old one stops working.</p>
+          <div class="sec"><h2>Show your own calendars here</h2>
+            <p class="small muted" style="margin-bottom:8px">See your personal plans next to your gigs, so you never double-book yourself. Read-only: this only looks at your calendar, it never changes it. Paste each calendar's <b>private iCal link</b>:</p>
+            <details class="how"><summary>Google Calendar</summary>On a computer, open <b>calendar.google.com</b> → ⚙ <b>Settings</b> → under “Settings for my calendars” click your calendar → scroll to <b>Integrate calendar</b> → copy <b>Secret address in iCal format</b> (ends in <code>.ics</code>).</details>
+            <details class="how"><summary>Apple / iCloud</summary>iPhone: <b>Calendar</b> app → <b>Calendars</b> → ⓘ next to the calendar → turn on <b>Public Calendar</b> → <b>Share Link…</b> → Copy. Mac: right-click the calendar → <b>Sharing Settings</b> → tick <b>Public Calendar</b> → copy the link. (Public means anyone holding the link can see it.)</details>
+            <details class="how"><summary>Outlook / Microsoft 365</summary><b>outlook.com</b> → ⚙ <b>Settings</b> → <b>Calendar</b> → <b>Shared calendars</b> → <b>Publish a calendar</b> → pick the calendar and “Can view all details” → <b>Publish</b> → copy the <b>ICS</b> link.</details>
+            <div id="ecList" style="margin-top:10px"></div>
+            <div class="row" style="margin-top:6px"><button class="btn sm" id="ecAdd">+ Add a calendar</button><span style="flex:1"></span><button class="btn pri sm" id="ecSave">Save calendars</button></div>
+            <div id="ecMsg"></div>
+            <p class="small dim2" style="margin-top:8px">Only you see these. Anyone who has one of these links can read that calendar, so keep them to yourself. Changes in your calendar show here within about 10 minutes of opening the tab (Google itself can take a few hours to update the link).</p>
+          </div>
         
       </div>
       <div class="card sp hidden" data-sp="account" style="max-width:760px">
@@ -555,6 +583,14 @@
 <!-- profile modal -->
 
 
+<div id="xModal" class="modal hidden"><div class="card" style="max-width:760px">
+  <div class="mh"><h2>Export</h2><button class="btn ghost sm" data-close="xModal" style="margin-left:auto">✕</button></div>
+  <div class="small muted" id="xScope"></div>
+  <div class="small dim2" style="margin-top:4px">Tick the lists you want, then the columns. Your picks are remembered for next time.</div>
+  <div id="xLists"></div>
+  <div class="row" style="margin-top:14px;gap:16px"><label class="row small" style="gap:6px"><input type="radio" name="xFmt" value="xlsx" checked style="width:auto"> One Excel file (a sheet per list)</label><label class="row small" style="gap:6px"><input type="radio" name="xFmt" value="csv" style="width:auto"> CSV files (one per list)</label></div>
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="xGo">Download</button><span id="xMsg" class="small"></span></div>
+</div></div>
 <div id="rModal" class="modal hidden" style="z-index:80"><div class="card" style="max-width:440px">
   <div class="mh"><h2 id="rTitle">Why?</h2></div>
   <label class="f">Reason<select id="r_code"></select></label>
@@ -991,12 +1027,20 @@ function renderCal() {
     const d = new Date(start); d.setDate(start.getDate() + i);
     if (i >= 35 && d.getMonth() !== m) break;
     const iso = isoOf(d);
-    h += `<div class="day ${d.getMonth() !== m ? 'out' : ''} ${iso === t ? 'today' : ''}"><div class="num">${d.getDate()}</div>${(byDay[iso] || []).map((b) => `<span class="ev" style="border-left-color:${STATUS_COLOR[b.status]}" data-open="${b.id}" title="${esc(title(b))}">${b.set_start ? fmtT(b.set_start) + ' ' : ''}${esc(title(b))}</span>`).join('')}</div>`;
+    const mine = extOn(iso), cols = S.ext?.calendars || [];
+    h += `<div class="day ${d.getMonth() !== m ? 'out' : ''} ${iso === t ? 'today' : ''}"><div class="num">${d.getDate()}</div>${mine.map((e) => `<span class="ev busy" style="border-left-color:${EXT_COLORS[e.cal % 5]}" title="${esc(extTime(e) + e.title + ' · ' + (cols.find((c) => c.i === e.cal)?.label || ''))}">${esc(extTime(e) + e.title)}</span>`).join('')}${(byDay[iso] || []).map((b) => `<span class="ev" style="border-left-color:${STATUS_COLOR[b.status]}" data-open="${b.id}" title="${esc(title(b))}">${b.set_start ? fmtT(b.set_start) + ' ' : ''}${esc(title(b))}</span>`).join('')}</div>`;
   }
   $('cal').innerHTML = h;
+  const has = extCals().length, bad = (S.ext?.calendars || []).filter((c) => !c.ok);
+  $('extTogW').classList.toggle('hidden', !has); $('extManage').textContent = has ? 'Manage your calendars' : '＋ Show your own calendars here';
+  $('extNote').innerHTML = !has ? '' : S.extLoading ? '<span class="dim2">Loading your calendars…</span>' : (S.ext?.calendars || []).filter((c) => c.ok).map((c) => `<span class="lg" style="margin-right:10px"><i style="background:${EXT_COLORS[c.i % 5]}"></i>${esc(c.label)}</span>`).join('')
+    + (bad.length ? ` <span class="err">Couldn’t read ${bad.map((c) => esc(c.label)).join(', ')}: ${esc(bad[0].error || '')}. <a data-extfix>Check the link</a></span>` : '');
+  loadExt();
   const up = S.bookings.filter((b) => b.event_date && b.event_date >= t && !['declined', 'cancelled'].includes(b.status)).sort((a, b) => a.event_date.localeCompare(b.event_date));
   $('upcoming').innerHTML = up.length ? up.map(itemHtml).join('') : '<div class="muted" style="padding:10px">Nothing upcoming.</div>';
 }
+$('extManage').onclick = () => { S.sTab = 'calendar'; go('settings'); };
+document.addEventListener('click', (e) => { if (e.target.closest('[data-extfix]')) { S.sTab = 'calendar'; go('settings'); } });
 $('calPrev').onclick = () => { S.cal.m--; if (S.cal.m < 0) { S.cal.m = 11; S.cal.y--; } renderCal(); };
 $('calNext').onclick = () => { S.cal.m++; if (S.cal.m > 11) { S.cal.m = 0; S.cal.y++; } renderCal(); };
 $('calToday').onclick = () => { S.cal = null; renderCal(); };
@@ -1015,81 +1059,288 @@ function table(rows, withStatus) {
 const invPays = (i) => S.payments.filter((p) => D.isConfirmed(p) && (p.invoice_id === i.id || (!i.to_come_with && !p.invoice_id && !p.cw_expense_id && i.booking_id && p.booking_id === i.booking_id)));
 const invState = (i) => { if (['void', 'draft', 'paid'].includes(i.status)) return i.status; const t = D.invoiceTotals(i.lines, invPays(i)); if (t.balance <= 0 && t.total > 0) return 'paid'; if (i.due_date && i.due_date < todayISO()) return 'overdue'; if (t.paid > 0) return 'partial'; return 'sent'; };
 const INV_PILL = { draft: '', sent: 'req', partial: 'eng', paid: 'mint', overdue: 'hot', void: '' };
+// ------------------------------------------------------------------ your own calendars (read-only, dj-ext-calendar)
+// The artist's Google / Apple / Outlook calendars, from their private iCal links, shown beside the gigs so they
+// don't double-book themselves. Nothing is written to those calendars and nothing they return is stored.
+const EXT_COLORS = ['#8fb8ff', '#f0b44c', '#6fd3a8', '#c79bff', '#ff8f6b'];
+const extCals = () => (Array.isArray(S.settings?.ext_calendars) ? S.settings.ext_calendars : []);
+async function loadExt(force) {
+  if (!extCals().length) { S.ext = { calendars: [], events: [] }; return; }
+  if (!force && S.ext && Date.now() - S.extAt < 10 * 60 * 1000) return;
+  if (S.extLoading) return S.extLoading;
+  S.extLoading = (async () => {
+    try { S.ext = await fnCall('dj-ext-calendar', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone }); S.extAt = Date.now(); }
+    catch (e) { S.ext = { calendars: extCals().map((c, i) => ({ i, label: c.label, ok: false, error: e.message })), events: [] }; S.extAt = Date.now(); }
+    S.extLoading = null;
+    if (S.tab === 'calendar') renderCal();
+    if (S.tab === 'settings') drawExtCals();
+  })();
+  return S.extLoading;
+}
+// Personal events for one local day: all-day ones on every day they cover, timed ones on the day they start.
+function extOn(iso) {
+  if (!S.ext || S.hideExt) return [];
+  return S.ext.events.filter((e) => e.allDay ? (iso >= e.start && iso < (e.end || e.start + 'x')) : isoOf(new Date(e.start)) === iso);
+}
+const extTime = (e) => e.allDay ? '' : new Date(e.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(' AM', 'a').replace(' PM', 'p') + ' ';
+function drawExtCals(rows) {
+  const list = rows || extCals(), st = S.ext?.calendars || [];
+  $('ecList').innerHTML = list.length ? list.map((c, i) => { const s = st.find((x) => x.i === i);
+    return `<div class="ecrow"><i style="background:${EXT_COLORS[i % 5]}"></i><input class="ec-l" value="${esc(c.label || '')}" placeholder="Name (e.g. Personal)" maxlength="60"><input class="ec-u" value="${esc(c.url || '')}" placeholder="Paste the private iCal / ICS link" autocomplete="off" spellcheck="false">
+      <button type="button" class="btn ghost sm" data-ecrm="${i}">Remove</button>
+      <div class="small ${s ? (s.ok ? 'ok' : 'err') : 'dim2'}" style="flex-basis:100%;padding-left:22px">${s ? (s.ok ? `✓ connected · ${plural(s.count, 'event')} in the next year` : '✗ ' + esc(s.error || 'could not read it')) : rows ? 'not saved yet' : 'checking…'}</div></div>`; }).join('')
+    : '<div class="small dim2" style="margin:6px 0 10px">No calendars added yet.</div>';
+}
+const readExtRows = () => [...$('ecList').querySelectorAll('.ecrow')].map((r) => ({ label: r.querySelector('.ec-l').value.trim(), url: r.querySelector('.ec-u').value.trim() }));
+$('ecAdd').onclick = () => { const rows = readExtRows(); if (rows.length >= 5) return msg('ecMsg', 'Up to 5 calendars.'); drawExtCals([...rows, { label: '', url: '' }]); $('ecList').querySelector('.ecrow:last-child .ec-l').focus(); };
+$('ecList').addEventListener('click', (e) => { const b = e.target.closest('[data-ecrm]'); if (!b) return; const rows = readExtRows(); rows.splice(+b.dataset.ecrm, 1); drawExtCals(rows); msg('ecMsg', 'Removed — press Save calendars to keep it that way.', true); });
+$('ecSave').onclick = async () => {
+  const rows = readExtRows().filter((r) => r.url || r.label);
+  for (const [i, r] of rows.entries()) {
+    if (!r.url) return msg('ecMsg', `Calendar ${i + 1} has no link.`);
+    if (!/^(https|webcals?):\/\/[^\s/]+\.[^\s]+$/i.test(r.url)) return msg('ecMsg', `Calendar ${i + 1}: paste the full link, starting https:// or webcal://`);
+    if (/calendar\.google\.com\/calendar\/(u\/\d+\/)?r|calendar\.google\.com\/calendar\/embed/i.test(r.url)) return msg('ecMsg', `Calendar ${i + 1}: that's Google's web page, not the calendar file. Use “Secret address in iCal format” (it ends in .ics).`);
+    r.label ||= `Calendar ${i + 1}`;
+  }
+  const { error } = await sb.from('dj_settings').update({ ext_calendars: rows }).eq('owner_user_id', S.settings.owner_user_id);
+  if (error) return msg('ecMsg', error.message);
+  S.settings.ext_calendars = rows; S.ext = null; drawExtCals(); msg('ecMsg', rows.length ? 'Saved. Checking the links…' : 'Saved.', true);
+  await loadExt(true); drawExtCals();
+  const bad = (S.ext?.calendars || []).filter((c) => !c.ok).length;
+  msg('ecMsg', rows.length ? (bad ? `Saved, but ${plural(bad, 'calendar')} couldn't be read — see below.` : 'Saved and connected. Your plans now show on the Calendar tab.') : 'Saved.', !bad);
+};
+$('extTog').onchange = () => { S.hideExt = !$('extTog').checked; renderCal(); };
+
+// ------------------------------------------------------------------ money: filters
+// One filter set drives the tiles, the chart, every tab and the export: a month range plus gigs / type of work / who pays.
+const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+function moneyPreset(p) {
+  const n = new Date(), y = n.getFullYear(), cm = ymOf(n);
+  if (p === 'lastyear') return [`${y - 1}-01`, `${y - 1}-12`];
+  if (p === '12m') { const a = new Date(y, n.getMonth() - 11, 1); return [ymOf(a), cm]; }
+  if (p === 'month') return [cm, cm];
+  if (p === 'all') {
+    const ds = [...S.bookings.map((b) => b.event_date), ...S.payments.map((x) => x.paid_on), ...S.costs.map((c) => c.cost_date), ...S.invoices.map((i) => i.issue_date)].filter(Boolean).map((d) => String(d).slice(0, 7)).sort();
+    return [ds[0] && ds[0] < cm ? ds[0] : cm, ds.length && ds[ds.length - 1] > cm ? ds[ds.length - 1] : cm];
+  }
+  return [`${y}-01`, `${y}-12`];
+}
+function mf() {
+  if (!S.mf) { const [from, to] = moneyPreset('year'); S.mf = { preset: 'year', from, to, gigs: new Set(), types: new Set(), payers: new Set() }; }
+  return S.mf;
+}
+// null = no gig-level filter (business costs included); otherwise the set of booking ids that pass every filter.
+function mfGigIds() {
+  const f = mf(); if (!f.gigs.size && !f.types.size && !f.payers.size) return null;
+  return new Set(S.bookings.filter((b) => !b.deleted_at && (!f.gigs.size || f.gigs.has(b.id)) && (!f.types.size || f.types.has(b.engagement || 'dj_set')) && (!f.payers.size || f.payers.has(payer(b) || '—'))).map((b) => b.id));
+}
+const mfIn = (d) => { const f = mf(), k = String(d || '').slice(0, 7); return !!k && k >= f.from && k <= f.to; };
+const ymLabel = (ym, long) => new Date(ym + '-01T00:00:00').toLocaleDateString('en-US', { month: long ? 'long' : 'short', year: 'numeric' });
+function mfLabel() {
+  const f = mf(), names = { year: 'this year', lastyear: 'last year', '12m': 'the last 12 months', month: 'this month', all: 'all time' };
+  const range = f.preset !== 'custom' ? names[f.preset] : f.from === f.to ? ymLabel(f.from, true) : `${ymLabel(f.from)} – ${ymLabel(f.to)}`;
+  const bits = [f.gigs.size && plural(f.gigs.size, 'gig'), f.types.size && [...f.types].map(D.engagementLabel).join(' + '), f.payers.size && 'paid by ' + [...f.payers].join(' / ')].filter(Boolean);
+  return range + (bits.length ? ' · ' + bits.join(' · ') : '');
+}
+// A small multi-select: button + dropdown with search and ticks. opts = [[value, label, sub?]].
+function msel(el, { label, all, opts, set, search }) {
+  const open = el.classList.contains('open'), q = (el.querySelector('.mdd input')?.value || '').toLowerCase();
+  el.innerHTML = `<button type="button" class="btn sm ${set.size ? 'on' : ''}" data-mstog>${esc(set.size ? (set.size === 1 ? (opts.find((o) => set.has(o[0]))?.[1] || label) : `${set.size} ${label}`) : all)} ▾</button>
+    <div class="mdd">${search ? `<input placeholder="Search…" value="${esc(q)}" autocomplete="off">` : ''}<div class="mlist">${opts.map(([v, l, sub]) => `<label class="mopt" data-ml="${esc((l + ' ' + (sub || '')).toLowerCase())}"><input type="checkbox" value="${esc(v)}" ${set.has(v) ? 'checked' : ''}><span>${esc(l)}${sub ? `<span class="dim2"> · ${esc(sub)}</span>` : ''}</span></label>`).join('') || '<div class="muted small" style="padding:6px">Nothing in this period.</div>'}</div>
+    <div class="row" style="margin-top:6px"><button type="button" class="btn ghost sm" data-msclr>Clear</button><span style="flex:1"></span><button type="button" class="btn sm" data-msdone>Done</button></div></div>`;
+  el.classList.toggle('open', open);
+  const filt = () => { const t = (el.querySelector('.mdd input')?.value || '').toLowerCase(); el.querySelectorAll('.mopt').forEach((o) => o.classList.toggle('hidden', !!t && !o.dataset.ml.includes(t))); };
+  el.querySelector('.mdd input')?.addEventListener('input', filt); filt();
+  el.onclick = (e) => {
+    if (e.target.closest('[data-mstog]')) { const was = el.classList.contains('open'); document.querySelectorAll('.msel.open').forEach((x) => x.classList.remove('open')); el.classList.toggle('open', !was); if (!was) el.querySelector('.mdd input')?.focus(); return; }
+    if (e.target.closest('[data-msclr]')) { set.clear(); el.classList.remove('open'); renderMoney(); return; }
+    if (e.target.closest('[data-msdone]')) { el.classList.remove('open'); return; }
+  };
+  el.onchange = (e) => { const c = e.target.closest('.mopt input'); if (!c) return; c.checked ? set.add(c.value) : set.delete(c.value); el.classList.add('open'); renderMoney(); };
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.msel')) document.querySelectorAll('.msel.open').forEach((x) => x.classList.remove('open')); });
+function drawMoneyFilters() {
+  const f = mf();
+  $('mPreset').value = f.preset; $('mFrom').value = f.from; $('mTo').value = f.to;
+  const inRange = S.bookings.filter((b) => !b.deleted_at && (mfIn(b.event_date) || f.gigs.has(b.id))).sort((a, b) => String(b.event_date).localeCompare(String(a.event_date)));
+  msel($('fGigs'), { label: 'gigs', all: 'All gigs', set: f.gigs, search: true, opts: inRange.map((b) => [b.id, title(b), fmtShort(b.event_date)]) });
+  const types = [...new Set([...S.bookings.filter((b) => !b.deleted_at).map((b) => b.engagement || 'dj_set'), ...f.types])];
+  msel($('fTypes'), { label: 'types', all: 'All types of work', set: f.types, opts: types.map((t) => [t, D.engagementLabel(t)]) });
+  const payers = [...new Set([...inRange.map((b) => payer(b) || '—'), ...f.payers])].sort();
+  msel($('fPayers'), { label: 'payers', all: 'Everyone who pays', set: f.payers, search: payers.length > 8, opts: payers.map((p) => [p, p]) });
+  const any = f.gigs.size || f.types.size || f.payers.size || f.preset !== 'year';
+  $('mfClear').classList.toggle('hidden', !any);
+}
+$('mPreset').onchange = () => { const f = mf(); f.preset = $('mPreset').value; if (f.preset !== 'custom') [f.from, f.to] = moneyPreset(f.preset); renderMoney(); };
+for (const id of ['mFrom', 'mTo']) $(id).onchange = () => {
+  const f = mf(); let a = $('mFrom').value || f.from, b = $('mTo').value || f.to; if (a > b) [a, b] = [b, a];
+  Object.assign(f, { preset: 'custom', from: a, to: b }); renderMoney();
+};
+$('mfClear').onclick = () => { S.mf = null; renderMoney(); };
+
+// ------------------------------------------------------------------ money: screen
 function renderMoney() {
-  const years = new Set([new Date().getFullYear()]);
-  S.bookings.forEach((b) => b.event_date && years.add(+b.event_date.slice(0, 4)));
-  S.payments.forEach((p) => years.add(+p.paid_on.slice(0, 4)));
-  S.costs.forEach((c) => years.add(+String(c.cost_date).slice(0, 4)));
-  const ys = [...years].sort((a, b) => b - a), cur = +$('yr').value || new Date().getFullYear();
-  $('yr').innerHTML = ys.map((y) => `<option ${y === cur ? 'selected' : ''}>${y}</option>`).join('');
-  const t = D.yearTotals(S.bookings, S.payments, cur), f = D.futureEarnings(S.bookings, S.payments, todayISO()), pl = D.yearPL(S.bookings, S.payments, S.costs, cur);
-  const pending = S.payments.filter((p) => p.confirmed_at === null && !p.disputed_at);
-  // Four numbers, the same four the back end leads with: in, owed, out, net.
+  const f = mf(); drawMoneyFilters();
+  const gids = mfGigIds(), inG = (id) => !gids || gids.has(id);
+  const r = D.rangePL(S.bookings, S.payments, S.costs, f.from, f.to, gids);
+  const pending = S.payments.filter((p) => D.isPendingCw(p) && inG(p.booking_id));
+  const owed = S.bookings.filter((b) => !b.deleted_at && inG(b.id) && b.status === 'played' && (D.balanceOf(b, paid(b)) ?? 0) > 0).sort((a, b) => (a.event_date || '').localeCompare(b.event_date || ''));
+  const owedSum = owed.reduce((s, b) => s + D.balanceOf(b, paid(b)), 0);
+  const booked = S.bookings.filter((b) => !b.deleted_at && inG(b.id) && ['confirmed', 'played'].includes(b.status) && mfIn(b.event_date)).reduce((s, b) => s + (D.agreedOf(b) || 0), 0);
   const tile = (label, v, sub, color) => `<div class="card tile"><div class="label">${label}</div><div class="v" style="color:${color || 'inherit'}">${v}</div><div class="sub2">${sub}</div></div>`;
+  $('mfNote').textContent = 'Showing ' + mfLabel() + (gids ? ' · business costs (not tied to a gig) are left out while gigs are filtered' : '');
   $('tiles').innerHTML =
-    tile(`Received ${cur}`, D.fmtMoney(pl.received), pending.length ? `+ ${D.fmtMoney(pending.reduce((s, p) => s + Number(p.amount), 0))} waiting for you to confirm` : `booked ${D.fmtMoney(t.booked)} in ${cur}`) +
-    tile('Owed to you', D.fmtMoney(t.outstanding), t.outstanding ? `${plural(t.owedCount, 'played gig')} not fully paid` : 'all paid up', t.outstanding ? 'var(--hot)' : '') +
-    tile(`Costs ${cur}`, D.fmtMoney(pl.costs), pl.businessCosts ? `${D.fmtMoney(pl.businessCosts)} not tied to a gig` : 'gig and business costs') +
-    tile(`Net ${cur}`, D.fmtMoney(pl.net), f.confirmed ? `${D.fmtMoney(f.confirmed)} more coming from booked gigs` : 'received minus costs', pl.net < 0 ? 'var(--hot)' : pl.net > 0 ? 'var(--mint)' : '');
-  // Chart: in vs costs per month, newest month on the right (right-anchored like the back end's boards).
-  const max = Math.max(1, ...pl.months.map((m) => Math.max(m.received, m.costs)));
-  const lastM = cur === new Date().getFullYear() ? new Date().getMonth() : 11;
-  $('mcTitle').textContent = `In and out by month, ${cur}`;
-  $('mChart').innerHTML = pl.months.slice(0, lastM + 1).map((m) => { const mn = new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short' });
-    return `<div class="mo"><div class="mtip"><b>${mn} ${cur}</b><br>In ${D.fmtMoney(m.received)}<br>Costs ${D.fmtMoney(m.costs)}<br>Net ${D.fmtMoney(m.net)}</div>
+    tile('Received', D.fmtMoney(r.received), pending.length ? `+ ${D.fmtMoney(pending.reduce((s, p) => s + Number(p.amount), 0))} waiting for you to confirm` : `${D.fmtMoney(booked)} booked for gigs in this period`) +
+    tile('Owed to you (today)', D.fmtMoney(owedSum), owedSum ? `${plural(owed.length, 'played gig')} not fully paid` : 'all paid up', owedSum ? 'var(--hot)' : '') +
+    tile('Costs', D.fmtMoney(r.costs), r.businessCosts ? `${D.fmtMoney(r.businessCosts)} not tied to a gig` : gids ? 'costs on these gigs' : 'gig and business costs') +
+    tile('Net', D.fmtMoney(r.net), 'received minus costs', r.net < 0 ? 'var(--hot)' : r.net > 0 ? 'var(--mint)' : '');
+  // Chart: in vs costs per month across the range, newest on the right; a range running into the future stops at this month.
+  const cm = ymOf(new Date()), shown = r.months.filter((m) => m.ym <= cm || m.received || m.costs);
+  const multiYear = f.from.slice(0, 4) !== f.to.slice(0, 4), max = Math.max(1, ...shown.map((m) => Math.max(m.received, m.costs)));
+  $('mcTitle').textContent = 'In and out by month';
+  $('mChart').innerHTML = shown.length ? shown.map((m) => { const mn = new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short' }) + (multiYear && (m.ym.endsWith('-01') || m === shown[0]) ? ' ’' + m.ym.slice(2, 4) : '');
+    return `<div class="mo" data-mexpgo="${m.ym}"><div class="mtip"><b>${ymLabel(m.ym, true)}</b><br>In ${D.fmtMoney(m.received)}<br>Costs ${D.fmtMoney(m.costs)}<br>Net ${D.fmtMoney(m.net)}${m.gigs.length ? '<br><span class="dim2">click for the gigs</span>' : ''}</div>
       <div class="pair"><i style="height:${(m.received / max) * 100}%;background:#74a81c"></i><i style="height:${(m.costs / max) * 100}%;background:#e0488f"></i></div>
-      <div class="base"></div><div class="ml">${mn}</div></div>`; }).join('');
-  $('expYr').textContent = cur;
-  // One list at a time, picked from the tabs, instead of six tables stacked down the page.
-  const invs = S.invoices.slice().sort((a, b) => b.issue_date.localeCompare(a.issue_date) || b.invoice_no.localeCompare(a.invoice_no));
-  const owed = S.bookings.filter((b) => b.status === 'played' && (D.balanceOf(b, paid(b)) ?? 0) > 0).sort((a, b) => (a.event_date || '').localeCompare(b.event_date || ''));
-  const pays = S.payments.filter((p) => p.paid_on.startsWith(String(cur))).sort((a, b) => b.paid_on.localeCompare(a.paid_on));
-  const cs = S.costs.filter((c) => String(c.cost_date).startsWith(String(cur))).sort((x, y) => y.cost_date.localeCompare(x.cost_date));
+      <div class="base"></div><div class="ml">${mn}</div></div>`; }).join('') : '<div class="muted small" style="align-self:center;margin:auto">Nothing in this period.</div>';
+  $('mChart').classList.toggle('dense', shown.length > 18);
+  // Lists, all narrowed by the same filters.
+  const invs = S.invoices.filter((i) => mfIn(i.issue_date) && (!gids || (i.booking_id && gids.has(i.booking_id)))).sort((a, b) => b.issue_date.localeCompare(a.issue_date) || b.invoice_no.localeCompare(a.invoice_no));
+  const pays = S.payments.filter((p) => mfIn(p.paid_on) && inG(p.booking_id)).sort((a, b) => b.paid_on.localeCompare(a.paid_on));
+  const cs = S.costs.filter((c) => !c.deleted_at && mfIn(c.cost_date) && (c.booking_id ? inG(c.booking_id) : !gids)).sort((x, y) => y.cost_date.localeCompare(x.cost_date));
   const openInv = invs.filter((i) => ['sent', 'partial', 'overdue'].includes(invState(i))).length;
-  const TABS = [['invoices', 'Invoices', openInv ? `${openInv} open` : invs.length], ['owed', 'Owed to you', owed.length], ['payments', 'Payments', pays.length], ['costs', 'Costs', cs.length], ['gigs', 'By gig', pl.byGig.length], ['months', 'By month', '']];
+  const TABS = [['invoices', 'Invoices', openInv ? `${openInv} open` : invs.length], ['owed', 'Owed to you', owed.length], ['payments', 'Payments', pays.length], ['costs', 'Costs', cs.length], ['gigs', 'By gig', r.byGig.length], ['months', 'By month', '']];
   S.mTab = S.mTab || (pending.length || owed.length ? 'owed' : 'invoices');
   $('mSeg').innerHTML = TABS.map(([k, l, c]) => `<button data-mtab="${k}" class="${S.mTab === k ? 'on' : ''}">${l}${c !== '' && c !== 0 ? `<span class="c">${c}</span>` : ''}</button>`).join('');
   const bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
+  const money = (v, neg) => `<span style="color:${neg && v < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(v)}</span>`;
+  S.mOpen ||= new Set();
   const P = {
     invoices: () => invs.length ? `<table><thead><tr><th>No.</th><th>Bill to</th><th>For</th><th>Issued</th><th>Status</th><th class="num">Total</th><th class="num">Due</th></tr></thead><tbody>${invs.map((i) => { const tt = D.invoiceTotals(i.lines, invPays(i)), st = invState(i);
       return `<tr class="click" data-invoice="${i.id}"><td><b>${esc(i.invoice_no)}</b></td><td>${esc(i.to_come_with ? 'Come With' : i.bill_to_name || '')}</td><td>${esc(i.event_name || '')}</td><td>${esc(fmtShort(i.issue_date))}</td><td><span class="pill ${INV_PILL[st]}">${st}</span></td><td class="num">${D.fmtMoney(tt.total)}</td><td class="num">${st === 'void' ? '—' : D.fmtMoney(tt.balance)}</td></tr>`; }).join('')}</tbody></table>`
-      : '<div class="muted small">No invoices yet. Open a booking and press <b>Create invoice</b>, or use <b>+ New invoice</b>.</div>',
+      : '<div class="muted small">No invoices in this period. Open a booking and press <b>Create invoice</b>, or use <b>+ New invoice</b>.</div>',
     owed: () => (pending.length ? `<div class="pend-box" style="margin:0 0 12px"><b>${plural(pending.length, 'payment')} from Come With waiting for you to confirm.</b> Open the gig to confirm or flag it.<div style="margin-top:6px">${pending.map((p) => `<a data-open="${p.booking_id}">${esc(title(bk[p.booking_id] || {}))} · ${D.fmtMoney(p.amount)}</a>`).join(' &nbsp; ')}</div></div>` : '')
       + (owed.length ? table(owed) : '<div class="muted">Nobody owes you anything. ✨</div>'),
-    payments: () => pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>How</th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.method || '')}${p.confirmed_at === null ? (p.disputed_at ? ' <span class="pill hot">not received</span>' : ' <span class="pill req">confirm it</span>') : ''}${S.files.some((x) => x.payment_id === p.id) ? ' 📎' : ''}</td><td class="num">${p.confirmed_at === null ? '<span class="muted">' + D.fmtMoney(p.amount) + '</span>' : D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>`
-      : `<div class="muted">No payments in ${cur}.</div>`,
+    payments: () => pays.length ? `<table><thead><tr><th>Paid on</th><th>Gig</th><th>How</th><th>Invoice</th><th class="num">Amount</th></tr></thead><tbody>${pays.map((p) => `<tr class="click" data-open="${p.booking_id}"><td>${esc(fmtShort(p.paid_on))}</td><td>${esc(title(bk[p.booking_id] || {}))}</td><td>${esc(p.method || '')}${p.confirmed_at === null ? (p.disputed_at ? ' <span class="pill hot">not received</span>' : ' <span class="pill req">confirm it</span>') : ''}${S.files.some((x) => x.payment_id === p.id) ? ' 📎' : ''}</td><td>${esc(S.invoices.find((i) => i.id === p.invoice_id)?.invoice_no || '')}</td><td class="num">${p.confirmed_at === null ? '<span class="muted">' + D.fmtMoney(p.amount) + '</span>' : D.fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="muted">No payments in this period.</div>',
     costs: () => cs.length ? `<table><thead><tr><th>Date</th><th>Category</th><th>What</th><th></th><th class="num">Amount</th></tr></thead><tbody>${cs.map((c) => costRow(c, true)).join('')}</tbody></table>`
-      : `<div class="muted small">No costs in ${cur}. Add travel, gear, music you bought for gigs, software — whatever running your DJ business costs.</div>`,
-    gigs: () => pl.byGig.length ? `<table><thead><tr><th>Date</th><th>Gig</th><th class="num">Received</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${pl.byGig.map((g) => `<tr class="click" data-open="${g.b.id}"><td>${esc(fmtShort(g.b.event_date))}</td><td>${engPill(g.b)}${esc(title(g.b))}</td><td class="num">${D.fmtMoney(g.received)}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${g.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.net)}</td></tr>`).join('')}</tbody></table>`
-      : `<div class="muted">No money in or out on ${cur} gigs yet.</div>`,
-    months: () => { const act = pl.months.filter((m) => m.received || m.costs);
-      return act.length ? `<table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${act.map((m) => `<tr><td>${esc(new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'long' }))}</td><td class="num">${D.fmtMoney(m.received)}</td><td class="num">${m.costs ? D.fmtMoney(m.costs) : '<span class="muted">—</span>'}</td><td class="num" style="color:${m.net < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(m.net)}</td></tr>`).join('')}<tr><td><b>${cur}</b></td><td class="num"><b>${D.fmtMoney(pl.received)}</b></td><td class="num"><b>${D.fmtMoney(pl.costs)}</b></td><td class="num"><b>${D.fmtMoney(pl.net)}</b></td></tr></tbody></table>` : `<div class="muted">Nothing in or out in ${cur} yet.</div>`; },
+      : '<div class="muted small">No costs in this period. Add travel, gear, music you bought for gigs, software — whatever running your DJ business costs.</div>',
+    gigs: () => r.byGig.length ? `<table><thead><tr><th>Date</th><th>Gig</th><th class="num">Received</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${r.byGig.map((g) => `<tr class="click" data-open="${g.b.id}"><td>${esc(fmtShort(g.b.event_date))}</td><td>${engPill(g.b)}${esc(title(g.b))}</td><td class="num">${D.fmtMoney(g.received)}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num">${money(g.net, true)}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="muted">No money in or out on gigs in this period yet.</div>',
+    // A month row opens to show the gigs behind its numbers; each gig opens its booking.
+    months: () => { const act = r.months.filter((m) => m.received || m.costs);
+      if (!act.length) return '<div class="muted">Nothing in or out in this period.</div>';
+      const rows = act.slice().reverse().map((m) => { const o = S.mOpen.has(m.ym);
+        const kids = o ? m.gigs.slice().sort((a, b) => (a.id ? 0 : 1) - (b.id ? 0 : 1) || b.net - a.net).map((g) => { const b = g.id ? bk[g.id] : null;
+          return `<tr class="sub ${b ? 'click' : 'click'}" ${b ? `data-open="${b.id}"` : 'data-mtabgo="costs"'}><td><span class="dim2">↳</span> ${b ? `${engPill(b)}${esc(title(b))} <span class="dim2">· ${esc(fmtShort(b.event_date))}</span> <span class="small" style="color:var(--lime)">open ↗</span>` : '<span class="muted">Business costs (not tied to a gig)</span>'}</td><td class="num">${g.received ? D.fmtMoney(g.received) : '<span class="muted">—</span>'}</td><td class="num">${g.costs ? D.fmtMoney(g.costs) : '<span class="muted">—</span>'}</td><td class="num">${money(g.net, true)}</td></tr>`; }).join('') : '';
+        return `<tr class="click mrow" data-mexp="${m.ym}"><td><span class="caret">${o ? '▾' : '▸'}</span> <b>${esc(ymLabel(m.ym, true))}</b> <span class="dim2 small">${plural(m.gigs.filter((g) => g.id).length, 'gig')}</span></td><td class="num">${D.fmtMoney(m.received)}</td><td class="num">${m.costs ? D.fmtMoney(m.costs) : '<span class="muted">—</span>'}</td><td class="num">${money(m.net, true)}</td></tr>${kids}`; }).join('');
+      return `<div class="row small" style="margin-bottom:6px"><span class="muted">Click a month to see its gigs, then a gig to open it.</span><span style="flex:1"></span><a data-mexpall>${act.every((m) => S.mOpen.has(m.ym)) ? 'Collapse all' : 'Expand all'}</a></div>
+        <table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Costs</th><th class="num">Net</th></tr></thead><tbody>${rows}<tr><td><b>Total</b></td><td class="num"><b>${D.fmtMoney(r.received)}</b></td><td class="num"><b>${D.fmtMoney(r.costs)}</b></td><td class="num"><b>${money(r.net, true)}</b></td></tr></tbody></table>`; },
   };
   $('mPanel').innerHTML = P[S.mTab]();
+  S.mView = { r, invs, pays, cs, gids };
 }
 $('mSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-mtab]'); if (!b) return; S.mTab = b.dataset.mtab; renderMoney(); });
-$('yr').onchange = renderMoney;
+$('mPanel').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-mexp]'); if (x) { const k = x.dataset.mexp; S.mOpen.has(k) ? S.mOpen.delete(k) : S.mOpen.add(k); renderMoney(); return; }
+  if (e.target.closest('[data-mexpall]')) { const act = S.mView.r.months.filter((m) => m.received || m.costs), all = act.every((m) => S.mOpen.has(m.ym)); S.mOpen = all ? new Set() : new Set(act.map((m) => m.ym)); renderMoney(); return; }
+  const t = e.target.closest('[data-mtabgo]'); if (t) { S.mTab = t.dataset.mtabgo; renderMoney(); }
+});
+$('mChart').addEventListener('click', (e) => { const m = e.target.closest('[data-mexpgo]'); if (!m) return; S.mTab = 'months'; S.mOpen = new Set([m.dataset.mexpgo]); renderMoney(); $('mPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('impTpl').onclick = () => downloadCsv('bookings-template.csv', D.IMPORT_TEMPLATE[0], D.IMPORT_TEMPLATE.slice(1));
-// CSV export, one file per kind, for the year on screen. Money columns are plain numbers so a spreadsheet can add them.
+
+// ------------------------------------------------------------------ export: pick the lists, then the columns
+// Uses the filters on screen. Timestamps are local time. Money columns are plain numbers so a spreadsheet can add them.
 const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function downloadCsv(name, head, rows) {
   const blob = new Blob(['\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-document.addEventListener('click', (e) => {
-  const x = e.target.closest('[data-export]'); if (!x) return;
-  const y = String(+$('yr').value || new Date().getFullYear()), inY = (d) => String(d || '').startsWith(y), bk = Object.fromEntries(S.bookings.map((b) => [b.id, b]));
-  const kind = x.dataset.export;
-  if (kind === 'gigs') downloadCsv(`gigs-${y}.csv`, ['Date', 'Event', 'Venue', 'City', 'Type', 'Status', 'Booked by', 'Fee', 'Invoiced', 'Received', 'Costs', 'Net', 'Owed'],
-    S.bookings.filter((b) => inY(b.event_date)).sort((a, b) => a.event_date.localeCompare(b.event_date)).map((b) => { const g = D.gigNet(b, S.payments, S.costs), bal = D.balanceOf(b, paid(b));
-      return [b.event_date, b.event_name, b.venue_name, b.city, D.engagementLabel(b.engagement || 'dj_set'), b.status, b.promoter_company || b.promoter_name, b.fee, b.billed || '', g.received, g.costs, g.net, b.status === 'played' ? bal ?? '' : '']; }));
-  if (kind === 'payments') downloadCsv(`payments-${y}.csv`, ['Paid on', 'Gig', 'Gig date', 'Kind', 'How', 'Reference', 'Invoice', 'Confirmed', 'Amount'],
-    S.payments.filter((p) => inY(p.paid_on)).sort((a, b) => a.paid_on.localeCompare(b.paid_on)).map((p) => [p.paid_on, title(bk[p.booking_id] || {}), bk[p.booking_id]?.event_date, p.kind, p.method, p.reference, S.invoices.find((i) => i.id === p.invoice_id)?.invoice_no || '', p.confirmed_at === null ? (p.disputed_at ? 'not received' : 'not yet') : 'yes', p.amount]));
-  if (kind === 'invoices') downloadCsv(`invoices-${y}.csv`, ['Number', 'Issued', 'Due', 'Bill to', 'Event', 'Status', 'Total', 'Paid', 'Due now'],
-    S.invoices.filter((i) => inY(i.issue_date) && i.status !== 'void').sort((a, b) => a.invoice_no.localeCompare(b.invoice_no)).map((i) => { const tt = D.invoiceTotals(i.lines, invPays(i)); return [i.invoice_no, i.issue_date, i.due_date, i.bill_to_name, i.event_name, invState(i), tt.total, tt.paid, tt.balance]; }));
-  if (kind === 'costs') downloadCsv(`costs-${y}.csv`, ['Date', 'Category', 'What', 'Gig', 'Receipt', 'Amount'],
-    S.costs.filter((c) => inY(c.cost_date)).sort((a, b) => a.cost_date.localeCompare(b.cost_date)).map((c) => [c.cost_date, c.category, c.description, c.booking_id ? title(bk[c.booking_id] || {}) : 'business cost', S.files.some((f) => f.cost_id === c.id) ? 'yes' : '', c.amount]));
+const ts = (v) => { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return ''; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const contactName = (id) => S.contacts.find((c) => c.id === id)?.display_name || '';
+// [key, header, on by default, value(row)]
+const XCOLS = {
+  gigs: { label: 'Gigs', rows: () => S.bookings.filter((b) => !b.deleted_at && mfIn(b.event_date) && (!S.mView.gids || S.mView.gids.has(b.id))).sort((a, b) => a.event_date.localeCompare(b.event_date)),
+    cols: [['date', 'Date', 1, (b) => b.event_date], ['event', 'Event', 1, (b) => b.event_name], ['venue', 'Venue', 1, (b) => b.venue_name], ['city', 'City', 1, (b) => b.city],
+      ['type', 'Type of work', 1, (b) => D.engagementLabel(b.engagement || 'dj_set')], ['status', 'Status', 1, (b) => b.status], ['reason', 'Status reason', 1, (b) => b.status_reason ? D.reasonLabel(b.status_reason) + (b.status_note ? ' — ' + b.status_note : '') : ''],
+      ['booked_by', 'Booked by', 1, (b) => b.promoter_company || b.promoter_name], ['customer', 'Who pays', 1, (b) => payer(b)], ['fee', 'Fee', 1, (b) => b.fee],
+      ['invoiced', 'Invoiced', 1, (b) => b.billed || ''], ['received', 'Received', 1, (b) => D.gigNet(b, S.payments, S.costs).received], ['costs', 'Costs', 1, (b) => D.gigNet(b, S.payments, S.costs).costs],
+      ['net', 'Net', 1, (b) => D.gigNet(b, S.payments, S.costs).net], ['owed', 'Owed', 1, (b) => b.status === 'played' ? D.balanceOf(b, paid(b)) ?? '' : ''],
+      ['set', 'Set time', 0, (b) => [b.set_start, b.set_end].filter(Boolean).join('–')], ['cw', 'Come With event', 0, (b) => b.come_with_event_id ? 'yes' : ''], ['notes', 'Notes', 0, (b) => b.notes],
+      ['created', 'Created at', 1, (b) => ts(b.created_at)], ['updated', 'Last changed at', 1, (b) => ts(b.updated_at)]] },
+  payments: { label: 'Payments', rows: () => S.mView.pays.slice().reverse(),
+    cols: [['paid_on', 'Paid on', 1, (p) => p.paid_on], ['gig', 'Gig', 1, (p) => title(S.bookings.find((b) => b.id === p.booking_id) || {})], ['gig_date', 'Gig date', 1, (p) => S.bookings.find((b) => b.id === p.booking_id)?.event_date],
+      ['kind', 'Kind', 1, (p) => p.kind], ['how', 'How', 1, (p) => p.method], ['ref', 'Reference', 1, (p) => p.reference], ['invoice', 'Invoice', 1, (p) => S.invoices.find((i) => i.id === p.invoice_id)?.invoice_no || ''],
+      ['from_cw', 'From Come With', 0, (p) => p.cw_expense_id ? 'yes' : ''], ['confirmed', 'Confirmed', 1, (p) => p.confirmed_at === null ? (p.disputed_at ? 'not received' : 'not yet') : 'yes'],
+      ['dispute', 'Not-received reason', 0, (p) => p.dispute_reason ? D.reasonLabel(p.dispute_reason) : ''], ['amount', 'Amount', 1, (p) => Number(p.amount)],
+      ['created', 'Recorded at', 1, (p) => ts(p.created_at)], ['confirmed_at', 'Confirmed at', 1, (p) => ts(p.confirmed_at)], ['disputed_at', 'Flagged at', 0, (p) => ts(p.disputed_at)]] },
+  invoices: { label: 'Invoices', rows: () => S.mView.invs.slice().reverse(),
+    cols: [['no', 'Number', 1, (i) => i.invoice_no], ['issued', 'Issued', 1, (i) => i.issue_date], ['due', 'Due', 1, (i) => i.due_date], ['bill_to', 'Bill to', 1, (i) => i.bill_to_name],
+      ['email', 'Bill-to email', 0, (i) => i.bill_to_email], ['event', 'Event', 1, (i) => i.event_name], ['to_cw', 'Bill to Come With', 0, (i) => i.to_come_with ? 'yes' : ''], ['status', 'Status', 1, (i) => invState(i)],
+      ['void_reason', 'Void reason', 0, (i) => i.void_reason ? D.reasonLabel(i.void_reason) + (i.void_note ? ' — ' + i.void_note : '') : ''],
+      ['total', 'Total', 1, (i) => D.invoiceTotals(i.lines, invPays(i)).total], ['paid', 'Paid', 1, (i) => D.invoiceTotals(i.lines, invPays(i)).paid], ['balance', 'Due now', 1, (i) => i.status === 'void' ? 0 : D.invoiceTotals(i.lines, invPays(i)).balance],
+      ['created', 'Created at', 1, (i) => ts(i.created_at)], ['sent_at', 'Sent at', 1, (i) => ts(i.sent_at)], ['viewed_at', 'First viewed at', 1, (i) => ts(i.viewed_at)], ['paid_at', 'Paid at', 1, (i) => ts(i.paid_at)], ['updated', 'Last changed at', 0, (i) => ts(i.updated_at)]] },
+  costs: { label: 'Costs', rows: () => S.mView.cs.slice().reverse(),
+    cols: [['date', 'Date', 1, (c) => c.cost_date], ['category', 'Category', 1, (c) => c.category], ['what', 'What', 1, (c) => c.description],
+      ['gig', 'Gig', 1, (c) => c.booking_id ? title(S.bookings.find((b) => b.id === c.booking_id) || {}) : 'business cost'], ['receipt', 'Receipt', 1, (c) => S.files.some((f) => f.cost_id === c.id) ? 'yes' : ''],
+      ['amount', 'Amount', 1, (c) => Number(c.amount)], ['created', 'Recorded at', 1, (c) => ts(c.created_at)], ['updated', 'Last changed at', 0, (c) => ts(c.updated_at)]] },
+  activity: { label: 'Change history', async: true,
+    cols: [['at', 'When', 1, (a) => ts(a.at)], ['item_type', 'Item', 1, (a) => ({ booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact' })[a.entity] || a.entity],
+      ['gig', 'Gig', 1, (a) => a.booking_id ? title(S.bookings.find((b) => b.id === a.booking_id) || {}) : a.entity === 'contact' ? contactName(a.entity_id) : ''], ['action', 'Action', 1, (a) => a.action],
+      ['change', 'What changed', 1, (a) => D.describeActivity(a)], ['reason', 'Reason', 1, (a) => a.reason ? D.reasonLabel(a.reason) : ''], ['note', 'Note', 1, (a) => a.note], ['by', 'By', 1, (a) => a.by_cw ? 'Come With' : 'you']] },
+};
+const xPrefs = () => { try { return JSON.parse(localStorage.getItem('dj-export') || '{}'); } catch { return {}; } };
+function openExport() {
+  const pr = xPrefs();
+  $('xScope').innerHTML = `Uses your filters: <b>${esc(mfLabel())}</b>. Change them on the Money screen first to export a different slice.`;
+  $('xLists').innerHTML = Object.entries(XCOLS).map(([k, L]) => { const on = pr.lists ? pr.lists.includes(k) : k !== 'activity', cols = pr.cols?.[k];
+    return `<div class="xl ${on ? 'on' : ''}" data-xl="${k}"><label class="xh"><input type="checkbox" data-xlist ${on ? 'checked' : ''}> <b>${L.label}</b> <span class="dim2 small">${L.async ? 'every change, with who and when' : ''}</span></label>
+      <div class="xcols">${L.cols.map(([c, h, d]) => `<label><input type="checkbox" value="${c}" ${(cols ? cols.includes(c) : d) ? 'checked' : ''}>${esc(h)}</label>`).join('')}</div>
+      <div class="xmini"><a data-xall>all</a> · <a data-xnone>none</a> · <a data-xdef>defaults</a></div></div>`; }).join('');
+  msg('xMsg', ''); $('xModal').classList.remove('hidden');
+}
+$('expOpen').onclick = openExport;
+$('xLists').addEventListener('click', (e) => {
+  const box = e.target.closest('[data-xl]'); if (!box) return; const L = XCOLS[box.dataset.xl];
+  const set = (fn) => box.querySelectorAll('.xcols input').forEach((c, i) => { c.checked = fn(L.cols[i]); });
+  if (e.target.closest('[data-xall]')) set(() => true); else if (e.target.closest('[data-xnone]')) set(() => false); else if (e.target.closest('[data-xdef]')) set((c) => !!c[2]);
 });
+$('xLists').addEventListener('change', (e) => { const c = e.target.closest('[data-xlist]'); if (c) c.closest('[data-xl]').classList.toggle('on', c.checked); });
+async function loadActivityForExport() {
+  const f = mf(), from = new Date(f.from + '-01T00:00:00'), [ty, tm] = f.to.split('-').map(Number), to = new Date(ty, tm, 1);
+  const out = []; let last = 0;
+  for (;;) {
+    const { data, error } = await sb.from('dj_activity').select('*').gte('at', from.toISOString()).lt('at', to.toISOString()).gt('id', last).order('id').limit(1000);
+    if (error) throw error; out.push(...data); if (data.length < 1000) break; last = data[data.length - 1].id;
+  }
+  const g = S.mView.gids;
+  return g ? out.filter((a) => a.booking_id && g.has(a.booking_id)) : out;
+}
+$('xGo').onclick = async () => {
+  const picks = [...$('xLists').querySelectorAll('[data-xl]')].filter((b) => b.querySelector('[data-xlist]').checked)
+    .map((b) => ({ k: b.dataset.xl, cols: [...b.querySelectorAll('.xcols input')].filter((c) => c.checked).map((c) => c.value) }));
+  if (!picks.length) return msg('xMsg', 'Tick at least one list.');
+  const empty = picks.find((p) => !p.cols.length); if (empty) return msg('xMsg', `Pick at least one column for ${XCOLS[empty.k].label}.`);
+  localStorage.setItem('dj-export', JSON.stringify({ lists: picks.map((p) => p.k), cols: Object.fromEntries([...$('xLists').querySelectorAll('[data-xl]')].map((b) => [b.dataset.xl, [...b.querySelectorAll('.xcols input')].filter((c) => c.checked).map((c) => c.value)])) }));
+  const fmt = document.querySelector('input[name="xFmt"]:checked').value, f = mf(), tag = f.from === f.to ? f.from : `${f.from}_to_${f.to}`;
+  $('xGo').disabled = true; msg('xMsg', 'Building…', true);
+  try {
+    const sheets = [];
+    for (const p of picks) {
+      const L = XCOLS[p.k], cols = L.cols.filter((c) => p.cols.includes(c[0]));
+      const rows = p.k === 'activity' ? await loadActivityForExport() : L.rows();
+      sheets.push({ name: L.label, head: cols.map((c) => c[1]), rows: rows.map((r) => cols.map((c) => { const v = c[3](r); return v == null ? '' : v; })) });
+    }
+    if (fmt === 'csv') sheets.forEach((s, i) => setTimeout(() => downloadCsv(`${s.name.toLowerCase().replace(/\s+/g, '-')}-${tag}.csv`, s.head, s.rows), i * 400));
+    else {
+      XLSX ||= await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+      const wb = XLSX.utils.book_new();
+      for (const s of sheets) { const ws = XLSX.utils.aoa_to_sheet([s.head, ...s.rows]); ws['!cols'] = s.head.map((h, i) => ({ wch: Math.min(48, Math.max(h.length, ...s.rows.map((r) => String(r[i] ?? '').length)) + 2) })); XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31)); }
+      XLSX.writeFile(wb, `dj-money-${tag}.xlsx`);
+    }
+    msg('xMsg', `Downloaded ${sheets.map((s) => `${s.name} (${s.rows.length})`).join(', ')}.`, true);
+  } catch (e) { msg('xMsg', 'Export failed: ' + (e.message || e)); }
+  $('xGo').disabled = false;
+};
 $('invNew').onclick = () => openInvoice(null, null);
 
 // ------------------------------------------------------------------ contact picker (used wherever a contact is entered)
@@ -1746,6 +1997,7 @@ function renderSettings() {
   document.querySelectorAll('[data-sp]').forEach((el) => el.classList.toggle('hidden', el.dataset.sp !== (S.sTab || 'profile')));
   if ((S.sTab || 'profile') === 'profile' && S.prof && !S.profFilled) { S.profFilled = true; openProfileFields(); }
   sb.auth.getUser().then(({ data }) => { $('aEmail').value = data?.user?.email || ''; });
+  if ((S.sTab || 'profile') === 'calendar') { drawExtCals(); loadExt(); }
 }
 $('sSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-stab]'); if (!b) return; S.sTab = b.dataset.stab; renderSettings(); if (S.sTab === 'profile') openProfileFields(); });
 $('sBook').onclick = async () => { await $('bookToggle').onclick(); openProfileFields(); };

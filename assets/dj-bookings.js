@@ -502,3 +502,38 @@ export const IMPORT_TEMPLATE = [
   ['2026-03-14', 'Spring Thing', 'Elsewhere', 'Brooklyn', 'Sam Lee', 'Night Owls', 'sam@example.com', '555-0100', '400', '400', 'Played', '11pm-1am', 'DJ set', 'Paid by Venmo'],
   ['2026-04-02', 'Warehouse Party', 'Knockdown Center', 'Queens', 'Alex Kim', '', 'alex@example.com', '', '600', '200', 'Confirmed', '1am-3am', 'DJ set', 'Deposit received'],
 ];
+
+// ---------------------------------------------------------------- money filters (range + gigs) - 2026-12-21
+// A month range 'YYYY-MM'..'YYYY-MM' inclusive.
+export function monthsBetween(from, to) {
+  const out = []; let [y, m] = from.split('-').map(Number); const [ty, tm] = to.split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) { out.push(`${y}-${String(m).padStart(2, '0')}`); if (++m > 12) { m = 1; y++; } if (out.length > 600) break; }
+  return out;
+}
+// Cash-basis P&L over a month range, optionally limited to a set of bookings (gigIds = Set | null).
+// With a gig filter, business costs (no gig) are left out - they belong to no gig.
+export function rangePL(bookings, payments, costs, from, to, gigIds) {
+  const live = (bookings || []).filter((b) => !b.deleted_at && (!gigIds || gigIds.has(b.id))), ids = new Set(live.map((b) => b.id));
+  const ms = monthsBetween(from, to), idx = Object.fromEntries(ms.map((m, i) => [m, i]));
+  const months = ms.map((ym) => ({ ym, received: 0, costs: 0, net: 0, byGig: {} }));
+  const slot = (m, id) => (m.byGig[id || ''] ||= { id: id || null, received: 0, costs: 0 });
+  let received = 0, cost = 0, business = 0;
+  for (const p of payments || []) {
+    if (!ids.has(p.booking_id) || !isConfirmed(p)) continue;
+    const i = idx[String(p.paid_on || '').slice(0, 7)]; if (i == null) continue;
+    const a = Number(p.amount) || 0; months[i].received = r2(months[i].received + a); slot(months[i], p.booking_id).received += a; received += a;
+  }
+  for (const c of costs || []) {
+    if (c.deleted_at) continue;
+    if (c.booking_id ? !ids.has(c.booking_id) : !!gigIds) continue;
+    const i = idx[String(c.cost_date || '').slice(0, 7)]; if (i == null) continue;
+    const a = Number(c.amount) || 0; months[i].costs = r2(months[i].costs + a); slot(months[i], c.booking_id).costs += a; cost += a;
+    if (!c.booking_id) business += a;
+  }
+  for (const m of months) { m.net = r2(m.received - m.costs); m.gigs = Object.values(m.byGig).map((g) => ({ ...g, received: r2(g.received), costs: r2(g.costs), net: r2(g.received - g.costs) })); delete m.byGig; }
+  const inRange = (d) => { const k = String(d || '').slice(0, 7); return k >= from && k <= to; };
+  const byGig = live.filter((b) => inRange(b.event_date) && ['confirmed', 'played'].includes(b.status))
+    .map((b) => ({ b, ...gigNet(b, payments, costs) })).filter((g) => g.received || g.costs)
+    .sort((a, b) => String(b.b.event_date).localeCompare(String(a.b.event_date)));
+  return { received: r2(received), costs: r2(cost), net: r2(received - cost), businessCosts: r2(business), months, byGig };
+}

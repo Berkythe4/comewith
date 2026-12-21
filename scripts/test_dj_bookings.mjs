@@ -251,3 +251,16 @@ test('the import template maps every column with no fixing', () => {
   const m = D.guessMapping(D.IMPORT_TEMPLATE[0]);
   for (const f of D.FIELDS) assert.ok(m[f.key] >= 0, f.key + ' unmapped');
 });
+
+test('range P&L: month range, gig filter drops business costs, months break down by gig', () => {
+  assert.deepEqual(D.monthsBetween('2025-11', '2026-02'), ['2025-11', '2025-12', '2026-01', '2026-02']);
+  const bookings = [{ id: 'a', status: 'played', event_date: '2026-01-10' }, { id: 'b', status: 'played', event_date: '2026-02-01' }];
+  const payments = [{ booking_id: 'a', amount: 300, paid_on: '2026-01-20' }, { booking_id: 'b', amount: 200, paid_on: '2026-02-05' }];
+  const costs = [{ booking_id: 'a', amount: 50, cost_date: '2026-01-09' }, { booking_id: null, amount: 20, cost_date: '2026-01-15' }];
+  const all = D.rangePL(bookings, payments, costs, '2026-01', '2026-02', null);
+  assert.equal(all.received, 500); assert.equal(all.costs, 70); assert.equal(all.businessCosts, 20);
+  assert.equal(all.months[0].gigs.length, 2); // gig a + business costs
+  const onlyA = D.rangePL(bookings, payments, costs, '2026-01', '2026-02', new Set(['a']));
+  assert.equal(onlyA.received, 300); assert.equal(onlyA.costs, 50); assert.equal(onlyA.net, 250);
+  assert.deepEqual(onlyA.months[0].gigs, [{ id: 'a', received: 300, costs: 50, net: 250 }]);
+});
