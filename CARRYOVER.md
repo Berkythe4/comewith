@@ -1,3 +1,12 @@
+# Carryover - 2026-12-21 round 8 (pinned-comment step + Claude Desktop brief - DESKTOP, Quick close)
+
+Migration **294** (applied; backup `backup.social_posts_294`): the 24 Ep11-16 release + Short briefs carry
+"▶ Pinned comment (YouTube): pin 🗳 Vote in our poll → <link>". Planner adds it to new episodes (`RADIO_PIN_STEP`).
+Handoff for claude.ai / Claude Desktop: `DEV_DOCS/social_calendar_claude_desktop_brief.md`. Open items are in it
+(poll question, 12-24 Ep11 fold-in check, re-open connector settings). post_apply PASS, anon clean, 401s.
+
+---
+
 # Carryover - 2026-12-21 round 7 (pinned poll - DESKTOP, Quick close)
 
 Data only: one item "CWR pinned poll (YouTube Posts tab, all episodes)" (youtube / community / Keith / idea, 12-23)

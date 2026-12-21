@@ -21511,6 +21511,8 @@ const RADIO_SOCIAL_RUN = [
 // "Generate episode tasks" and automatically after "Plan a future episode".
 // Owner follows the platform: YouTube = Keith, Instagram = Janelle, both = Keith
 // (YouTube side) + Janelle (Instagram side).
+// Every episode VIDEO on YouTube (the release = Premiere, each Short) carries this step (294).
+const RADIO_PIN_STEP = '▶ Pinned comment (YouTube): pin "🗳 Vote in our poll → <link to the pinned poll>" on this video.';
 function raSocialPlan(pl, drop, fixed, djName) {
   const tag = raRunTag(pl);
   return RADIO_SOCIAL_RUN.map((s, i) => {
@@ -21518,7 +21520,8 @@ function raSocialPlan(pl, drop, fixed, djName) {
     const owner = yt ? fixed.ownerProfileId : fixed.janelleProfileId;
     return { i, off: s.off, step: s.title, row: {
       title: `CWR ${tag} ${s.title}${s.dj && djName ? ` (${djName})` : ''}`,
-      brief: s.brief, channels: s.ch, stage: 'idea', format: s.fmt, platform: s.plat, phase: 'radio', account: 'come_with',
+      brief: (s.fmt === 'short' || s.title === 'release') ? s.brief + '\n\n' + RADIO_PIN_STEP : s.brief,
+      channels: s.ch, stage: 'idea', format: s.fmt, platform: s.plat, phase: 'radio', account: 'come_with',
       scheduled_for: new Date(raDatePlus(drop, s.off) + 'T' + (s.at || '12:00')).toISOString(),
       owner_id: owner || null, station_id: pl?.id || null,
       co_owner_id: s.plat === 'both' && fixed.janelleProfileId && fixed.janelleProfileId !== owner ? fixed.janelleProfileId : null,

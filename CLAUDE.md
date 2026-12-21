@@ -986,7 +986,8 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - **Every episode's posts are planned by ONE planner, behind a tick-box confirm (2026-12-21).** `raSocialPlan()` builds
   all 5 from `RADIO_SOCIAL_RUN`: the release [both] = the Thu 3 PM YouTube Premiere + the IG post, 3 Shorts
   [Keith], ONE shared Tuesday recap [both]. No pre-drop poll or teaser (Keith, 2026-12-21, 291: no capacity) -
-  don't add steps back;
+  don't add steps back; ONE evergreen pinned YouTube poll serves every episode, and each episode VIDEO (release +
+  Shorts) carries a "pin a comment linking the poll" step in its brief (`RADIO_PIN_STEP`, 294), never its own item;
   `raSocialExisting()` marks what is already on the calendar (same step for the episode, or same step on the same day
   under another number - a title belongs to its LONGEST step); `raSocialCreate()` re-checks at write time. "Plan a future
   episode" opens the checklist automatically; "Generate episode tasks" shows it under the tasks. Never add a third path.
