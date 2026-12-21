@@ -1,7 +1,7 @@
 # Carryover - 2026-12-21 (DJ TOOL: paid-to-artist, contractor bills, confirmations, costs/P&L, invoices, lineup sync - DESKTOP, Standard Close)
 
 **Standard close 2026-12-21 on the DESKTOP.** Everything is on `master` and deployed; nothing parked on a branch.
-**Migrations: repo and prod both 285** (275-285 this session). post_apply 6 PASS every time; anon sweep clean (new
+**Migrations: repo and prod both 287** (275-287 this session). post_apply 6 PASS every time; anon sweep clean (new
 dj_costs / dj_invoice_sends / dj_invoice_attachments 401); five financial views 401. Edge fns: dj-invoice v5, dj-calendar v2.
 LEARNINGS now ends at §157 (153-157 this session).
 
@@ -33,6 +33,17 @@ use; then tool 2 (radio search for DJs).
 - Settings in tabs: Public profile (bio, based in, genres, 11 link types, Book me), Invoicing, Sending, Calendar, Account
   (password change). artist.html shows the new links + based in / genres.
 - Migrations repo = prod = 285. post_apply PASS, anon sweep clean (dj_activity 401), five financial views 401.
+
+## Round 3 (same day) - migrations 286-287, dj-ext-calendar v1
+- KB-0003..0005: PAID invoices for Berky's 3 earlier payments (Frick Frack + Lost Lands = bills to Come With tied to the
+  paying expense; Hulaween = JSD Drip, in kind), each linked to its payment.
+- Money: one filter set (month range presets/custom, gigs, type of work, who pays) drives tiles, chart, tabs and export.
+  By month rows expand to gigs, gigs open the booking; clicking a chart month jumps there.
+- Export picker: lists (gigs, payments, invoices, costs, change history) x columns incl. timestamps, Excel or CSV,
+  choices remembered per browser.
+- Bring-your-own calendars (Google / Apple / Outlook private iCal links, max 5) shown read-only on the Calendar tab.
+  Untested with a real private link signed in - Keith's first paste is its live test.
+- Migrations repo = prod = 287.
 
 ## Keith's checklist (needs his login - none of these presses has been made live yet)
 1. KB-0001 / KB-0002 are filed. When Come With marks those bills paid, the bookings show "Come With reports paying you" -
