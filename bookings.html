@@ -403,13 +403,14 @@
 <!-- invoice modal -->
 <div id="iModal" class="modal top hidden"><div class="card" style="max-width:780px">
   <div class="mh"><h2 id="iTitle">Invoice</h2><span id="iPill"></span><button class="btn ghost sm" data-close="iModal" style="margin-left:auto">✕</button></div>
+  <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">From (you)<div class="sel" id="iFromBox" style="margin-top:4px;display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:7px 10px;color:var(--cream)"></div></div>
   <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Bill to<div class="cpick" id="invContact" style="margin-top:4px"></div></div>
   <div id="iCwBox" class="reqmsg hidden" style="margin:-4px 0 12px;white-space:normal"><label class="row small" style="cursor:pointer"><input type="checkbox" id="i_to_cw"> <b>This is a bill to Come With</b></label><div class="small muted" id="iCwNote" style="margin-top:4px">Come With pays it: “File with Come With” puts it in Come With's books as money owed to you, on this event. It shows as paid here once Come With pays it.</div></div>
   <div class="g2">
-    <label class="f">Name on invoice<input id="i_bill_to_name"></label>
-    <label class="f">Send to (email)<input id="i_bill_to_email" type="email"></label>
+    <label class="f">Bill to — name<input id="i_bill_to_name"></label>
+    <label class="f">Bill to — email<input id="i_bill_to_email" type="email"></label>
   </div>
-  <label class="f">Their address (optional)<textarea id="i_bill_to_address" rows="2" style="min-height:0"></textarea></label>
+  <label class="f">Bill to — address (optional)<textarea id="i_bill_to_address" rows="2" style="min-height:0"></textarea></label>
   <div class="g3">
     <label class="f">Issued<input id="i_issue_date" type="date"></label>
     <label class="f">Due<input id="i_due_date" type="date"></label>
@@ -595,6 +596,7 @@ function go(tab) {
   render(); window.scrollTo({ top: 0 });
 }
 document.querySelectorAll('#tabs .tab').forEach((t) => t.onclick = () => go(t.dataset.tab));
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-tab-go]'); if (!g) return; document.querySelectorAll('.modal:not(.hidden)').forEach((m) => m.classList.add('hidden')); go(g.dataset.tabGo); });
 document.addEventListener('click', (e) => {
   const cl = e.target.closest('[data-close]'); if (cl) { $(cl.dataset.close).classList.add('hidden'); return; }
   const g = e.target.closest('[data-go]'); if (g) { document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden')); go(g.dataset.go); return; }
@@ -1205,8 +1207,13 @@ function openInvoice(inv, booking) {
   $('iVoid').textContent = inv?.status === 'draft' ? 'Delete draft' : 'Void';
   $('iPaid').classList.toggle('hidden', !inv || ['paid', 'void', 'draft'].includes(inv.status));
   $('iSend').classList.toggle('hidden', inv?.status === 'void');
-  $('i_to_cw').checked = !!i.to_come_with || (!inv && isCwContact(c));
+  const st0 = S.settings || {};
+  $('iFromBox').innerHTML = `<span>👤</span><div><div style="font-weight:700">${esc(st0.legal_name || st0.business_name || S.me.display_name)}</div><div class="small muted">${esc([st0.legal_name && st0.business_name && st0.business_name !== st0.legal_name ? st0.business_name : '', st0.invoice_email].filter(Boolean).join(' · ') || 'Set your invoice details in Settings')}</div></div><a class="btn ghost sm" style="margin-left:auto" data-tab-go="settings">Edit</a>`;
+  // A gig Come With booked is paid by Come With (277), so its invoice is a bill to Come With by default.
+  const cwDefault = !inv && (isCwContact(c) || !!b?.come_with_event_id);
+  $('i_to_cw').checked = !!i.to_come_with || cwDefault;
   syncCw();
+  if (cwDefault) $('i_to_cw').onchange();
   $('iFrom').textContent = S.settings?.business_name || S.me.display_name;
   drawLines(); $('iModal').classList.remove('hidden');
 }
@@ -1244,6 +1251,11 @@ $('i_to_cw').onchange = async () => {
     const cw = S.contacts.find((c) => isCwContact(c));
     if (invPick?.id !== cw?.id) makeInvPick(cw ? cw.id : null); // never leave another payer's contact on a bill to Come With
     await fillCwBilling();
+  } else {
+    const bk = S.bookings.find((x) => x.id === ($('i_booking').value || S.inv?.booking_id)), oc = bk && !isCwContact(contactOf(bk.contact_id)) ? contactOf(bk.contact_id) : null;
+    makeInvPick(oc ? oc.id : null);
+    $('i_bill_to_name').value = oc ? (oc.kind === 'person' && oc.company ? oc.company : oc.display_name) : (bk?.promoter_company || bk?.promoter_name || '');
+    $('i_bill_to_email').value = oc?.email || bk?.promoter_email || ''; $('i_bill_to_address').value = '';
   }
   syncCw(); drawTotals();
 };
