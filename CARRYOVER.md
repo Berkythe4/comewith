@@ -21,7 +21,7 @@ creators (`radio_publish_station()` + `radio_post.ts`) still create cards with t
 # Carryover - 2026-12-21 (DJ TOOL: paid-to-artist, contractor bills, confirmations, costs/P&L, invoices, lineup sync - DESKTOP, Standard Close)
 
 **Standard close 2026-12-21 on the DESKTOP.** Everything is on `master` and deployed; nothing parked on a branch.
-**Migrations: repo and prod both 287** (275-287 this session). post_apply 6 PASS every time; anon sweep clean (new
+**Migrations: repo and prod both 288** (275-288 this session). post_apply 6 PASS every time; anon sweep clean (new
 dj_costs / dj_invoice_sends / dj_invoice_attachments 401); five financial views 401. Edge fns: dj-invoice v5, dj-calendar v2.
 LEARNINGS now ends at §157 (153-157 this session).
 
@@ -64,6 +64,12 @@ use; then tool 2 (radio search for DJs).
 - Bring-your-own calendars (Google / Apple / Outlook private iCal links, max 5) shown read-only on the Calendar tab.
   Untested with a real private link signed in - Keith's first paste is its live test.
 - Migrations repo = prod = 287.
+
+## Round 4 (same day) - migration 288
+- Gig-date rule: a gig's worth, payments and costs all sit on the gig's date; unpaid gigs show in their month (Refuge
+  was missing, Vampire Ball's cost sat in December). Money tabs, home stats and export all follow it. Vampire Ball's
+  per-diem re-dated to Oct 30. Live updates: dj tables in supabase_realtime + refresh on tab focus.
+- Migrations repo = prod = 288.
 
 ## Keith's checklist (needs his login - none of these presses has been made live yet)
 1. KB-0001 / KB-0002 are filed. When Come With marks those bills paid, the bookings show "Come With reports paying you" -

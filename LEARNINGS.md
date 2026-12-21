@@ -3581,3 +3581,13 @@ Social Calendar v3 (288). Three rules, each placed where no client can skip it:
   "everything else -> Janelle" rule was narrowed to rows with NO owner: a backfill must not reassign a person's choice.
 - Storage: the project's global upload cap is **50 MB** (Free plan; `config/storage fileSizeLimit`), whatever a bucket
   says - `event-photos` claims 200 MB and cannot deliver it. Reels over 50 MB go in as a Drive link.
+
+## Section 158 — An artist's money sits on the GIG's date, and a gig with nothing paid is still a row (2026-12-21)
+
+The Money screen grouped by when money MOVED (paid_on, cost_date). Two failures, both reported by Keith on his own
+data: Vampire Ball's per-diem, typed on Dec 21, showed in December with no revenue beside it; Refuge (invoiced, unpaid)
+vanished entirely, because only money that had moved was listed. Keith's rule: each event's revenue and cost logged on
+the same date. So `gigMoney()` values a gig (fee, else invoiced, else paid) and everything tied to it is placed by the
+gig's event_date; only business costs use their own date. The rows come from the GIGS, not from the money - a list
+built from payments can never show what has not been paid, which is exactly the thing an artist is chasing.
+
