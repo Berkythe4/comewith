@@ -3637,3 +3637,20 @@ back-filled with a guessed reason - a reason is the artist's claim, not ours.
 People tagged on a booking (`dj_booking_people`) and social links (`dj_booking_links`) are context, not money: a tag
 never becomes a payer, and the tagged contact must be the artist's own (a trigger checks the contact as well as the
 booking - RLS on the child row alone would let a guessed id point at someone else's contact).
+
+---
+
+## Section 163 — A response time is only honest if silence counts; a match is only automatic if it identifies (2026-12-21)
+
+**Response = the first thing the user can SEE** (a team reply, or the note marked done), stamped by the database.
+Assigning a note is not a response. A median over answered notes improves when hard notes are ignored, so
+`within_24h_pct` counts a note unanswered past 24 h as a miss, and the tiles show who is still waiting. No notes = blank,
+never 0. Turning a USER note into a task no longer closes it: they would read "Done" before any work was done.
+
+**Import matching** links by itself only on the same email, phone, or exact name with nothing contradicting it (two emails,
+two cities). Similar names are offered, never applied: a wrong link moves a gig's money onto somebody else. New contacts
+are pinned to their group as soon as they exist, so re-running an import that failed halfway does not add them twice.
+
+**"Public" for a venue is a claim about the source, not the row.** The venues table mixes public listings with places typed in
+for clients (one looks like a street address), so the artist list needs a public listing or a person's say-so, and never
+returns contact_* or notes. RA identity came from the EVENT we already held (event -> its venue id), not a name search.

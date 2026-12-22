@@ -143,6 +143,11 @@
   .map{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 12px}
   .file{display:inline-flex;gap:6px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:4px 9px;font-size:.8rem;margin:3px 4px 3px 0}
   /* contact picker */
+  .nt{border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-bottom:9px;background:var(--panel)} .nt.unread{border-color:var(--lime)} .nt.done .nx{color:var(--dim);text-decoration:line-through}
+  .nt .nx{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;margin:7px 0} .nt .rp{border-left:2px solid var(--line);padding:4px 0 4px 11px;margin:7px 0;white-space:pre-wrap;overflow-wrap:anywhere} .nt .rp.team{border-left-color:var(--lime)}
+  .mrow{display:grid;grid-template-columns:minmax(0,1.1fr) 150px minmax(0,1.2fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .mrow>div{min-width:0;overflow-wrap:anywhere}
+  @media(max-width:640px){.mrow{grid-template-columns:1fr;gap:5px}}
+  .vsug .opt{padding:8px 11px;cursor:pointer;border:1px solid var(--line);border-radius:9px;margin-bottom:5px;color:var(--cream)} .vsug .opt:hover{border-color:var(--lime)} .vsug .s{font-size:.76rem;color:var(--dim)}
   .cpick{position:relative} .cpick .sel{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
   .cpick .sel .nm{font-weight:700;color:var(--cream)} .cpick .sel .x{margin-left:auto}
   .cpick .dd{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;max-height:260px;overflow:auto;z-index:70;box-shadow:0 12px 30px rgba(0,0,0,.4)}
@@ -156,7 +161,7 @@
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)} .toast.bad{background:#ff9db0}
   @media (max-width:1080px){.stats{grid-template-columns:repeat(3,1fr)}}
   @media (max-width:980px){.hero .in{grid-template-columns:150px 1fr}.hero .strength{grid-column:1/-1}.pho{width:150px;height:150px}.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.srow{grid-template-columns:48px 1fr 150px}.srow .money{grid-column:2/-1;text-align:left}}
-  @media (max-width:620px){.hero .in{grid-template-columns:1fr;padding:20px}.pho{width:120px;height:120px;font-size:3rem}.g2,.g3{grid-template-columns:1fr}.cal .day{min-height:62px}.me .nm{display:none}.brand span{display:none}.chart{gap:4px}.srow{grid-template-columns:48px 1fr}.srow select{grid-column:2}.lines .ln{grid-template-columns:1fr 60px 90px 30px}.lines .ln .amt{display:none}}
+  @media (max-width:620px){.hero .in{grid-template-columns:1fr;padding:20px}.pho{width:120px;height:120px;font-size:3rem}.g2,.g3{grid-template-columns:1fr}.cal .day{min-height:62px}.me,.wide{display:none}header .top{gap:8px}header .btn.sm{padding:5px 9px}.brand span{display:none}.chart{gap:4px}.srow{grid-template-columns:48px 1fr}.srow select{grid-column:2}.lines .ln{grid-template-columns:1fr 60px 90px 30px}.lines .ln .amt{display:none}}
   .mfbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 6px} .mfbar select{width:auto;padding:6px 9px} .mfbar input[type=month]{width:158px;padding:6px 9px}
   .msel{position:relative} .msel>.btn.on{border-color:var(--lime);color:var(--lime)}
   .msel .mdd{display:none;position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:290px;max-width:380px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 14px 34px rgba(0,0,0,.55)} .msel.open .mdd{display:block}
@@ -202,7 +207,8 @@
     <div class="wrap top">
       <div class="brand">COME·WITH<span>for artists</span></div>
       <div class="sp"></div>
-      <button class="btn pri sm" id="newBk">+ New booking</button>
+      <button class="btn sm" id="logNote" title="Tell Come With about a bug, an improvement or an idea" aria-label="Log note">＋ <span class="wide">Log </span>note</button>
+      <button class="btn pri sm" id="newBk" aria-label="New booking">+ New<span class="wide"> booking</span></button>
       <div class="me"><div class="av" id="meAv"></div><span class="nm" id="meName"></span></div>
       <button class="btn ghost sm" data-signout>Sign out</button>
     </div>
@@ -214,6 +220,7 @@
       <button class="tab" data-tab="contacts">Contacts</button>
       <button class="tab" data-tab="import">Import</button>
       <button class="tab" data-tab="settings">Settings</button>
+      <button class="tab" data-tab="notes">Notes<span class="dot hidden" id="dotNotes"></span></button>
     </nav></div>
   </header>
   <div class="wrap">
@@ -329,6 +336,14 @@
         <div class="map" id="impMap"></div>
         <div id="impPreview" style="margin-top:14px"></div>
       </div>
+    </section>
+
+    <section id="t-notes" class="hidden">
+      <div class="toolbar"><div class="seg" id="nSeg"><button data-nf="open">Open</button><button data-nf="done">Done</button><button data-nf="all">All</button></div>
+        <input id="nSearch" placeholder="Search your notes…" style="max-width:260px"><select id="nType" style="width:auto"><option value="">Any type</option><option value="bug">Bug</option><option value="enhancement">Enhancement</option><option value="idea">Idea</option></select>
+        <span style="flex:1"></span><button class="btn pri sm" id="nNew">＋ Log note</button></div>
+      <p class="muted small" style="margin:0 0 12px">Something broken, or something you wish it did? Your notes go straight to the top of the Come With team’s list. Replies show up here.</p>
+      <div id="nList"></div>
     </section>
 
     <section id="t-settings" class="hidden">
@@ -503,8 +518,9 @@
 <div id="cModal" class="modal top hidden"><div class="card" style="max-width:620px">
   <div class="mh"><h2 id="cTitle">Contact</h2><button class="btn ghost sm" data-close="cModal" style="margin-left:auto">✕</button></div>
   <div class="g2">
-    <label class="f">Name<input id="c_display_name" placeholder="Person or business"></label>
+    <label class="f">Name<input id="c_display_name" placeholder="Person, business or venue" autocomplete="off"></label>
     <label class="f">This is a<select id="c_kind"><option value="person">Person</option><option value="company">Company / collective</option><option value="venue">Venue</option></select></label>
+    <div id="cVen" class="vsug hidden" style="grid-column:1/-1;margin:-4px 0 10px"></div>
     <label class="f">Company<input id="c_company"></label>
     <label class="f">City<input id="c_city"></label>
     <label class="f">Email<input id="c_email" type="email"></label>
@@ -512,6 +528,7 @@
     <label class="f">Instagram<input id="c_instagram" placeholder="@handle"></label>
     <label class="f">Website<input id="c_website"></label>
   </div>
+  <label class="f">Address<input id="c_address" maxlength="300" placeholder="Street, city, zip"></label>
   <div class="small muted" style="margin-bottom:6px">Role</div><div class="chips" id="c_roles" style="margin-bottom:12px"></div>
   <label class="f">Notes<textarea id="c_notes" rows="3"></textarea></label>
   <div id="cDup" class="small" style="color:var(--amber);margin-bottom:8px"></div>
@@ -594,6 +611,15 @@
 <!-- profile modal -->
 
 
+<div id="nModal" class="modal top hidden"><div class="card" style="max-width:560px">
+  <div class="mh"><h2 id="nTitle">Log a note</h2><button class="btn ghost sm" data-close="nModal" style="margin-left:auto">✕</button></div>
+  <div class="g2"><label class="f">Type<select id="n_type"><option value="idea">Idea</option><option value="enhancement">Enhancement</option><option value="bug">Bug</option></select></label>
+  <label class="f">Page<select id="n_page"></select></label></div>
+  <label class="f">Note<textarea id="n_note" rows="5" maxlength="4000" placeholder="What happened, or what would help?"></textarea></label>
+  <div class="row"><button class="btn pri" id="nSave">Save note</button></div>
+  <div id="nMsg"></div>
+</div></div>
+
 <div id="lModal" class="modal hidden"><div class="card" style="max-width:520px">
   <div class="mh"><h2 id="lTitle">Add a link</h2><button class="btn ghost sm" data-close="lModal" style="margin-left:auto">✕</button></div>
   <label class="f">What is it<select id="l_kind"></select></label>
@@ -670,6 +696,7 @@ async function boot() {
   $('viewPub').href = pubUrl();
   show('vApp');
   sb.rpc('is_admin').then((r) => { S.isAdmin = r.data === true; });
+  loadNotes();
   await Promise.all([load(), loadProfile(), loadFan(), loadSettings()]);
   liveSync(session.user.id);
 }
@@ -797,7 +824,7 @@ document.querySelectorAll('.modal').forEach((m) => m.addEventListener('mousedown
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const open = [...document.querySelectorAll('.modal:not(.hidden)')]; if (open.length) open[open.length - 1].classList.add('hidden'); } });
 function render() {
   const billed = D.billedByBooking(S.invoices); for (const b of S.bookings) b.billed = billed[b.id] || null;
-  ({ home: renderHome, bookings: renderList, calendar: renderCal, money: renderMoney, contacts: renderContacts, settings: renderSettings })[S.tab]?.();
+  ({ home: renderHome, bookings: renderList, calendar: renderCal, money: renderMoney, contacts: renderContacts, settings: renderSettings, notes: renderNotes })[S.tab]?.();
 }
 const title = (b) => b.event_name || b.venue_name || b.promoter_name || b.promoter_company || 'Untitled';
 const where = (b) => [b.event_name && b.venue_name ? b.venue_name : '', b.city].filter(Boolean).join(' · ');
@@ -1396,13 +1423,18 @@ $('xGo').onclick = async () => {
 $('invNew').onclick = () => openInvoice(null, null);
 
 // ------------------------------------------------------------------ contact picker (used wherever a contact is entered)
-// venue: true -> a VENUE picker: venue contacts list first, "From Come With" searches Come With's venues
-// (dj_search_cw_venues), and a new contact starts as a venue.
+// venue: true -> a VENUE picker: venue contacts list first, then the public venue list (dj_public_venues, every artist)
+// plus, for an admin-artist, Come With's own venues; and a new contact starts as a venue.
+async function searchVenues(q) {
+  const [pub, own] = await Promise.all([sb.rpc('dj_public_venues', { p_q: q }), S.isAdmin ? sb.rpc('dj_search_cw_venues', { p_q: q }) : { data: [] }]);
+  const rows = (pub.data || []).map((r) => ({ ...r, src: 'venue', pub: true })), seen = new Set(rows.map((r) => r.id));
+  return [...rows, ...(own.data || []).filter((r) => !seen.has(r.id))];
+}
 function contactPicker(el, { value, onPick, placeholder, venue }) {
   const st = { id: value || null, touched: false };
   const cwIds = () => new Set(S.contacts.flatMap((c) => [c.cw_actor_id, c.cw_guest_id, c.cw_venue_id]).filter(Boolean));
   const cwPill = (r) => r.src === 'guest' ? 'customer' : r.src === 'venue' ? 'venue' : r.kind === 'org' || venue ? 'org' : 'person';
-  const cwLine = (r) => [r.detail && r.detail !== 'Customer' ? r.detail : '', venue ? [r.address, r.city].filter(Boolean).join(', ') : '', r.email, r.phone].filter(Boolean).join(' · ');
+  const cwLine = (r) => r.pub ? venueLine(r) : [r.detail && r.detail !== 'Customer' ? r.detail : '', venue ? [r.address, r.city].filter(Boolean).join(', ') : '', r.email, r.phone].filter(Boolean).join(' · ');
   const draw = () => {
     const c = contactOf(st.id);
     if (c) {
@@ -1420,12 +1452,12 @@ function contactPicker(el, { value, onPick, placeholder, venue }) {
         const mine = cwIds();
         const cwRows = cwFor === q ? cw.filter((r) => !mine.has(r.id)) : [];
         dd.innerHTML = (m.length ? `<div class="opt-h">Your contacts</div>` : '') + m.map((c) => `<div class="opt" data-pick="${c.id}"><div>${venue && c.kind === 'venue' ? '🏛 ' : ''}${esc(c.display_name)}</div><div class="s">${esc([c.company, venue ? c.city : '', c.email, (c.roles || []).join(', ')].filter(Boolean).join(' · '))}</div></div>`).join('')
-          + (cwRows.length ? `<div class="opt-h">From Come With</div>` + cwRows.map((r, k) => `<div class="opt" data-cw="${k}"><div>${esc(r.display_name)} <span class="pill">${cwPill(r)}</span></div><div class="s">${esc(cwLine(r) || 'no contact details')} · adds to your contacts</div></div>`).join('') : '')
+          + (cwRows.length ? `<div class="opt-h">${venue ? 'Venue list' : 'From Come With'}</div>` + cwRows.map((r, k) => `<div class="opt" data-cw="${k}"><div>${esc(r.display_name)} <span class="pill">${cwPill(r)}</span></div><div class="s">${esc(cwLine(r) || 'no contact details')} · adds to your contacts</div></div>`).join('') : '')
           + `<div class="opt add" data-new>＋ ${q ? `Add “${esc(q)}” as a new ${venue ? 'venue' : 'contact'}` : venue ? 'New venue' : 'New contact'}</div>`;
         dd.classList.remove('hidden');
-        if (S.isAdmin && q.length >= 2 && cwFor !== q) {
+        if ((venue || S.isAdmin) && q.length >= 2 && cwFor !== q) {
           clearTimeout(cwT);
-          cwT = setTimeout(async () => { const { data } = await sb.rpc(venue ? 'dj_search_cw_venues' : 'dj_search_cw_people', { p_q: q }); if (inp.value.trim() === q) { cw = data || []; cwFor = q; list(); } }, 220);
+          cwT = setTimeout(async () => { const rows = venue ? await searchVenues(q) : (await sb.rpc('dj_search_cw_people', { p_q: q })).data || []; if (inp.value.trim() === q) { cw = rows; cwFor = q; list(); } }, 220);
         }
       };
       inp.addEventListener('focus', list); inp.addEventListener('input', list);
@@ -1468,8 +1500,8 @@ async function importCwVenue(r) {
   const same = S.contacts.find((c) => (r.src === 'venue' ? c.cw_venue_id : c.cw_actor_id) === r.id)
     || S.contacts.find((c) => c.kind === 'venue' && (c.display_name || '').trim().toLowerCase() === nm);
   if (same) return same;
-  const row = { kind: 'venue', display_name: r.display_name, city: r.city, email: r.email ? r.email.toLowerCase() : null, phone: r.phone,
-    instagram: r.instagram, website: r.website, roles: ['venue'], notes: [r.address, "From Come With's venues."].filter(Boolean).join('\n'),
+  const row = r.pub ? D.venueContact(r) : { kind: 'venue', display_name: r.display_name, address: r.address, city: r.city, email: r.email ? r.email.toLowerCase() : null, phone: r.phone,
+    instagram: r.instagram, website: r.website, roles: ['venue'], notes: "From Come With's venues.",
     [r.src === 'venue' ? 'cw_venue_id' : 'cw_actor_id']: r.id };
   const { data, error } = await sb.from('dj_contacts').insert(row).select().single();
   if (error) throw error;
@@ -1828,14 +1860,15 @@ document.addEventListener('click', async (e) => {
 $('mInvNew').onclick = () => openInvoice(null, S.editing);
 
 // ------------------------------------------------------------------ contacts
-let ctDone = null;
+let ctDone = null, ctVenue = null;
+const CT_FIELDS = ['display_name', 'company', 'city', 'address', 'email', 'phone', 'instagram', 'website', 'notes'];
 $('c_roles').innerHTML = ROLES.map((r) => `<label class="chip" style="cursor:pointer"><input type="checkbox" value="${r}" style="margin-right:5px;vertical-align:-1px">${r}</label>`).join('');
 function openContact(c, preset, done) {
   S.ct = c || null; ctDone = done || null; msg('cMsg', ''); $('cDup').textContent = '';
   const v = c || { kind: 'person', roles: ['promoter'], ...(preset || {}) };
   $('cTitle').textContent = c ? c.display_name : 'New contact';
-  for (const k of ['display_name', 'company', 'city', 'email', 'phone', 'instagram', 'website', 'notes']) $('c_' + k).value = v[k] || '';
-  $('c_kind').value = v.kind || 'person';
+  for (const k of CT_FIELDS) $('c_' + k).value = v[k] || '';
+  $('c_kind').value = v.kind || 'person'; ctVenue = v.cw_venue_id || null; $('cVen').classList.add('hidden');
   $('c_roles').querySelectorAll('input').forEach((i) => i.checked = (v.roles || []).includes(i.value));
   $('cDel').classList.toggle('hidden', !c); $('cBook').classList.toggle('hidden', !c || !!done);
   const bk = c ? bookingsOf(c.id).sort((a, b) => (b.event_date || '').localeCompare(a.event_date || '')) : [];
@@ -1843,8 +1876,36 @@ function openContact(c, preset, done) {
   const got = bk.reduce((t, b) => t + paid(b), 0);
   $('cHist').innerHTML = c ? `<div class="sec"><h2>With them <span class="count">${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) + ' paid' : ''}${inv.length ? ' · ' + plural(inv.length, 'invoice') : ''}</span></h2>${bk.slice(0, 8).map(itemHtml).join('') || '<div class="muted small">No bookings with them yet.</div>'}</div>` : '';
   $('cModal').classList.remove('hidden'); setTimeout(() => $('c_display_name').focus(), 50);
-  if (!c && preset?.display_name) dupCheck();
+  if (!c && preset?.display_name) { dupCheck(); venueSuggest(); }
 }
+// Venue autofill (296): type a venue's name and its public details - address, phone, website, capacity - are one tap
+// away. A person called "Refuge" is not a venue, so nothing fills in until it is picked. Editing fills blanks only.
+let venT = null, venRows = [];
+function venueSuggest() {
+  clearTimeout(venT);
+  const q = $('c_display_name').value.trim(), hide = () => $('cVen').classList.add('hidden');
+  if (ctVenue || q.length < 2 || (S.ct && S.ct.kind !== 'venue')) return hide();
+  venT = setTimeout(async () => {
+    const { data, error } = await sb.rpc('dj_public_venues', { p_q: q });
+    if ($('c_display_name').value.trim() !== q || ctVenue) return;
+    venRows = (data || []).slice(0, 5);
+    if (error || !venRows.length) return hide();
+    $('cVen').innerHTML = '<div class="small muted" style="margin-bottom:5px">Is it one of these venues? Tap to fill in the details.</div>' + venRows.map((r, i) => `<div class="opt" data-vfill="${i}">🏛 <b>${esc(r.display_name)}</b>${r.is_closed ? ' <span class="pill">closed</span>' : ''}<div class="s">${esc(venueLine(r) || 'name only so far')}</div></div>`).join('');
+    $('cVen').classList.remove('hidden');
+  }, 220);
+}
+const venueLine = (r) => [r.address || r.city, r.phone, r.website ? String(r.website).replace(/^https?:[/][/](www[.])?/, '').split('/')[0] : '', r.capacity ? `cap. ${r.capacity}` : ''].filter(Boolean).join(' · ');
+$('cVen').onclick = (e) => {
+  const o = e.target.closest('[data-vfill]'); if (!o) return;
+  const v = D.venueContact(venRows[+o.dataset.vfill]);
+  const have = S.contacts.find((c) => c.cw_venue_id === v.cw_venue_id && c.id !== S.ct?.id);
+  if (have) { $('cVen').classList.add('hidden'); $('c_display_name').value = have.display_name; dupCheck(); return; }
+  ctVenue = v.cw_venue_id; $('c_kind').value = 'venue'; $('c_display_name').value = v.display_name;
+  for (const k of ['address', 'city', 'phone', 'website', 'instagram', 'notes']) if (v[k] && !$('c_' + k).value.trim()) $('c_' + k).value = v[k];
+  if (!S.ct) $('c_roles').querySelectorAll('input').forEach((i) => i.checked = i.value === 'venue');
+  $('cVen').classList.add('hidden'); dupCheck(); toast('Details filled in — check them, then save');
+};
+$('c_display_name').addEventListener('input', venueSuggest);
 $('c_display_name').addEventListener('input', dupCheck); $('c_email').addEventListener('input', dupCheck);
 function dupCheck() {
   const d = D.findDuplicateContact(S.contacts.filter((c) => c.id !== S.ct?.id), { display_name: $('c_display_name').value, email: $('c_email').value });
@@ -1853,8 +1914,9 @@ function dupCheck() {
 document.addEventListener('click', (e) => { const u = e.target.closest('[data-usedup]'); if (!u) return; const c = contactOf(u.dataset.usedup); $('cModal').classList.add('hidden'); if (ctDone) ctDone(c); else openContact(c); });
 $('cSave').onclick = async () => {
   const row = { kind: $('c_kind').value, roles: [...$('c_roles').querySelectorAll('input:checked')].map((i) => i.value) };
-  for (const k of ['display_name', 'company', 'city', 'email', 'phone', 'instagram', 'website', 'notes']) row[k] = $('c_' + k).value.trim() || null;
+  for (const k of CT_FIELDS) row[k] = $('c_' + k).value.trim() || null;
   if (!row.display_name) return msg('cMsg', 'Add a name.');
+  row.cw_venue_id = row.kind === 'venue' ? ctVenue : null;
   if (row.email) row.email = row.email.toLowerCase();
   const editing = !!S.ct;
   const { data, error } = editing ? await sb.from('dj_contacts').update(row).eq('id', S.ct.id).select().single() : await sb.from('dj_contacts').insert(row).select().single();
@@ -2208,7 +2270,7 @@ $('impFile').onchange = async () => {
 $('impRead').onclick = () => startImport(D.parseDelimited($('impPaste').value), 'pasted rows');
 function startImport(rows, src) {
   if (rows.length < 2) { $('impSrc').textContent = 'Need a header row and at least one booking.'; $('impMapWrap').classList.add('hidden'); return; }
-  S.imp = { rows, map: D.guessMapping(rows[0]) };
+  S.imp = { rows, map: D.guessMapping(rows[0]), pick: {}, dir: {}, rest: { people: 'new', venues: 'new' } };
   $('impSrc').textContent = `${src}: ${plural(rows.length - 1, 'row')}`;
   const opts = (sel) => `<option value="-1">— not in my sheet —</option>` + rows[0].map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('');
   $('impMap').innerHTML = D.FIELDS.map((f) => `<label class="f">${f.label}<select data-map="${f.key}">${opts(S.imp.map[f.key])}</select></label>`).join('');
@@ -2220,30 +2282,171 @@ function preview() {
   const r = D.buildImport(S.imp.rows, S.imp.map, { today: todayISO(), existingRefs: refs });
   S.imp.result = r;
   const pays = r.ready.filter((x) => x.paidAmount).length;
+  const links = matchImport(r.ready);
   let h = `<p><b>${r.ready.length}</b> ready to import${pays ? ` (${pays} with a payment)` : ''} · <b>${r.held.length}</b> held · <b>${r.duplicates.length}</b> already in / repeated</p>`;
   if (S.imp.map.event_date < 0) h += '<p class="err">Pick which column holds the date.</p>';
   if (r.ready.length) h += `<div style="max-height:320px;overflow:auto;margin:8px 0">${table(r.ready.slice(0, 200).map((x, i) => ({ ...x.booking, id: 'p' + i })), true).replace(/class="click" data-open="[^"]*"/g, '')}</div>${r.ready.length > 200 ? `<p class="muted small">…and ${r.ready.length - 200} more</p>` : ''}`;
   if (r.held.length) h += `<details style="margin:8px 0"><summary class="small" style="color:var(--amber);cursor:pointer">${r.held.length} held — not imported (fix in your sheet and re-import, or add by hand)</summary><table><tbody>${r.held.map((x) => `<tr><td class="muted">row ${x.line}</td><td>${esc(x.reason)}</td><td class="muted small">${esc(x.values.join(' · ').slice(0, 120))}</td></tr>`).join('')}</tbody></table></details>`;
-  h += `<div class="row"><button class="btn pri" id="impGo" ${r.ready.length && S.imp.map.event_date >= 0 ? '' : 'disabled'}>Import ${plural(r.ready.length, 'booking')}</button><span id="impMsg"></span></div>`;
+  h += matchHtml(links);
+  h += `<div class="row" style="margin-top:14px"><button class="btn pri" id="impGo" ${r.ready.length && S.imp.map.event_date >= 0 ? '' : 'disabled'}>Import ${plural(r.ready.length, 'booking')}</button><span id="impMsg"></span></div>`;
   $('impPreview').innerHTML = h; $('impGo').onclick = runImport;
+  $('impPreview').querySelectorAll('[data-mk]').forEach((el) => el.onchange = () => { S.imp.pick[el.dataset.mk] = el.value; preview(); });
+  $('impPreview').querySelectorAll('[data-rest]').forEach((el) => el.onchange = () => { S.imp.rest[el.dataset.rest] = el.value; preview(); });
+  $('impPreview').querySelectorAll('details[data-md]').forEach((el) => el.ontoggle = () => { S.imp.open = { ...S.imp.open, [el.dataset.md]: el.open }; });
+  lookupVenues(links.venues);
+}
+// Who and where, matched to the artist's contacts. The rules are D.matchPerson / D.matchVenue: only the same email,
+// phone or exact name links by itself; a similar name waits for a pick. A pick (S.imp.pick) always beats the rules.
+// choice: 'c:<contact id>' | 'dir' (add from the venue list) | 'new' | 'none' (leave as text)
+function matchImport(ready) {
+  const g = D.importParties(ready), out = { people: [], venues: [] };
+  for (const kind of ['people', 'venues']) for (const x of g[kind]) {
+    const mk = kind + '|' + x.key;
+    const m = kind === 'people' ? D.matchPerson(x, S.contacts) : D.matchVenue(x, S.contacts, S.imp.dir[x.name] || null);
+    const auto = m.id ? 'c:' + m.id : m.dir ? 'dir' : m.suggest.length || m.dirMaybe ? 'none' : S.imp.rest[kind];
+    let choice = S.imp.pick[mk] || auto;
+    if (choice.startsWith('c:') && !contactOf(choice.slice(2))) choice = auto;
+    out[kind].push({ ...x, mk, m, dir: m.dir || m.dirMaybe || null, choice, picked: !!S.imp.pick[mk], check: !S.imp.pick[mk] && !m.id && !m.dir && !!(m.suggest.length || m.dirMaybe) });
+  }
+  S.imp.links = out; return out;
+}
+// One call for every venue name in the sheet (exact name or a known alias; never a guess). Failure = no list, said once.
+async function lookupVenues(venues) {
+  const imp = S.imp, ask = [...new Set(venues.map((v) => v.name))].filter((n) => !(n in imp.dir)); if (!ask.length) return;
+  ask.forEach((n) => { imp.dir[n] = null; });
+  for (let i = 0; i < ask.length; i += 500) {
+    const { data, error } = await sb.rpc('dj_public_venues', { p_names: ask.slice(i, i + 500) });
+    if (error) { toast('Could not check the venue list: ' + error.message, true); break; }
+    for (const r of data || []) imp.dir[r.asked] = r;
+  }
+  if (S.imp === imp && !imp.busy && ask.some((n) => imp.dir[n])) preview();
+}
+function matchHtml(links) {
+  const sec = (kind, label, one) => {
+    const L = links[kind]; if (!L.length) return '';
+    const n = (f) => L.filter(f).length, linked = n((x) => x.choice.startsWith('c:')), dir = n((x) => x.choice === 'dir'), fresh = n((x) => x.choice === 'new'), chk = n((x) => x.check), text = n((x) => x.choice === 'none') - chk;
+    const sum = [linked && `${linked} matched to your contacts`, dir && `${dir} added from the venue list`, fresh && `${fresh} new`, chk && `<b style="color:var(--amber)">${chk} to check</b>`, text && `${text} left as text`].filter(Boolean).join(' · ');
+    const rows = L.slice().sort((a, b) => b.check - a.check).map((x) => {
+      const others = S.contacts.filter((c) => !x.m.suggest?.includes(c.id) && c.id !== x.m.id && (kind === 'venues') === (c.kind === 'venue')).sort((a, b) => a.display_name.localeCompare(b.display_name));
+      const o = (v, t) => `<option value="${esc(v)}" ${x.choice === v ? 'selected' : ''}>${esc(t)}</option>`;
+      const co = (c) => o('c:' + c.id, [c.display_name, c.kind === 'person' ? c.company : c.city, c.email].filter(Boolean).join(' · '));
+      const sug = [x.m.id, ...(x.m.suggest || [])].filter(Boolean).map(contactOf).filter(Boolean);
+      const pill = x.check ? '<span class="pill eng">similar: pick one</span>' : x.picked ? '<span class="pill">you picked</span>' : x.m.id ? `<span class="pill pub">✓ ${esc(x.m.how)}</span>` : x.choice === 'dir' ? '<span class="pill mint">✓ venue list</span>' : x.choice === 'new' ? '<span class="pill req">new</span>' : '<span class="pill">text only</span>';
+      const line = kind === 'people' ? [x.name && x.company, x.email, x.phone].filter(Boolean).join(' · ') : x.city;
+      return `<div class="mrow"><div><b>${esc(x.name || x.company || x.email || x.phone)}</b> <span class="muted small">${plural(x.rows.length, 'gig')}</span><div class="small muted">${esc(line || '')}</div></div><div>${pill}</div>
+        <div><select data-mk="${esc(x.mk)}" aria-label="Match ${esc(x.name || x.company || '')}">${sug.length ? `<optgroup label="${x.m.id ? 'Matched' : 'Similar'}">${sug.map(co).join('')}</optgroup>` : ''}${x.dir ? o('dir', `＋ Add from the venue list: ${[x.dir.display_name, x.dir.address || x.dir.city].filter(Boolean).join(', ')}`) : ''}${o('new', `＋ Add as a new ${one}`)}${o('none', 'Leave as text, no link')}${others.length ? `<optgroup label="Your ${kind === 'venues' ? 'venues' : 'contacts'}">${others.map(co).join('')}</optgroup>` : ''}</select></div></div>`;
+    }).join('');
+    const open = S.imp.open?.[kind] ?? (chk > 0 || L.length <= 8);
+    return `<details data-md="${kind}" ${open ? 'open' : ''} style="margin:12px 0"><summary style="cursor:pointer"><b>${label}</b> <span class="small muted">${sum}</span></summary>
+      <div class="row small muted" style="margin:8px 0 2px">No match at all: <select data-rest="${kind}" style="width:auto"><option value="new" ${S.imp.rest[kind] === 'new' ? 'selected' : ''}>add as a new ${one}</option><option value="none" ${S.imp.rest[kind] === 'none' ? 'selected' : ''}>leave as text</option></select></div>${rows}</details>`;
+  };
+  const h = sec('people', 'Who booked you', 'contact') + sec('venues', 'Venues', 'venue');
+  return h ? `<div class="sec"><h2>Match to your contacts</h2>${h}</div>` : '';
+}
+// Creates the new contacts, then returns row index -> { person, venue }. Each group is pinned to its contact as soon
+// as it exists, so a re-run after a failure links to it instead of adding it twice.
+async function resolveImportContacts(links) {
+  const by = {}; let made = 0;
+  for (const kind of ['people', 'venues']) {
+    const add = links[kind].filter((x) => x.choice === 'new' || x.choice === 'dir');
+    for (let i = 0; i < add.length; i += 100) {
+      const part = add.slice(i, i + 100).map((x) => ({ x, id: crypto.randomUUID() }));
+      const { data, error } = await sb.from('dj_contacts').insert(part.map(({ x, id }) => ({ id, email: null, phone: null, company: null, address: null, city: null, website: null, instagram: null, notes: null, cw_venue_id: null,
+        ...(x.choice === 'dir' ? D.venueContact(x.dir) : kind === 'people' ? D.personContact(x) : { kind: 'venue', display_name: x.name, city: x.city || null, roles: ['venue'] }) }))).select();
+      if (error) throw error;
+      const got = new Map(data.map((c) => [c.id, c]));
+      for (const { x, id } of part) { S.contacts.push(got.get(id)); x.choice = S.imp.pick[x.mk] = 'c:' + id; made++; }
+    }
+    for (const x of links[kind]) if (x.choice.startsWith('c:')) for (const i of x.rows) (by[i] ||= {})[kind === 'people' ? 'person' : 'venue'] = contactOf(x.choice.slice(2));
+  }
+  return { by, made };
 }
 async function runImport() {
   const r = S.imp.result; $('impGo').disabled = true;
-  let made = 0, payMade = 0;
+  let made = 0, payMade = 0, ctMade = 0; S.imp.busy = true;
   try {
+    const res = await resolveImportContacts(S.imp.links); ctMade = res.made;
+    r.ready.forEach((x, i) => { x.booking = D.linkBooking(x.booking, res.by[i]?.person, res.by[i]?.venue); });
     for (let i = 0; i < r.ready.length; i += 100) {
       const chunk = r.ready.slice(i, i + 100);
-      const { data, error } = await sb.from('dj_bookings').insert(chunk.map((x) => x.booking)).select('id, external_ref');
+      const { data, error } = await sb.from('dj_bookings').insert(chunk.map((x) => ({ contact_id: null, venue_contact_id: null, set_start: null, set_end: null, ...x.booking }))).select('id, external_ref');
       if (error) throw error;
       made += data.length;
       const idOf = Object.fromEntries(data.map((d) => [d.external_ref, d.id]));
       const payRows = chunk.filter((x) => x.paidAmount).map((x) => ({ booking_id: idOf[x.booking.external_ref], amount: x.paidAmount, paid_on: x.booking.event_date < todayISO() ? x.booking.event_date : todayISO(), kind: 'other', method: 'from import' }));
       if (payRows.length) { const { error: pe } = await sb.from('dj_booking_payments').insert(payRows); if (pe) throw pe; payMade += payRows.length; }
     }
-    msg('impMsg', `Imported ${plural(made, 'booking')}${payMade ? ` and ${plural(payMade, 'payment')}` : ''}.`, true); toast('Import done');
+    msg('impMsg', `Imported ${plural(made, 'booking')}${payMade ? ` and ${plural(payMade, 'payment')}` : ''}${ctMade ? `, and added ${plural(ctMade, 'contact')}` : ''}.`, true); toast('Import done');
   } catch (e) { msg('impMsg', `Stopped after ${made}: ${e.message}. Re-run the import; what's already in is skipped.`); }
-  await load(); preview();
+  S.imp.busy = false;
+  const said = $('impMsg').textContent, ok = $('impMsg').className === 'ok';
+  await load(); preview(); msg('impMsg', said, ok);
 }
+
+// ------------------------------------------------------------------ notes to Come With (295)
+// The dashboard's Notes, from the artist's side: same types, same table. A note can be edited or deleted until the
+// team answers it; after that it is a conversation. Everything goes through dj_note_* - this page never touches the table.
+S.notes = []; S.nf = 'open';
+const N_PAGES = ['Home', 'Bookings', 'Calendar', 'Money & invoices', 'Contacts', 'Import', 'Settings', 'Public profile', 'General'];
+$('n_page').innerHTML = N_PAGES.map((p) => `<option>${esc(p)}</option>`).join('');
+async function loadNotes() {
+  const { data, error } = await sb.rpc('dj_my_notes');
+  if (error) { if (S.tab === 'notes') $('nList').innerHTML = `<div class="err">Could not load your notes: ${esc(error.message)}</div>`; return; }
+  const sig = JSON.stringify(data); if (sig === S.nSig) return;
+  S.nSig = sig; S.notes = data || [];
+  const n = S.notes.filter((x) => x.unread).length; $('dotNotes').textContent = n; $('dotNotes').classList.toggle('hidden', !n);
+  if (S.tab === 'notes') renderNotes();
+}
+function renderNotes() {
+  const q = $('nSearch').value.trim().toLowerCase(), ty = $('nType').value;
+  const pool = S.notes.filter((n) => (!ty || n.type === ty) && (!q || [n.note, n.page, ...n.replies.map((r) => r.body)].join(' ').toLowerCase().includes(q)));
+  $('nSeg').querySelectorAll('button').forEach((b) => { const k = b.dataset.nf; b.classList.toggle('on', S.nf === k); b.textContent = `${k[0].toUpperCase() + k.slice(1)} ${pool.filter((n) => k === 'all' || n.status === k).length}`; });
+  const list = pool.filter((n) => S.nf === 'all' || n.status === S.nf || n.unread);
+  const typed = Object.fromEntries([...$('nList').querySelectorAll('textarea')].filter((t) => t.value).map((t) => [t.dataset.nr, t.value])); // a refresh never wipes a reply being typed
+  const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('nList').innerHTML = list.map((n) => {
+    const locked = n.first_response_at || n.status === 'done';
+    return `<div class="nt ${n.status === 'done' ? 'done' : ''} ${n.unread ? 'unread' : ''}"><div class="row small"><span class="pill ${n.type === 'bug' ? 'hot' : n.type === 'idea' ? 'eng' : 'req'}">${esc(n.type)}</span><span class="muted">${esc(n.page)} · ${esc(when(n.created_at))}</span><span style="flex:1"></span>
+      ${n.unread ? '<span class="pill pub">new</span>' : ''}<span class="muted">${n.status === 'done' ? '✓ Done' : n.first_response_at ? `Answered in ${D.waited(n.created_at, n.first_response_at)}` : 'With the team'}</span></div>
+      <div class="nx">${esc(n.note)}</div>${n.replies.map((r) => `<div class="rp ${r.by_team ? 'team' : ''}"><span class="small muted">${esc(r.by_team ? r.who + ' at Come With' : 'You')} · ${esc(when(r.at))}</span><br>${esc(r.body)}</div>`).join('')}
+      ${locked ? `<div class="row" style="flex-wrap:nowrap;align-items:flex-end"><textarea data-nr="${n.id}" rows="1" maxlength="4000" style="min-height:0" placeholder="${n.status === 'done' ? 'Not fixed? Reply to reopen it' : 'Reply…'}"></textarea><button class="btn sm" data-nsend="${n.id}">Send</button></div>` : `<div class="row"><button class="btn ghost sm" data-nedit="${n.id}">Edit</button><button class="btn ghost sm" data-ndel="${n.id}">Delete</button></div>`}</div>`;
+  }).join('') || `<div class="card muted">${S.notes.length ? 'No notes match.' : 'No notes yet. Press ＋ Log note any time something is broken, confusing or missing.'}</div>`;
+  $('nList').querySelectorAll('textarea').forEach((t) => { if (typed[t.dataset.nr]) t.value = typed[t.dataset.nr]; });
+  const fresh = S.notes.filter((n) => n.unread); // on screen now = seen; the highlight stays until the next refresh
+  if (fresh.length) { $('dotNotes').classList.add('hidden'); Promise.all(fresh.map((n) => sb.rpc('dj_notes_seen', { p_id: n.id }))); }
+}
+let nEdit = null;
+function openNote(n) {
+  nEdit = n || null; msg('nMsg', ''); $('nTitle').textContent = n ? 'Edit note' : 'Log a note';
+  const here = document.querySelector('#tabs .tab.on')?.firstChild?.textContent.trim();
+  $('n_type').value = n?.type || 'idea'; $('n_page').value = n ? n.page : N_PAGES.includes(here) ? here : 'General'; $('n_note').value = n?.note || '';
+  $('nModal').classList.remove('hidden'); setTimeout(() => $('n_note').focus(), 50);
+}
+$('logNote').onclick = $('nNew').onclick = () => openNote();
+$('nSave').onclick = async () => {
+  if (!$('n_note').value.trim()) return msg('nMsg', 'Write a note first.');
+  $('nSave').disabled = true;
+  const { error } = await sb.rpc('dj_note_save', { p_id: nEdit?.id || null, p_type: $('n_type').value, p_note: $('n_note').value, p_page: $('n_page').value });
+  $('nSave').disabled = false;
+  if (error) return msg('nMsg', error.message);
+  $('nModal').classList.add('hidden'); toast(nEdit ? 'Note updated' : 'Sent to Come With — replies land in Notes'); loadNotes();
+};
+$('nList').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, byId = (id) => S.notes.find((n) => n.id === id);
+  if (d.nedit) return openNote(byId(d.nedit));
+  if (d.ndel) { if (!confirm('Delete this note?')) return; const { error } = await sb.rpc('dj_note_delete', { p_id: d.ndel }); if (error) toast(error.message, true); }
+  if (d.nsend) {
+    const t = $('nList').querySelector(`[data-nr="${d.nsend}"]`); if (!t.value.trim()) return t.focus();
+    b.disabled = true; const { error } = await sb.rpc('dj_note_reply', { p_id: d.nsend, p_body: t.value }); b.disabled = false;
+    if (error) return toast(error.message, true); t.value = ''; toast('Reply sent');
+  }
+  loadNotes();
+};
+$('nSeg').onclick = (e) => { const b = e.target.closest('[data-nf]'); if (b) { S.nf = b.dataset.nf; renderNotes(); } };
+$('nSearch').addEventListener('input', renderNotes); $('nType').onchange = renderNotes;
+// The team's replies: checked every minute while the tab is on screen, and when it comes back.
+setInterval(() => { if (S.me && !document.hidden) loadNotes(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (S.me && !document.hidden) loadNotes(); });
 
 boot();
 </script>

@@ -1,3 +1,21 @@
+# Carryover - 2026-12-21 DJ TOOL round 8 (user notes + response KPIs, import matching, venue list - DESKTOP, Standard close)
+
+Everything on `master`, deployed; nothing parked. Migrations **295-296** (repo = prod = 296). LEARNINGS ends at **§163**.
+- **User notes (295):** ＋ Log note + a Notes tab in the artist tool. Same `feedback_log`, `origin='user'`; first on the
+  dashboard Notes page with a clock, 💬 Reply, KPI tiles, bell to master_admins, Strategy card (24 h starting goal).
+- **Import matching:** auto on same email / phone / exact name; similar = pick one; else new contact or text.
+- **Venue list (296):** `dj_public_venues()` for every artist; 162 of 202 venues now have an address (from RA's own
+  pages, `scripts/enrich_venues_public.py`). Autofills New contact, the venue picker and the import.
+
+**Open for Keith:** (1) three hand-added venues are NOT shown to artists until he says they are public: 1163 Putnam, ONE 77,
+Green Room (195 Morgan). (2) RA disagrees on four rooms, left alone: Althea's Hideaway, Circle Line Cruises, Pacha New York,
+TBA - Bushwick Rooftop. (3) **ACCESS GAP, old, not from today:** `v_kpi_dashboard` is not security_invoker, so ANY signed-in
+account (an artist, a radio listener) can read all 38 KPI values through the API - DI raised, party net P&L. Tested as Kristen. anon is
+blocked. Closing it needs a check of what Janelle / Liz still see and that `snapshot_kpis()` still runs. Waiting on Keith's OK. (4) First real user note + reply not yet done live.
+**Next (unchanged):** Resend SMTP, Kristen's first use, radio search tool.
+
+---
+
 # Carryover - 2026-12-21 round 8 (pinned-comment step + Claude Desktop brief - DESKTOP, Quick close)
 
 Migration **294** (applied; backup `backup.social_posts_294`): the 24 Ep11-16 release + Short briefs carry

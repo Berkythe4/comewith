@@ -2126,3 +2126,8 @@ Calendar ideas; 14 one-time growth tasks dated through 3/6. The generator builds
 Control Center rows show weekday + assignees; the calendar's Social layer is on by default. LEARNINGS §145-146.
 
 **Backlog.** Link Ep14-16's tasks/cards to their stations once those exist. SHOW 17 still named "Ep12".
+
+### 2026-12-21 (desktop, DJ tool round 8)
+
+**Done - user notes + response KPIs (295), import matching, public venue list (296).** LEARNINGS §163.
+**Next.** Resend SMTP, Kristen's first use, radio search tool. **Backlog:** venues outside our list (other cities).

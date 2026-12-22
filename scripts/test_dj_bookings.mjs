@@ -269,3 +269,53 @@ test('no fee on purpose: $0 earned, nothing owed, no "record your fee" prompt, r
   assert.equal(D.describeActivity({ entity: 'booking', action: 'updated', changes: { no_fee: [false, true], no_fee_reason: [null, 'benefit'] } }),
     'Booking: no fee: no → yes; no-fee reason: — → Benefit / charity');
 });
+
+// ---- import matching (2026-12-21)
+const CT = [
+  { id: 'sam', kind: 'person', display_name: 'Sam Lee', company: 'Night Owls', email: 'sam@x.com', phone: '(555) 010-0100' },
+  { id: 'owls', kind: 'company', display_name: 'Night Owls' },
+  { id: 'alex1', kind: 'person', display_name: 'Alex Kim', company: 'A' }, { id: 'alex2', kind: 'person', display_name: 'Alex Kim', company: 'B' },
+  { id: 'good', kind: 'venue', display_name: 'Good Room', city: 'Brooklyn' }, { id: 'gone', kind: 'person', display_name: 'Old One', deleted_at: 'x' },
+];
+test('matchPerson: email, phone and exact name match by themselves', () => {
+  assert.deepEqual(D.matchPerson({ name: 'S. Lee', email: 'SAM@x.com' }, CT), { id: 'sam', how: 'same email' });
+  assert.deepEqual(D.matchPerson({ name: 'Sammy', phone: '+1 555-010-0100' }, CT), { id: 'sam', how: 'same phone' });
+  assert.deepEqual(D.matchPerson({ name: ' sam  LEE ' }, CT), { id: 'sam', how: 'same name' });
+  assert.deepEqual(D.matchPerson({ company: 'Night Owls' }, CT), { id: 'owls', how: 'same name' });
+});
+test('matchPerson: a contradiction or a similar name is only ever suggested', () => {
+  const clash = D.matchPerson({ name: 'Sam Lee', email: 'other@x.com' }, CT);
+  assert.equal(clash.id, undefined); assert.equal(clash.suggest[0], 'sam');
+  const sam = D.matchPerson({ name: 'Sam' }, CT); assert.equal(sam.id, undefined); assert.ok(sam.suggest.includes('sam'));
+  const two = D.matchPerson({ name: 'Alex Kim' }, CT); assert.equal(two.id, undefined); assert.deepEqual(two.suggest.slice(0, 2), ['alex1', 'alex2']);
+  assert.equal(D.matchPerson({ name: 'Alex Kim', company: 'b' }, CT).id, 'alex2');
+  assert.deepEqual(D.matchPerson({ name: 'Zed Quux' }, CT), { suggest: [] });
+  assert.deepEqual(D.matchPerson({ name: 'Old One' }, CT), { suggest: [] }); // deleted contacts never match
+});
+test('matchVenue: boroughs are one city, another city is not the same room', () => {
+  const dir = { id: 'cw1', display_name: 'Elsewhere', city: 'New York' };
+  assert.equal(D.matchVenue({ name: 'GOOD ROOM', city: 'NYC' }, CT, null).id, 'good');
+  const syd = D.matchVenue({ name: 'Good Room', city: 'Sydney' }, CT, null); assert.equal(syd.id, undefined); assert.deepEqual(syd.suggest, ['good']);
+  assert.equal(D.matchVenue({ name: 'Elsewhere', city: 'Brooklyn' }, CT, dir).dir, dir);
+  const la = D.matchVenue({ name: 'Elsewhere', city: 'Los Angeles' }, CT, dir); assert.equal(la.dir, undefined); assert.equal(la.dirMaybe, dir);
+  assert.equal(D.matchVenue({ name: 'Elsewhere Rooftop' }, [...CT, { id: 'els', kind: 'venue', display_name: 'Elsewhere', cw_venue_id: 'cw1' }], dir).id, 'els');
+});
+test('importParties: one person with and without an email is one group; symbols survive', () => {
+  const r = (b) => ({ booking: b });
+  const g = D.importParties([r({ promoter_name: 'Sam Lee', promoter_email: 'sam@x.com', venue_name: 'Theø', city: 'Brooklyn' }), r({ promoter_name: 'sam lee', venue_name: 'THEØ', city: 'NYC' }), r({ promoter_company: 'Night Owls' }), r({ event_name: 'x' })]);
+  assert.equal(g.people.length, 2); assert.deepEqual(g.people[0].rows, [0, 1]); assert.equal(g.people[0].name, 'Sam Lee');
+  assert.equal(g.venues.length, 1); assert.equal(g.venues[0].name, 'Theø');
+  assert.equal(D.personContact(g.people[1]).kind, 'company');
+});
+test('linkBooking keeps the sheet value where the contact is blank, and never touches external_ref', () => {
+  const b = { external_ref: 'imp:1', promoter_name: 'S Lee', promoter_email: 'new@x.com', venue_name: 'good room', city: null };
+  const o = D.linkBooking(b, { id: 'c', kind: 'person', display_name: 'Sam Lee', company: null, email: null }, CT[4]);
+  assert.equal(o.external_ref, 'imp:1'); assert.equal(o.promoter_name, 'Sam Lee'); assert.equal(o.promoter_email, 'new@x.com');
+  assert.equal(o.venue_name, 'Good Room'); assert.equal(o.city, 'Brooklyn'); assert.equal(o.venue_contact_id, 'good');
+  assert.deepEqual(D.linkBooking(b, null, null), b);
+});
+test('venueContact carries public details only; waited reads in plain units', () => {
+  const v = D.venueContact({ id: 'cw1', display_name: 'BASEMENT', address: '52-19 Flushing Ave', capacity: 1500, ra_url: 'https://ra.co/clubs/165976' });
+  assert.equal(v.notes, 'Capacity 1,500 · https://ra.co/clubs/165976'); assert.equal(v.email, undefined); assert.equal(v.cw_venue_id, 'cw1');
+  assert.equal(D.waited('2026-01-01T00:00:00Z', '2026-01-01T00:30:00Z'), '30 min'); assert.equal(D.waited('2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), '24 h'); assert.equal(D.waited('2026-01-01T00:00:00Z', '2026-01-04T00:00:00Z'), '3 d');
+});

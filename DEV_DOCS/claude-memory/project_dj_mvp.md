@@ -20,5 +20,7 @@ Round 2 same day (284-285): every change logged in dj_activity with required rea
 
 Rounds 3-7 same day (286-293, all live): money filters + export picker, own iCal overlay, gig-date rule (all a gig's money on its date), live updates, no fee + reason, social links + people tagged (290), editor order People/Social/Costs/Invoices/Payments/Files/History. First Come With → artist payment confirmed live (KB-0001/0002). Keith: "this version is basically ready". Next: Resend SMTP, Kristen's first use, then radio search tool. DJ migrations 288/289 were renumbered 292/293 at the close (another session on the same desktop took those numbers); db.py now refuses reused numbers.
 
+Round 8 same day (295-296): Keith wants USER NOTES treated as priority entries with response-time KPIs (24 h starting goal was Claude's pick); import auto/manual matches contacts; public venue list autofills contacts for every artist. Open: is it OK to show 1163 Putnam, ONE 77 and Green Room (195 Morgan) to artists?
+
 **Why:** stay focused; don't drift back to Come With internal tooling unprompted.
 **How to apply:** prioritise in that order; build for an outside DJ (owner-only data, no admin assumptions). Auth email cap (2/hr) blocks scaling until Resend SMTP is set — see [[project-supabase-auth-email-cap]].

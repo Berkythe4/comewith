@@ -1202,6 +1202,17 @@ table.inv-lines .c-act  { width: 42px; }
 .notes-count { opacity: 0.6; font-variant-numeric: tabular-nums; margin-left: 5px; }
 /* pre-wrap: a note typed across several lines reads that way instead of as one blob */
 .note-text { white-space: pre-wrap; max-width: 460px; line-height: 1.4; }
+/* User notes (295): from the artist tool. Priority, so they sit first and carry their clock. */
+tr.note-user td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+.note-user-tag { background: var(--red); color: #fff; font-size: .62rem; letter-spacing: .06em; padding: 1px 7px; margin-right: 6px; text-decoration: none; display: inline-block; }
+.note-clock { font-size: .72rem; color: var(--mid); margin-top: 4px; }
+.note-clock.wait { color: var(--amber); } .note-clock.late { color: var(--red); font-weight: 700; }
+.note-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.note-kpis > div { border: 1px solid var(--border-strong); padding: 11px 13px; }
+.note-kpis b { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; margin: 3px 0; }
+.note-kpis span { font-size: .72rem; color: var(--mid); }
+.note-reply { border-left: 2px solid var(--border-strong); padding: 3px 0 3px 10px; margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-reply.user { border-left-color: var(--red); }
 tr.note-done .note-text { text-decoration: line-through; color: var(--mid); }
 .badge-type-bug { background: rgba(232,74,134,0.16); color: #ff9ec4; }
 .badge-type-enhancement { background: var(--blue-bg); color: var(--blue); }
@@ -1991,11 +2002,17 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
       </div>
 
       <div class="panel" id="panel-notes">
+        <div id="notesKpis"></div>
         <div class="notes-filter">
           <button data-notes-filter="open" data-label="Open" class="active">Open</button>
           <button data-notes-filter="done" data-label="Done">Done</button>
           <button data-notes-filter="all" data-label="All">All</button>
           <input class="modal-input" id="notesSearch" placeholder="Search note / page / person…" autocomplete="off" style="margin-left:10px;max-width:250px;">
+          <select class="hub-status-sel" id="notesFromFilter" style="max-width:190px;" title="Who the note came from">
+            <option value="">Users + team</option>
+            <option value="user">User notes only</option>
+            <option value="team">Team notes only</option>
+          </select>
           <select class="hub-status-sel" id="notesTypeFilter" style="max-width:150px;">
             <option value="">Any type</option>
             <option value="bug">bug</option>
@@ -6544,7 +6561,7 @@ const KPI_ORDER = [
   'instagram.followers.comewith', 'instagram.followers.danceinfusion', 'instagram.followers.berky', 'instagram.followers', 'instagram.saves_shares', 'tiktok.followers',
   'radio.listeners', 'radio.episode_visits', 'radio.playlists_saved',
   'radio.yt_avg_views', 'radio.yt_views_total', 'radio.yt_engagement', 'radio.sc_plays',
-  'site.visitors_30d', 'site.views_30d', 'site.clicks_30d',
+  'site.visitors_30d', 'site.views_30d', 'site.clicks_30d', 'site.user_note_response_hrs',
   'youtube.avg_views', 'youtube.engagement_rate', 'youtube.days_since_upload',
   'youtube.subscribers', 'youtube.total_views', 'youtube.total_likes', 'youtube.videos', 'youtube.watch_hours',
   'parties.sell_through', 'parties.net_pl', 'parties.net_pl_total', 'parties.presale_velocity',
@@ -6583,6 +6600,7 @@ const METRIC_SOURCE = {
   'radio.sc_plays': 'SOUNDCLOUD API — plays of the finished mixes on live episodes, refreshed by "↻ Mix plays" on this screen. Blank until that’s run; SoundCloud has no webhook, so it never updates on its own.',
   'site.visitors_30d': 'LIVE — distinct per-tab sessions on pageviews in site_events over 30 days. Cookie-less, so one person on a phone and a laptop counts twice; bots, previews and localhost are never recorded.',
   'site.views_30d': 'LIVE — pageviews logged by the site beacon over the last 30 days, across the public pages only.',
+  'site.user_note_response_hrs': 'LIVE — median hours from a user logging a note in the artist tool to the first thing they can see from us (a reply, or the note marked done), last 90 days. Notes still waiting are on the Notes page, not in this number. Blank until a user note has been answered.',
   'site.clicks_30d': 'LIVE — clicks on links and tagged buttons over 30 days, mostly outbound (tickets, SoundCloud, socials).',
   'parties.sell_through': 'LIVE — average of tickets sold ÷ venue capacity across COMPLETED events with series "Come With Parties". Events still upcoming are excluded.',
   'parties.net_pl': 'LIVE — average net P&L per completed party: tickets + other income + donations + sponsor cash − expenses.',
@@ -7668,6 +7686,7 @@ async function submitLogEvent() {
 // ---- Feedback log (Phase 13 — Part C) ----
 let notesFilter = 'open';
 let notesWho = '';   // '' anyone · 'me' · 'none' unassigned · <profile id>
+let notesFrom = '';  // '' all · 'user' from the artist tool · 'team'
 let notesType = '';  // '' any · 'bug' · 'enhancement' · 'idea'
 let notesQ = '';     // free-text search, lower-cased
 let _notesRows = []; // the last full fetch, UNFILTERED — every filter reads from here
@@ -7760,6 +7779,7 @@ async function notesLoadTaskLinks(ids) {
 // counts, which have to answer "how many WOULD Done show" while Open is active.
 function notesMatches(r, ignoreStatus) {
   if (!ignoreStatus && notesFilter !== 'all' && r.status !== notesFilter) return false;
+  if (notesFrom && (r.origin || 'team') !== notesFrom) return false;
   if (notesType && r.type !== notesType) return false;
   if (notesWho === 'me') { if (r.assigned_to !== ME.id) return false; }
   else if (notesWho === 'none') { if (r.assigned_to) return false; }
@@ -7818,6 +7838,63 @@ function notesRepaint() {
   setPanelState('notes', 'hidden');
 }
 
+// ---- User notes (295) ----
+// "Needs us" = never answered, or the user wrote back after our last reply.
+const noteLast = (r) => (r.feedback_replies || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).pop() || null;
+function noteNeedsUs(r) {
+  if (r.origin !== 'user' || r.status !== 'open') return false;
+  const last = noteLast(r);
+  return !r.first_response_at || !!(last && !last.by_team);
+}
+function noteWaitFrom(r) { const last = noteLast(r); return new Date(r.first_response_at && last ? last.created_at : r.created_at); }
+const noteRank = (r) => noteNeedsUs(r) ? 0 : (r.origin === 'user' && r.status === 'open') ? 1 : 2;
+function noteSpan(from, to) {
+  const m = Math.max(0, Math.round((new Date(to || Date.now()) - new Date(from)) / 60000));
+  return m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d';
+}
+function noteClock(r) {
+  if (r.origin !== 'user') return '';
+  if (noteNeedsUs(r)) {
+    const from = noteWaitFrom(r), late = Date.now() - from > 864e5;
+    return `<div class="note-clock ${late ? 'late' : 'wait'}">${r.first_response_at ? 'Wrote back' : 'Waiting'} ${noteSpan(from)}${late ? ' — over 24 h' : ''}</div>`;
+  }
+  return r.first_response_at ? `<div class="note-clock">Answered in ${noteSpan(r.created_at, r.first_response_at)}${r.resolved_at ? ' · done in ' + noteSpan(r.created_at, r.resolved_at) : ''}</div>` : '';
+}
+// The numbers come from v_user_note_kpis, the same view the Strategy board reads. A blank is "—", never 0.
+async function notesLoadKpis() {
+  const el = $('notesKpis'); if (!el) return;
+  const { data: k, error } = await sb.from('v_user_note_kpis').select('*').maybeSingle();
+  if (error || !k) { el.innerHTML = `<p class="muted">Could not load response times${error ? ': ' + escapeHtml(error.message) : ''}</p>`; return; }
+  const h = (v) => v == null ? '—' : v < 1 ? Math.round(v * 60) + ' min' : v < 48 ? Number(v) + ' h' : (v / 24).toFixed(1) + ' d';
+  const t = (label, val, sub, color) => `<div><span>${label}</span><b${color ? ` style="color:${color}"` : ''}>${val}</b><span>${sub}</span></div>`;
+  el.innerHTML = `<div class="note-kpis">
+    ${t('User notes not answered yet', k.waiting, k.waiting ? `oldest ${noteSpan(k.oldest_waiting_at)}${k.overdue_24h ? ` · ${k.overdue_24h} over 24 h` : ''}` : 'nobody is waiting', k.overdue_24h ? 'var(--red)' : k.waiting ? 'var(--amber)' : '')}
+    ${t('Time to first response', h(k.median_first_response_hrs), `median of ${k.answered} answered · goal under 24 h`)}
+    ${t('Answered within 24 h', k.within_24h_pct == null ? '—' : Number(k.within_24h_pct) + '%', 'unanswered past 24 h counts as a miss')}
+    ${t('Time to done', h(k.median_resolve_hrs), `median of ${k.resolved} closed · ${k.notes_90d} user notes in 90 days`)}</div>`;
+}
+// Reply to a user. They see it in their Notes tab; the first reply stops the response clock (in the database).
+async function openNoteReply(id) {
+  const [{ data: n, error }, { data: rs, error: re }] = await Promise.all([
+    sb.from('feedback_log').select('id, type, note, page, status, created_at, created_by, first_response_at').eq('id', id).single(),
+    sb.from('feedback_replies').select('id, by_team, body, author_id, created_at').eq('note_id', id).order('created_at')]);
+  if (error || re || !n) { toast('Note not found: ' + ((error || re)?.message || ''), 'err'); return; }
+  await notesTeam(); await notesLearnPeople([n.created_by, ...(rs || []).map(r => r.author_id)]);
+  openKpi('User note', `${notesPersonName(n.created_by)} · ${n.type} · ${n.page || ''} · ${noteSpan(n.created_at)} ago`, `
+    <div class="note-reply user">${escapeHtml(n.note)}</div>
+    ${(rs || []).map(r => `<div class="note-reply${r.by_team ? '' : ' user'}"><span class="muted">${escapeHtml(notesPersonName(r.author_id) || 'Come With')} · ${escapeHtml(fmtDate(r.created_at))}</span><br>${escapeHtml(r.body)}</div>`).join('')}
+    <div class="modal-form-row"><label class="modal-label">Your reply — they will see this, with your first name</label><textarea class="modal-textarea" name="reply" rows="4" maxlength="4000"></textarea></div>
+    <div class="modal-form-row"><label class="modal-label" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="note_done"${n.status === 'done' ? ' checked disabled' : ''}> Mark done (they see “Done”)</label></div>`,
+    async () => {
+      const body = kpiVal('reply'), cb = $('kpiModalBody').querySelector('[name="note_done"]'), done = cb.checked && !cb.disabled;
+      if (!body && !done) throw new Error('Write a reply, or mark it done');
+      if (body) { const { error: e1 } = await sb.from('feedback_replies').insert({ note_id: id, body, author_id: ME.id }); if (e1) throw e1; }
+      if (done) { const { error: e2 } = await sb.from('feedback_log').update({ status: 'done' }).eq('id', id); if (e2) throw e2; }
+      closeKpi(); toast(body ? 'Reply sent' : 'Marked done', 'ok');
+      if (document.querySelector('#panel-notes.active')) loadTab('notes');
+    }, 'Send');
+}
+
 queries.notes = async () => {
   await notesTeam();          // names must resolve before the rows render
   notesFillWhoFilter();
@@ -7825,9 +7902,12 @@ queries.notes = async () => {
   // shape LEARNINGS §18 is about — and since every filter is now applied here in
   // the browser, a truncated fetch would have quietly shrunk the counts too.
   const res = await sbAll(() => sb.from('feedback_log')
-    .select('id, created_at, type, note, status, page, created_by, assigned_to'), 'id');
+    .select('id, created_at, type, note, status, page, created_by, assigned_to, origin, first_response_at, resolved_at, feedback_replies(by_team, created_at)'), 'id');
   if (res.error) return res;
-  _notesRows = (res.data || []).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  // User notes are priority entries: waiting on us first (longest wait on top), then other open ones, then the rest.
+  _notesRows = (res.data || []).sort((a, b) => noteRank(a) - noteRank(b)
+    || (noteNeedsUs(a) ? noteWaitFrom(a) - noteWaitFrom(b) : new Date(b.created_at) - new Date(a.created_at)));
+  notesLoadKpis();
   await notesLearnPeople(_notesRows.flatMap(r => [r.created_by, r.assigned_to]));
   await notesLoadTaskLinks(_notesRows.map(r => r.id));
   notesFillPageList();
@@ -7848,15 +7928,17 @@ renderers.notes = (rows) => {
     const taskChip = task
       ? ` <a href="#" class="role-chip" data-note-gototask="${escapeHtml(task.id)}" style="background:${wsPillarColor('site')};color:#fff;font-size:.6rem;text-decoration:none;" title="Open the task this note became">→ task · ${escapeHtml(task.status)}</a>`
       : '';
-    return `<tr class="${done ? 'note-done' : ''}">
+    const user = r.origin === 'user', nRep = (r.feedback_replies || []).length;
+    return `<tr class="${done ? 'note-done' : ''}${user ? ' note-user' : ''}">
       <td><input type="checkbox" class="note-done-cb" data-id="${escapeHtml(r.id)}"${done ? ' checked' : ''}></td>
       <td><span class="badge badge-type-${escapeHtml(r.type)}">${escapeHtml(r.type)}</span></td>
-      <td class="note-text">${escapeHtml(r.note)}${taskChip}</td>
+      <td class="note-text">${user ? '<span class="note-user-tag">USER</span>' : ''}${escapeHtml(r.note)}${taskChip}${noteClock(r)}</td>
       <td>${author ? escapeHtml(author) : muted}</td>
       <td>${notesAssignSelect(r.id, r.assigned_to || '', r.note)}</td>
       <td>${escapeHtml(r.page || '') || muted}</td>
       <td>${escapeHtml(fmtDate(r.created_at))}</td>
-      <td style="white-space:nowrap;">
+      <td style="white-space:nowrap;">${user ? `
+        <button class="hub-mini" data-note-reply="${escapeHtml(r.id)}" title="Read the thread and reply to the user">💬 Reply${nRep ? ' ' + nRep : ''}</button>` : ''}
         <button class="hub-mini" data-note-edit="${escapeHtml(r.id)}" title="Edit this note">✎</button>${task ? '' : `
         <button class="hub-mini" data-note-task="${escapeHtml(r.id)}" title="Create a task from this note — the note closes when the task is made">⇢ Task</button>`}
         <button class="hub-mini" data-note-del="${escapeHtml(r.id)}" title="Delete this note permanently">🗑</button>
@@ -7899,6 +7981,7 @@ $('panel-notes').addEventListener('click', (e) => {
 $('panel-notes').addEventListener('change', (e) => {
   if (e.target.id === 'notesWhoFilter') notesWho = e.target.value;
   else if (e.target.id === 'notesTypeFilter') notesType = e.target.value;
+  else if (e.target.id === 'notesFromFilter') notesFrom = e.target.value;
   else return;
   notesRepaint();
 });
@@ -7955,8 +8038,9 @@ async function openEditNote(id) {
 // Convert a note into a task, then close the note. Deliberately reuses the
 // Calendar's task modal rather than growing a second task form that drifts.
 async function noteToTask(id) {
-  const { data: n, error } = await sb.from('feedback_log').select('id, type, note, page').eq('id', id).single();
+  const { data: n, error } = await sb.from('feedback_log').select('id, type, note, page, origin').eq('id', id).single();
   if (error || !n) { toast('Note not found: ' + (error?.message || ''), 'err'); return; }
+  const isUser = n.origin === 'user';   // the user would read a closed note as "fixed" before any work is done
   const oneLine = n.note.replace(/\s+/g, ' ').trim();
   const title = oneLine.length > 90 ? oneLine.slice(0, 89) + '…' : oneLine;
   // Only repeat the body when the title had to be cut — otherwise it's an echo.
@@ -7966,7 +8050,7 @@ async function noteToTask(id) {
   ].filter(Boolean).join('\n\n');
   await calAddTask({
     heading: 'Convert note to task',
-    sub: 'Creating the task closes the note',
+    sub: isUser ? 'The user’s note stays open until you mark it done' : 'Creating the task closes the note', keepNote: isUser,
     title, description,
     pillar: 'site', source: 'note', feedback_note_id: n.id,
     onCreated: () => loadTab('notes'),
@@ -7981,6 +8065,7 @@ async function deleteNote(id) {
   const r = _notesRows.find(x => x.id === id);
   const task = _notesTasks.get(id);
   const preview = (r?.note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (r?.origin === 'user' && !confirm('This is a USER note. Deleting it removes it from their Notes too, and from the response times. To close it, tick Done instead.\n\nDelete it anyway?')) return;
   if (!confirm(`Delete this note permanently?\n\n${preview}\n\nThis cannot be undone.`
     + (task ? `\n\nThe task it became ("${task.title}") is kept — it just loses the link back here.` : ''))) return;
   const { error } = await sb.from('feedback_log').delete().eq('id', id);
@@ -7994,6 +8079,8 @@ async function deleteNote(id) {
 
 // Row actions: edit · convert · delete · jump to the task a note became.
 $('panel-notes').addEventListener('click', (e) => {
+  const rp = e.target.closest('[data-note-reply]');
+  if (rp) { e.preventDefault(); openNoteReply(rp.dataset.noteReply); return; }
   const ed = e.target.closest('[data-note-edit]');
   if (ed) { e.preventDefault(); openEditNote(ed.dataset.noteEdit); return; }
   const tk = e.target.closest('[data-note-task]');
@@ -8016,6 +8103,7 @@ document.querySelector('main.main').addEventListener('change', async (e) => {
   if (error) { cb.checked = !cb.checked; toast('Update failed: ' + error.message, 'err'); return; }
   cb.closest('tr')?.classList.toggle('note-done', cb.checked);
   const row = _notesRows.find(x => x.id === id); if (row) row.status = status;
+  if (row?.origin === 'user') { loadTab('notes'); return; }   // its clock is stamped by the database
   notesRepaint();   // counts move, and the row may no longer match the filter
 });
 
@@ -26283,12 +26371,12 @@ async function calAddTask(pre = {}) {
       if (asg) { const r = await sb.from('task_assignments').insert({ task_id: data.id, actor_id: asg, role: 'doer' }); if (r.error) throw r.error; }
       // The note closes only once the task genuinely exists. If this half fails
       // the task still stands and the note stays open — visibly, not silently.
-      if (pre.feedback_note_id) {
+      if (pre.feedback_note_id && !pre.keepNote) {
         const { error: ne } = await sb.from('feedback_log').update({ status: 'done' }).eq('id', pre.feedback_note_id);
         if (ne) toast('Task created, but the note stayed open: ' + ne.message, 'err');
       }
       closeKpi();
-      toast(t.milestone ? 'Milestone added' : (pre.feedback_note_id ? 'Task created — note closed' : 'Task added'), 'ok');
+      toast(t.milestone ? 'Milestone added' : (pre.keepNote ? 'Task created — the user’s note stays open' : pre.feedback_note_id ? 'Task created — note closed' : 'Task added'), 'ok');
       if (pre.onCreated) await pre.onCreated(); else await loadCalendar();
     }, 'Add');
 }
@@ -26638,7 +26726,7 @@ const CHAT_POLL_MS = 45000;
 // to jump to the thing; check it off when handled. This is the connective tissue
 // that lets Keith + Janelle work without meetings.
 const NOTIF = { list: [], open: false, sub: null, timer: null, pushOn: false };
-const NOTIF_ICON = { feedback_request: '👀', draft_request: '📝', assigned: '📌', mention: '💬', approved: '✅', fyi: '🔔' };
+const NOTIF_ICON = { feedback_request: '👀', draft_request: '📝', assigned: '📌', mention: '💬', approved: '✅', fyi: '🔔', user_note: '🗒' };
 // Web-push is OPT-IN and OFF by default. Public VAPID key (safe to expose).
 const NOTIF_VAPID = 'BDFHyz0Gw30sT2kouWe0vcqFKabkVpRUJCpMuSPTI2WcDulngS66vcr_FKl8J67n7Pfkm31bhV3n1Ze0njCadYQ';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -26735,6 +26823,7 @@ async function notifGoto(n) {
   } else if (n.subject_type === 'event' && n.subject_id) { openEventHubTab(n.subject_id); }
   else if (n.subject_type === 'station' && n.subject_id) { activateTab('ra-market'); }
   else if (n.subject_type === 'task' && n.subject_id) { openEditTask(n.subject_id, () => {}); }
+  else if (n.subject_type === 'note' && n.subject_id) { activateTab('notes'); if (n.kind === 'user_note') openNoteReply(n.subject_id); }
 }
 document.addEventListener('click', async (e) => {
   if (e.target.closest('#notifBtn')) { notifToggle(); return; }

@@ -531,3 +531,95 @@ export function rangePL(bookings, payments, costs, from, to, gigIds) {
   byGig.sort((x, y) => String(y.b.event_date).localeCompare(String(x.b.event_date)));
   return { ...tot, businessCosts: tot.business, months, byGig };
 }
+
+// ---------------------------------------------------------------- import: match rows to contacts - 2026-12-21
+// Auto-match ONLY on something that identifies: the same email, the same phone, or the same name with nothing that
+// contradicts it (two different emails, two different cities). Anything merely similar is a SUGGESTION a person picks:
+// a wrong link moves a gig's money and history onto somebody else.
+export const normName = (s) => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const phoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
+const lc = (s) => String(s || '').trim().toLowerCase();
+const NYC = new Set(['new york', 'new york city', 'nyc', 'ny', 'new york ny', 'manhattan', 'brooklyn', 'brooklyn ny', 'bk', 'queens', 'queens ny', 'bronx', 'the bronx', 'staten island', 'ridgewood', 'bushwick', 'williamsburg', 'long island city']);
+const cityKey = (c) => { const n = normName(c); return NYC.has(n) ? 'nyc' : n; };
+const cityOk = (a, b) => !cityKey(a) || !cityKey(b) || cityKey(a) === cityKey(b);
+// 0..1: shared letter pairs, or 0.8 when one name's words are all inside the other's ("Sam" / "Sam Lee").
+export function similarity(a, b) {
+  a = normName(a); b = normName(b); if (!a || !b) return 0; if (a === b) return 1;
+  const A = a.split(' '), B = b.split(' '), [s, l] = A.length <= B.length ? [A, B] : [B, A];
+  if (s.join('').length >= 3 && s.every((w) => l.includes(w))) return 0.8;
+  const pairs = (x) => { x = x.replace(/ /g, ''); const o = []; for (let i = 0; i < x.length - 1; i++) o.push(x.slice(i, i + 2)); return o; };
+  const p = pairs(a), q = pairs(b), n = p.length + q.length; let hit = 0;
+  for (const x of p) { const i = q.indexOf(x); if (i >= 0) { hit++; q.splice(i, 1); } }
+  return n ? (2 * hit) / n : 0;
+}
+const top = (list, score, min) => list.map((c) => ({ c, s: score(c) })).filter((x) => x.s >= min).sort((a, b) => b.s - a.s).slice(0, 4).map((x) => x.c.id);
+const only = (list) => (list.length === 1 ? list[0] : null);
+
+// p = { name, company, email, phone } -> { id, how } (auto) or { suggest: [ids] }
+export function matchPerson(p, contacts) {
+  const live = (contacts || []).filter((c) => !c.deleted_at && c.kind !== 'venue');
+  const label = p.name || p.company, n = normName(label);
+  const pick = (list) => only(list) || only(list.filter((c) => n && normName(c.display_name) === n));
+  const e = lc(p.email), ph = phoneKey(p.phone);
+  const byE = e ? live.filter((c) => lc(c.email) === e) : [];
+  if (pick(byE)) return { id: pick(byE).id, how: 'same email' };
+  const byP = ph ? live.filter((c) => phoneKey(c.phone) === ph) : [];
+  const clash = (c) => (e && c.email && lc(c.email) !== e) || (ph && phoneKey(c.phone) && phoneKey(c.phone) !== ph);
+  if (pick(byP) && !(e && pick(byP).email && lc(pick(byP).email) !== e)) return { id: pick(byP).id, how: 'same phone' };
+  const named = n ? live.filter((c) => normName(c.display_name) === n) : [];
+  const ok = named.filter((c) => !clash(c));
+  const co = normName(p.company);
+  const hit = named.length === 1 ? only(ok) : only(ok.filter((c) => co && normName(c.company) === co));
+  if (hit) return { id: hit.id, how: 'same name' };
+  const first = [...new Set([...byE, ...byP, ...named].map((c) => c.id))];
+  const like = top(live, (c) => Math.max(similarity(label, c.display_name), co && p.name ? 0.95 * similarity(p.company, c.display_name) : 0, co && c.company ? 0.9 * similarity(p.company, c.company) : 0), 0.6);
+  return { suggest: [...new Set([...first, ...like])].slice(0, 5) };
+}
+
+// v = { name, city }; dir = this name's row from Come With's public venue list, or null.
+export function matchVenue(v, contacts, dir) {
+  const live = (contacts || []).filter((c) => !c.deleted_at), venues = live.filter((c) => c.kind === 'venue'), n = normName(v.name);
+  const named = venues.filter((c) => normName(c.display_name) === n && cityOk(v.city, c.city));
+  if (only(named)) return { id: named[0].id, how: 'same name' };
+  if (dir) { const have = only(venues.filter((c) => c.cw_venue_id === dir.id)); if (have && cityOk(v.city, dir.city)) return { id: have.id, how: 'same venue' }; }
+  const suggest = [...new Set([...named.map((c) => c.id), ...live.filter((c) => normName(c.display_name) === n).map((c) => c.id), ...top(venues, (c) => similarity(v.name, c.display_name), 0.6)])].slice(0, 5);
+  if (dir && !named.length && cityOk(v.city, dir.city)) return { dir, how: 'venue list', suggest };
+  return { suggest, dirMaybe: dir || undefined };
+}
+
+// The distinct people and venues in the rows about to be imported. rows = indexes into ready[].
+// Rows are one person when they share an email, or (no email) a phone, or a name + company; a row with only a name
+// joins the one group that has that name, so "Sam Lee" with and without his email is one contact, not two.
+export function importParties(ready) {
+  const people = new Map(), venues = new Map(), loose = [];
+  const add = (map, key, base, i) => { const g = map.get(key) || map.set(key, { key, ...base, rows: [] }).get(key); g.rows.push(i); for (const k of Object.keys(base)) if (!g[k] && base[k]) g[k] = base[k]; return g; };
+  ready.forEach(({ booking: b }, i) => {
+    const p = { name: b.promoter_name, company: b.promoter_company, email: b.promoter_email, phone: b.promoter_phone };
+    if (p.email) add(people, 'e:' + lc(p.email), p, i);
+    else if (phoneKey(p.phone)) add(people, 'p:' + phoneKey(p.phone), p, i);
+    else if (p.name || p.company) loose.push([p, i]);
+    if (b.venue_name) add(venues, 'v:' + normName(b.venue_name) + '|' + cityKey(b.city), { name: b.venue_name, city: b.city }, i);
+  });
+  for (const [p, i] of loose) {
+    const n = normName(p.name || p.company), co = normName(p.company);
+    const same = [...people.values()].filter((g) => !g.key.startsWith('n:') && normName(g.name || g.company) === n && (!co || !g.company || normName(g.company) === co));
+    if (same.length === 1) add(people, same[0].key, p, i); else add(people, 'n:' + n + '|' + (p.name ? co : ''), p, i);
+  }
+  return { people: [...people.values()], venues: [...venues.values()] };
+}
+export const personContact = (g) => ({ kind: g.name || !g.company ? 'person' : 'company', display_name: g.name || g.company || g.email || g.phone, company: g.name ? g.company || null : null, email: g.email ? lc(g.email) : null, phone: g.phone || null, roles: ['promoter'] });
+// A venue from the public list -> a contact row (what "autofill" writes, in the form, the pickers and the import).
+export const venueContact = (r) => ({ kind: 'venue', display_name: r.display_name, address: r.address || null, city: r.city || null, phone: r.phone || null, website: r.website || null, instagram: r.instagram || null, roles: ['venue'],
+  notes: [r.capacity ? `Capacity ${Number(r.capacity).toLocaleString('en-US')}` : '', r.ra_url || ''].filter(Boolean).join(' · ') || null, cw_venue_id: r.id });
+// The booking's link + the name snapshot it prints. The sheet's own value stays wherever the contact has a blank.
+export function linkBooking(b, person, venue) {
+  const o = { ...b };
+  if (person) Object.assign(o, { contact_id: person.id, promoter_name: person.kind === 'person' ? person.display_name : b.promoter_name, promoter_company: (person.kind === 'person' ? person.company : person.display_name) || b.promoter_company, promoter_email: person.email || b.promoter_email, promoter_phone: person.phone || b.promoter_phone });
+  if (venue) Object.assign(o, { venue_contact_id: venue.id, venue_name: venue.display_name, city: b.city || venue.city || null });
+  return o;
+}
+// "3 h" / "2 d" - how long a note waited.
+export function waited(from, to) {
+  const m = Math.max(0, Math.round((new Date(to || Date.now()) - new Date(from)) / 60000));
+  return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
+}

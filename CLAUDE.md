@@ -523,6 +523,15 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **Artist invoices use invoice-doc's renderer, not a copy.** `dj-invoice/shared.txt` lists `invoice-doc/template.ts`
   + `pdf.ts`; `deploy_edge_function.py` ships them. Change the template there and redeploy BOTH functions.
   Sent "<Artist> via Come With" from FROM_EMAIL, reply-to the artist. Sending is the artist's action, never ours.
+- **User notes are the dashboard's Notes, from the artist side (295).** Same `feedback_log`, `origin='user'`; artists reach only
+  their own, only through `dj_note_*` / `dj_my_notes()` - never loosen `feedback_log` RLS. They are priority: listed first. RESPONSE
+  = a team reply or Done, stamped by trigger. `v_user_note_kpis` is the only definition of the numbers (page + Strategy board).
+  A user note made into a task stays open until someone ticks Done. §163.
+- **Import links rows to contacts by `matchPerson` / `matchVenue` (assets/dj-bookings.js)**: same email, phone or exact name =
+  automatic; similar = the artist picks. Never auto-apply a similar name.
+- **Every artist can search the public venue list: `dj_public_venues()` (296).** Public = `source='scene'`, an `ra_id`, or
+  `venues.public_listing`; never TBA rows, never `contact_*` / notes (a venue's published number is `public_phone`). New rooms get
+  their details from `scripts/enrich_venues_public.py --write` (dry by default, fills blanks only).
 - **The calendar is a one-way ICS feed (`dj-calendar?t=<calendar_token>`)**: status, event, venue, times, contact name
   only - never fees, emails, phones or notes. Rotating the token kills the old link.
 - **The "Book me" form** goes through `dj-booking-request` (no JWT, service role): unknown, private and closed
