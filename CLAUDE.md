@@ -150,6 +150,12 @@ Four Come-With-specific rules on top of whichever variant you run:
   be" says nothing about it. **Every migration that creates a table or view adds it to
   one of those lists in the same commit.** Grep the sweep's output for your new object
   before believing the summary line. LEARNINGS §58.
+- **A new reporting view must be gated for SIGNED-IN users too (298).** Views run as their owner and 013 grants them to
+  `authenticated`, and a radio listener or a DJ IS `authenticated`: until 2026-12-23 any free signup could read the P&L, cash,
+  capital and 1099s, and anon could WRITE through `v_public_artists` / `v_public_link_pages` / `v_public_survey`. Every
+  internal view ends `where public.internal_reader()` (or is `security_invoker = true`), and no view keeps
+  insert/update/delete for anon or authenticated. `create or replace view` DROPS the gate unless you retype it. Run
+  `python scripts/check_signed_in_exposure.py` with the two anon scripts, every close; `--with <migration>` tries one first.
 - **`revoke ... from anon` on a FUNCTION is a no-op.** Postgres grants `EXECUTE` on a
   new function to **`PUBLIC`**, and `anon` inherits it — revoking from `anon` removes a
   grant it never separately held, and the function stays wide open. Always
