@@ -5463,7 +5463,7 @@ const queries = {
   },
 
   equipment: () => sb.from('equipment_inventory')
-    .select('id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, current_value, purchase_date, notes')
+    .select('id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, current_value, purchase_date, notes, receipt_path')
     .is('deleted_at', null)
     .order('serial_number', { ascending: true, nullsFirst: false })
     .limit(500),
@@ -5787,6 +5787,7 @@ async function openEditEquipment(id, opts = {}) {
       <div><label class="modal-label">Purchase date</label><input class="modal-input" type="date" name="purchase_date" value="${escapeHtml(r?.purchase_date || '')}"></div>
     </div>
     <div class="modal-form-row"><label class="modal-label">Notes</label><textarea class="modal-textarea" name="notes" rows="2">${escapeHtml(r?.notes || '')}</textarea></div>
+    ${r?.receipt_path ? `<div class="modal-form-row"><button type="button" class="hub-mini" id="equipReceiptBtn">📎 View purchase document</button></div>` : ''}
     ${bundleHTML}
     ${id ? `<div class="kpi-section-h">Event usage history</div><div id="equipUsage"><span class="li-sub">Loading…</span></div>
     <div style="margin-top:14px;"><button type="button" class="hub-mini danger" id="equipArchiveBtn">Archive item</button></div>` : ''}`,
@@ -5794,6 +5795,11 @@ async function openEditEquipment(id, opts = {}) {
   if (id) {
     loadEquipUsage(id);
     $('kpiModalBody').querySelector('#equipArchiveBtn')?.addEventListener('click', () => archiveEquipment(id));
+    $('kpiModalBody').querySelector('#equipReceiptBtn')?.addEventListener('click', async () => {
+      const { data, error } = await sb.storage.from('receipts').createSignedUrl(r.receipt_path, 3600);
+      if (error) { toast('Link failed: ' + error.message, 'err'); return; }
+      window.open(data.signedUrl, '_blank');
+    });
   }
 }
 async function loadEquipUsage(id) {
@@ -5807,7 +5813,7 @@ async function loadEquipUsage(id) {
     <div class="li-sub">${u.event?.event_date ? escapeHtml(fmtDate(u.event.event_date)) : ''}${u.purpose ? ' · ' + escapeHtml(u.purpose) : ''}</div></div>
     <div class="li-amt">${u.revenue_attributed != null ? money(u.revenue_attributed) : ''}</div></div>`).join('');
 }
-async function submitEquipment(id, syncBundle) {
+async function submitEquipment(id, syncMode) {
   const v = (f) => kpiVal(f);
   const name = v('name'); if (!name) throw new Error('Name is required');
   const numOrNull = (f) => { const x = v(f); return x === '' ? null : Number(x); };
@@ -12125,7 +12131,8 @@ async function submitAssignTask(taskId) {
 // ===== Multi-select equipment assign — tick several, set purpose/dates once =====
 const addEquip = { selected: new Set() };
 async function hubAddEquipment() {
-  const { data: inv } = await sb.from('equipment_inventory').select('id, name, category, status').is('deleted_at', null).order('name');
+  // Only gear we hold: stolen/retired and wishlist items are never assignable.
+  const { data: inv } = await sb.from('equipment_inventory').select('id, name, category, status, serial_number').is('deleted_at', null).not('status', 'in', '(retired,wishlist)').order('name');
   addEquip.selected = new Set();
   openKpi('Assign equipment', 'Tick several items — set purpose + dates once for the batch', `
     <div style="display:flex;gap:8px;margin-bottom:8px;">
@@ -12153,7 +12160,7 @@ async function hubAddEquipment() {
     const rows = (inv || []).filter(e => (!cat || (e.category || '') === cat) && (!f || e.name.toLowerCase().includes(f) || (e.category || '').toLowerCase().includes(f)))
       .map(e => `<div class="pick-row${addEquip.selected.has(e.id) ? ' on' : ''}" data-pick="${escapeHtml(e.id)}">
         <span class="pick-check">✓</span>
-        <span>${escapeHtml(e.name)}<span class="pick-sub"> ${escapeHtml(e.category || e.status || '')}</span></span>
+        <span>${escapeHtml(e.name)}<span class="pick-sub"> ${escapeHtml([e.category, e.serial_number, e.status !== 'available' ? (e.status === 'rented' ? '⚠ out on rental' : '⚠ ' + e.status) : ''].filter(Boolean).join(' · '))}</span></span>
       </div>`).join('');
     listEl.innerHTML = rows || '<div class="hub-empty">No matches.</div>';
   };
