@@ -207,7 +207,13 @@ preview — no build step required.
 
 ---
 
-## Current state — reconciled 2026-12-21 (DJ TOOL: money, contractor bills, costs/P&L, invoices, lineup sync)
+## Current state — reconciled 2026-12-23 (equipment, privacy, financial access)
+
+- ✅ 297-304: inventory true after the 8/16 theft; reporting views gated for signed-in users (§164); financial access per person
+  (§165); equipment assigned by kind with what the rig needs (§166); load out / load in, damage reports, mass update (§167).
+- ⏳ Next is unchanged: Resend SMTP, Kristen's first use, radio search tool for DJs.
+
+## Earlier — reconciled 2026-12-21 (DJ TOOL: money, contractor bills, costs/P&L, invoices, lineup sync)
 
 - ✅ 275-283 DJ TOOL parity pass: venue contacts + optional set/show times; bill Come With as a contractor (one Contractors
   expense per invoice, §154); paid = paid TO the artist and only once they confirm (§153); costs + P&L + net per gig;
@@ -2131,3 +2137,10 @@ Control Center rows show weekday + assignees; the calendar's Social layer is on 
 
 **Done - user notes + response KPIs (295), import matching, public venue list (296).** LEARNINGS §163.
 **Next.** Resend SMTP, Kristen's first use, radio search tool. **Backlog:** venues outside our list (other cities).
+
+### 2026-12-23 (desktop, equipment + privacy)
+
+**Done - 297-304.** Equipment after the theft, signed-in exposure closed, financial access per person, assign by kind of gear,
+load out / load in, damage reports, mass update. LEARNINGS §164-167.
+**Backlog.** Rent-to-own contracts (Keith -> Come With -> customer); photos on damage reports; gear serial numbers and prices;
+drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project keys if Henry's machine no longer needs them.

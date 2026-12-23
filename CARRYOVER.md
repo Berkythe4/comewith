@@ -1,3 +1,41 @@
+# Carryover - 2026-12-23 equipment after the theft, privacy gaps closed, who sees money (DESKTOP, Full close)
+
+Everything on `master`, deployed; nothing parked. Migrations **297-304** (repo = prod = 304). LEARNINGS ends at **§167**.
+post_apply no FAIL; five financial views anon 401; anon sweep clean; signed-in sweep PASS (DJ, listener, anon, staff with no financials).
+
+## This session shipped
+- **Inventory made true (297 + data):** all 10 items on the loss schedule marked stolen; the B&H replacement gear added
+  ($18,330.03 = the five charges, to the cent), quote stored privately and linked to items and expenses. DJM-A9, CDJ Unit F and
+  their cases are out to Martin (rent to own). KRK sub in maintenance. CDJ wishlist = 1 more.
+- **Privacy (298):** any signed-in account could read the P&L, cash, capital and 1099s; anyone could WRITE through three public
+  views. Closed. New `scripts/check_signed_in_exposure.py`, run every close. §164.
+- **Who sees money (299):** `profiles.financial_access`. Janelle all, Henry none (Operations, no longer master_admin), Liz
+  deactivated. Radio, Best Nights and Scene Map are on for every staff role (300). §165.
+- **Assign equipment (300-301):** CDJs / Mixers / Speakers / Audio interface, each with its own cables, and "what this rig needs". §166.
+- **Equipment screens (302-304):** full grid, same filters on both, LOAD OUT (to the show) / LOAD IN (back home), damage reports
+  that stay on the event, update many at once. RainbowTuTu 12/31: stolen XDJ-AZ swapped for 3 CDJs + V10 (20 items). §167.
+
+## Open for Keith
+1. **Tonight's gear:** confirm Load out, then Load in after the show. The same rig goes to RainbowTuTu on 12/31.
+2. RainbowTuTu has **no speakers** assigned: does the venue have them, or add the Wave 8s?
+3. Check the 14 cables I put on file (W035-W048) really came with the new CDJs and mixers, and that Martin has Unit F's and the A9's.
+4. Day rates for the V10 and A9; serial numbers (task); most cables have no purchase price.
+5. **Henry's machine may hold the repo and `.env` keys**, which bypass 299. Decision task due 2027-01-14.
+6. Rent-to-own contract with Martin (task; Keith parked it): probably two, Keith -> Come With and Come With -> Martin.
+7. Photos on damage reports: offered, not built. Which USB the audio interface takes, and whether Sonic Links / digital coax are
+   ever needed, are unanswered; neither is counted as required beyond one USB.
+8. None of the new screens has been tested signed in by Claude, only in a browser harness on a copy of live data.
+
+## Carried forward from the DJ tool (round 8, 2026-12-21)
+1. No user note logged live yet (0 rows). Log one in the DJ tool, reply from dashboard Notes, check the bell and the clock.
+2. Can DJs see 1163 Putnam, ONE 77 and Green Room (195 Morgan)? Hidden until Keith says.
+3. RA disagrees with us on Althea's Hideaway, Circle Line Cruises, Pacha New York, TBA - Bushwick Rooftop. Left alone.
+4. The 24-hour response goal was Claude's pick: "Edit target" on the Strategy board changes it.
+5. New venues need `scripts/enrich_venues_public.py --write`; it is not automatic.
+**Next:** Resend SMTP, Kristen's first use, radio search tool.
+
+---
+
 # Carryover - 2026-12-21 DJ TOOL round 8 (user notes + response KPIs, import matching, venue list - DESKTOP, Standard close)
 
 Everything on `master`, deployed; nothing parked. Migrations **295-296** (repo = prod = 296). LEARNINGS ends at **§163**.
@@ -9,9 +47,7 @@ Everything on `master`, deployed; nothing parked. Migrations **295-296** (repo =
 
 **Open for Keith:** (1) three hand-added venues are NOT shown to artists until he says they are public: 1163 Putnam, ONE 77,
 Green Room (195 Morgan). (2) RA disagrees on four rooms, left alone: Althea's Hideaway, Circle Line Cruises, Pacha New York,
-TBA - Bushwick Rooftop. (3) **ACCESS GAP, old, not from today:** `v_kpi_dashboard` is not security_invoker, so ANY signed-in
-account (an artist, a radio listener) can read all 38 KPI values through the API - DI raised, party net P&L. Tested as Kristen. anon is
-blocked. Closing it needs a check of what Janelle / Liz still see and that `snapshot_kpis()` still runs. Waiting on Keith's OK. (4) First real user note + reply not yet done live.
+TBA - Bushwick Rooftop. (3) ~~ACCESS GAP on `v_kpi_dashboard`~~ **CLOSED 2026-12-23 by 298 + 299** (§164). (4) First real user note + reply not yet done live.
 **Next (unchanged):** Resend SMTP, Kristen's first use, radio search tool.
 
 ---

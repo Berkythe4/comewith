@@ -3654,3 +3654,45 @@ are pinned to their group as soon as they exist, so re-running an import that fa
 **"Public" for a venue is a claim about the source, not the row.** The venues table mixes public listings with places typed in
 for clients (one looks like a street address), so the artist list needs a public listing or a person's say-so, and never
 returns contact_* or notes. RA identity came from the EVENT we already held (event -> its venue id), not a name search.
+
+---
+
+## Section 164 — "Blocked for anon" said nothing about the people who signed in (298, 2026-12-23)
+
+Every sweep asked what the PUBLIC could read. But a view runs as its owner, 013 grants it to `authenticated`, and a radio
+listener's free signup IS `authenticated`: P&L, cash, capital and 1099s were one API call away, and three public views accepted
+writes from anyone. The DJ tool's own RLS was right; the hole was beside it. Now every internal view carries its own gate and
+`check_signed_in_exposure.py` reads as a DJ, a listener, anon and a staff member with no financials. Test the least-trusted person
+who can log in, not only the one who cannot. Finance reads were never logged, so past viewing cannot be ruled out.
+
+---
+
+## Section 165 — Who sees money is a fact about a person, not a role (299, 2026-12-23)
+
+Janelle is staff and a 5% stakeholder (sees everything, manages nobody); Henry runs operations (sees none, not even released
+events). No role ladder orders those two, so `profiles.financial_access` = all / released / none sits beside the role. Numbers
+inside operational records (fees, gear cost, quotes, guest spend) stay visible to ops on purpose: Keith's call. The gate binds the
+app, not the project: a machine holding `.env` keys is outside it.
+
+---
+
+## Section 166 — What gear is FOR is data; what a rig NEEDS is a rule (300-301, 2026-12-23)
+
+Search by name could never answer "everything for a CDJ". Tags (`used_with`, `part`, `pieces`, `signal_in`) say what a piece is for;
+`assets/gear-needs.js` turns the gear on an event into a list of what is short. Cables that belong to one unit are bundled to it;
+speaker power and XLRs are a counted pool. The rules came from Keith and the exceptions were physical: a single Wave 8 takes two
+XLRs, the KRK takes 1/4 inch. Adding a device can create a need, so filling repeats until a pass adds nothing. Hiding "wishlist"
+items hid cables that had been loaded at real events: check what a status is actually used for before filtering on it.
+
+---
+
+## Section 167 — Ask what the words mean before modelling them (302-304, 2026-12-23)
+
+I built three stages (loaded in, loaded out, returned) because "load in" means arriving at the venue in most of the trade. Keith's
+LOAD OUT is leaving for the show and LOAD IN is coming home: two. The old `loaded_at` ticks meant "loaded for the show", so 304
+copied them to load-out and retired the column rather than reinterpreting it in place.
+
+Also: damage is not a return (302 said it was; 303 fixed it). A report is its own row (`equipment_reports`), because a flag on the
+assignment vanishes when it is cleared or the item is removed. A mass update writes only ticked fields, so blank never means
+"clear" by accident, and counts the rows that came back, because RLS drops a refused row without an error. `TODAY()` is UTC and
+turns over at 7 PM in New York: during a show, use `localToday()`.

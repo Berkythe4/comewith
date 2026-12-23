@@ -22,7 +22,7 @@ first. Read the index, then open only the files you need.
 - **Memories record what was true when written.** If one names a file, function,
   column or flag, verify it still exists before acting on it.
 - **Never put a credential in a memory file** — this folder is in git now.
-  Snapshot date: 2026-08-15 (60 files, scanned clean).
+  Snapshot date: 2026-12-23 (scanned clean).
 
 ## Working from the laptop
 
