@@ -1909,10 +1909,12 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
         <div id="equipFilterBar" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;"></div>
         <input class="modal-input" id="equipSearch" placeholder="Search: cdj, mixer power, speakers, W035…" autocomplete="off" style="max-width:420px;margin-bottom:8px;">
         <div class="li-sub" id="equipSummary" style="margin-bottom:6px;"></div>
+        <div id="equipBulkBar"></div>
         <div class="row-count" id="count-equipment">—</div>
         <div id="state-equipment"></div>
         <table class="data-table" id="table-equipment" style="display:none;">
           <thead><tr>
+            <th><input type="checkbox" id="equipSelAll" aria-label="Select every item shown" style="width:16px;height:16px;margin:0;"></th>
             <th>Name</th>
             <th>Tag / serial</th>
             <th>Kind</th>
@@ -5665,6 +5667,7 @@ const EQUIP_STATES = {
   retired: ['Stolen / retired', r => r.status === 'retired'],
 };
 const eqMakeModel = (r) => (r.model || '').toLowerCase().startsWith((r.brand || '').toLowerCase()) ? (r.model || '') : [r.brand, r.model].filter(Boolean).join(' ');
+const equipPick = new Set();       // ticked rows, for updating many at once
 const equipState = (r) => EQUIP_STATES[equipView.state][1](r);
 function equipVisible(r) {
   return equipState(r) && (!equipSel.size || equipSel.has(r.category || '—')) && (!equipView.group || (r.used_with || []).includes(equipView.group)) && gearSearch(r, equipView.q);
@@ -5684,12 +5687,18 @@ function renderEquipmentTable() {
   const tbody = $('table-equipment').querySelector('tbody');
   const rows = equipmentRows.filter(equipVisible);
   // Pair listings are rental price lines for units already counted.
+  const dropped = pruneSelection(equipPick, rows), nSel = equipPick.size;
+  if (dropped) toast(`${dropped} item${dropped === 1 ? '' : 's'} unselected: hidden by your filter`, 'ok');
+  $('equipSelAll').checked = !!nSel && nSel === rows.length; $('equipSelAll').indeterminate = !!nSel && nSel < rows.length;
+  $('equipBulkBar').innerHTML = nSel ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;margin-bottom:8px;background:var(--green-bg);border:1px solid var(--border-strong);"><strong>${nSel} selected</strong>
+    <button type="button" class="hub-mini" data-equip-bulk="edit">✎ Update selected</button><button type="button" class="hub-mini" data-equip-bulk="clear">Clear</button></div>` : '';
   const real = rows.filter(r => r.part !== 'listing'), cost = real.reduce((t, r) => t + Number(r.purchase_price || 0), 0), noCost = real.filter(r => r.purchase_price == null).length;
   $('equipSummary').textContent = `Showing ${rows.length} · cost ${money(cost)}${noCost ? ` (${noCost} with no price on file)` : ''}`;
   tbody.innerHTML = rows.map(r => {
     const status = (r.status || 'available').toLowerCase(), w = equipView.where[r.id];
     const bm = eqMakeModel(r);
     return `<tr data-equip-id="${escapeHtml(r.id)}" style="cursor:pointer;">
+      <td data-equip-selcell><input type="checkbox" data-equip-sel="${escapeHtml(r.id)}" aria-label="Select ${escapeHtml(r.name || '')}"${equipPick.has(r.id) ? ' checked' : ''} style="width:16px;height:16px;margin:0;"></td>
       <td><strong>${escapeHtml(r.name || '')}</strong>${Number(r.pieces) > 1 ? ` <span class="li-sub">×${Number(r.pieces)}</span>` : ''}${r.receipt_path ? ' <span title="Purchase document on file">📎</span>' : ''}</td>
       <td>${escapeHtml(r.serial_number || '') || muted}</td>
       <td style="white-space:nowrap;">${escapeHtml(GEAR_PARTS[r.part] || r.category || '') || muted}</td>
@@ -5702,18 +5711,51 @@ function renderEquipmentTable() {
       <td class="num">${r.purchase_price != null ? money(r.purchase_price) : muted}</td>
       <td style="white-space:nowrap;">${escapeHtml(fmtDate(r.purchase_date) || '') || muted}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="11" class="muted" style="padding:14px;">No equipment matches this filter.</td></tr>`;
+  }).join('') || `<tr><td colspan="12" class="muted" style="padding:14px;">No equipment matches this filter.</td></tr>`;
 }
-// Where each item is: out (loaded and not back), else its next event, else its last.
+// ===== Update many at once (both equipment screens) =====
+// Only the ticked fields are written, so a blank box is never mistaken for "clear this".
+function eqBulkForm({ title, sub, fields, save }) {
+  openKpi(title, sub, `<div id="eqBulk"><div class="kpi-hint">Only the fields you tick are changed. Ticking a field and leaving it blank clears it.</div>
+    ${fields.map(f => `<div class="modal-form-row" data-bf="${f.k}"><label class="modal-label" style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" data-bfon style="width:auto;margin:0;"> ${escapeHtml(f.label)}</label>${f.html}</div>`).join('')}</div>`, async () => {
+    const patch = {};
+    for (const f of fields) {
+      const row = document.querySelector(`#eqBulk [data-bf="${f.k}"]`);
+      if (!row.querySelector('[data-bfon]').checked) continue;
+      const v = f.multi ? [...row.querySelectorAll('[data-bfv]:checked')].map(x => x.value) : row.querySelector('[data-bfv]').value.trim();
+      if (f.required && !v.length) throw new Error(f.label + ' cannot be blank');
+      if (f.number && v !== '' && !(Number(v) >= 0)) throw new Error(f.label + ' must be a number, 0 or more');
+      patch[f.k] = f.multi ? v : v === '' ? null : f.number ? Number(v) : v;
+    }
+    if (!Object.keys(patch).length) throw new Error('Tick at least one field to change');
+    await save(patch);
+  }, 'Update');
+  // Typing in a field ticks it.
+  $('eqBulk').addEventListener('input', (e) => { if (e.target.matches('[data-bfv]')) e.target.closest('[data-bf]').querySelector('[data-bfon]').checked = true; });
+}
+const eqBulkSelect = (opts) => `<select class="modal-select" data-bfv>${opts.map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join('')}</select>`;
+const eqBulkInput = (type) => `<input class="modal-input" data-bfv type="${type}"${type === 'number' ? ' min="0" step="0.01"' : ''}>`;
+// Writes, then counts what came back: a row the database refused must not be reported as updated.
+async function eqBulkWrite(table, ids, patch) {
+  const { data, error } = await sb.from(table).update(patch).in('id', ids).select('id');
+  if (error) throw error;
+  if ((data || []).length !== ids.length) throw new Error(`Only ${(data || []).length} of ${ids.length} were updated. Refresh and check the rest.`);
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('kpiModalOverlay').classList.contains('show')) return;
+  if (eqGrid.sel.size) { eqGrid.sel.clear(); eqGridRender(); }
+  if (equipPick.size) { equipPick.clear(); renderEquipmentTable(); }
+});
+// Where each item is: out (loaded out and not back in), else its next event, else its last.
 async function loadEquipWhere() {
-  const { data: rows, error } = await sbAll(() => sb.from('equipment_usage').select('id, equipment_id, loaded_at, loaded_out_at, returned_at, issue, event:events(name, event_date, status, deleted_at)'), 'id');
+  const { data: rows, error } = await sbAll(() => sb.from('equipment_usage').select('id, equipment_id, loaded_out_at, returned_at, issue, event:events(name, event_date, status, deleted_at)'), 'id');
   if (error) throw error;
   const today = localToday(), out = {}, next = {}, last = {}, uses = {};
   for (const u of rows) {
     const e = u.event, id = u.equipment_id; if (!e || e.deleted_at || e.status === 'cancelled') continue;
     const at = { name: e.name, date: e.event_date };
     if (e.event_date <= today) uses[id] = (uses[id] || 0) + 1;
-    if (e.event_date >= EQUIP_RETURNS_SINCE && (u.loaded_at || u.loaded_out_at) && !u.returned_at && u.issue !== 'missing') out[id] = at;
+    if (e.event_date >= EQUIP_RETURNS_SINCE && u.loaded_out_at && !u.returned_at && u.issue !== 'missing') out[id] = at;
     else if (e.event_date >= today && !u.returned_at) { if (!next[id] || e.event_date < next[id].date) next[id] = at; }
     else if (e.event_date <= today && (!last[id] || e.event_date > last[id].date)) last[id] = at;
   }
@@ -5733,14 +5775,39 @@ $('equipFilterBar').addEventListener('click', (e) => {
   renderEquip();
 });
 $('equipSearch').addEventListener('input', (e) => { equipView.q = e.target.value; renderEquipmentTable(); });
+$('table-equipment').addEventListener('change', (e) => {
+  if (e.target.id === 'equipSelAll') equipmentRows.filter(equipVisible).forEach(r => { if (e.target.checked) equipPick.add(r.id); else equipPick.delete(r.id); });
+  else { const c = e.target.closest('[data-equip-sel]'); if (!c) return; if (c.checked) equipPick.add(c.dataset.equipSel); else equipPick.delete(c.dataset.equipSel); }
+  renderEquipmentTable();
+});
+$('equipBulkBar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-equip-bulk]'); if (!b) return;
+  if (b.dataset.equipBulk === 'clear') { equipPick.clear(); renderEquipmentTable(); return; }
+  const ids = [...equipPick], opt = (o) => Object.entries(o);
+  eqBulkForm({ title: 'Update selected', sub: `${ids.length} inventory item${ids.length === 1 ? '' : 's'}`, fields: [
+    { k: 'status', label: 'Status', html: eqBulkSelect(EQUIP_STATUSES.map(x => [x, x])) },
+    { k: 'category', label: 'Category', html: eqBulkSelect([['', '— none —'], ...EQUIP_CATEGORIES.map(x => [x, x])]) },
+    { k: 'part', label: 'Kind', html: eqBulkSelect([['', '— none —'], ...opt(GEAR_PARTS)]) },
+    { k: 'used_with', label: 'Used with (replaces what is there)', multi: true, html: `<div style="display:flex;gap:14px;flex-wrap:wrap;">${opt(GEAR_GROUPS).map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" data-bfv value="${k}" style="width:auto;margin:0;">${escapeHtml(l)}</label>`).join('')}</div>` },
+    { k: 'brand', label: 'Brand', html: eqBulkInput('text') },
+    { k: 'model', label: 'Model', html: eqBulkInput('text') },
+    { k: 'daily_rate', label: 'Daily rate $ (each)', html: eqBulkInput('number'), number: true },
+    { k: 'purchase_price', label: 'Purchase price $ (each)', html: eqBulkInput('number'), number: true },
+    { k: 'purchase_date', label: 'Purchase date', html: eqBulkInput('date') },
+  ], save: async (patch) => {
+    await eqBulkWrite('equipment_inventory', ids, patch);
+    closeKpi(); equipPick.clear(); toast(`${ids.length} updated`, 'ok'); loadTab('equipment');
+  } });
+});
 $('table-equipment').addEventListener('click', (e) => {
+  if (e.target.closest('[data-equip-selcell]')) return;   // ticking a row is not opening it
   const tr = e.target.closest('[data-equip-id]'); if (tr) openEditEquipment(tr.dataset.equipId);
 });
 $('addEquipBtn').addEventListener('click', () => openEditEquipment(null));
 $('addWishlistBtn').addEventListener('click', () => openEditEquipment(null, { wishlist: true }));
 
 // Equipment view toggle: Inventory (table) <-> Usage (utilization KPIs)
-const EQUIP_INV_ELS = ['addEquipBtn', 'addWishlistBtn', 'equipFilterBar', 'equipSearch', 'equipSummary', 'count-equipment', 'state-equipment', 'table-equipment'];
+const EQUIP_INV_ELS = ['addEquipBtn', 'addWishlistBtn', 'equipFilterBar', 'equipSearch', 'equipSummary', 'equipBulkBar', 'count-equipment', 'state-equipment', 'table-equipment'];
 $('equipViewToggle').addEventListener('click', (e) => {
   const b = e.target.closest('[data-equip-view]'); if (!b) return;
   const usage = b.dataset.equipView === 'usage';
@@ -5852,7 +5919,7 @@ async function openEditEquipment(id, opts = {}) {
     <div class="modal-form-row"><label class="modal-label">Notes</label><textarea class="modal-textarea" name="notes" rows="2">${escapeHtml(r?.notes || '')}</textarea></div>
     ${r?.receipt_path ? `<div class="modal-form-row"><button type="button" class="hub-mini" id="equipReceiptBtn">📎 View purchase document</button></div>` : ''}
     ${bundleHTML}
-    ${id ? `<div class="kpi-section-h">Event usage history</div><div id="equipUsage"><span class="li-sub">Loading…</span></div>
+    ${id ? `<div class="kpi-section-h">Damage reports</div><div id="equipReports"><span class="li-sub">Loading…</span></div><div class="kpi-section-h">Event usage history</div><div id="equipUsage"><span class="li-sub">Loading…</span></div>
     <div style="margin-top:14px;"><button type="button" class="hub-mini danger" id="equipArchiveBtn">Archive item</button></div>` : ''}`,
     () => submitEquipment(id, syncMode), id ? 'Save changes' : 'Create item');
   if (id) {
@@ -5867,6 +5934,13 @@ async function openEditEquipment(id, opts = {}) {
 }
 async function loadEquipUsage(id) {
   const el = $('kpiModalBody')?.querySelector('#equipUsage'); if (!el) return;
+  const rep = $('kpiModalBody').querySelector('#equipReports');
+  sb.from('equipment_reports').select('*, event:events(name, event_date)').eq('equipment_id', id).order('reported_at', { ascending: false }).then(({ data, error }) => {
+    if (!rep) return;
+    if (error) { rep.innerHTML = '<span class="li-sub">Could not load reports.</span>'; return; }
+    rep.innerHTML = (data || []).map(r => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(r.event?.name || 'No event')}</strong><div class="li-sub">${escapeHtml(eqReportLine(r))}</div></div>${r.resolved_at ? '' : `<button type="button" class="hub-mini" data-represolve="${escapeHtml(r.id)}">Resolve</button>`}</div>`).join('') || '<span class="li-sub">None.</span>';
+    rep.onclick = (e) => { const b = e.target.closest('[data-represolve]'); if (b) eqResolve(b.dataset.represolve, async () => { closeKpi(); loadTab('equipment'); }); };
+  });
   const { data, error } = await sb.from('equipment_usage')
     .select('purpose, start_date, revenue_attributed, event:events(name, event_date)')
     .eq('equipment_id', id).order('start_date', { ascending: false });
@@ -10507,36 +10581,34 @@ async function hubMoneyMutate(targetEl) {
   }
 }
 
-// ---- Section: Equipment (the grid; who/when is stamped by trigger 302, never sent from here) ----
+// ---- Section: Equipment (the grid; who/when is stamped by trigger, never sent from here) ----
+// LOAD OUT = leaving for the show. LOAD IN = back home (304). Two stages, on purpose.
 const EQ_STAGES = {
-  in:   { col: 'loaded_at', by: 'loaded_by', th: 'Loaded in', done: 'loaded in', btn: 'Confirm load in', pick: 'Loaded in' },
-  out:  { col: 'loaded_out_at', by: 'loaded_out_by', th: 'Loaded out', done: 'loaded out', btn: 'Confirm load out', pick: 'Packed, leaving the venue' },
-  back: { col: 'returned_at', by: 'returned_by', th: 'Returned', done: 'returned', btn: 'Confirm return', pick: 'Returned, all good' },
+  out: { col: 'loaded_out_at', by: 'loaded_out_by', th: 'Load out', hint: 'Going to the show', done: 'loaded out', btn: 'Confirm load out', pick: 'Loaded out' },
+  in:  { col: 'returned_at', by: 'returned_by', th: 'Load in', hint: 'Back from the show', done: 'loaded back in', btn: 'Confirm load in', pick: 'Back, all good' },
 };
-const eqGrid = { eventId: null, group: '', q: '', show: '', names: {}, clash: {} };
-// Still to do at a stage. A later tick proves the earlier one happened, so it stops being asked for; missing gear has its own list.
-function eqTodo(u, stage) {
-  if (u.issue === 'missing' || u.returned_at) return false;
-  if (stage === 'back') return true;
-  if (u.loaded_out_at) return false;
-  return stage === 'out' || !u.loaded_at;
-}
+const eqGrid = { eventId: null, group: '', q: '', show: '', names: {}, clash: {}, reports: [], sel: new Set() };
+// Still to do at a stage. Being back proves it went out; missing gear has its own list.
+const eqTodo = (u, stage) => u.issue !== 'missing' && !u.returned_at && (stage === 'in' || !u.loaded_out_at);
 async function hubSecEquipment() {
   const eventId = hub.eventId;
   const { data, error } = await sb.from('equipment_usage')
-    .select('id, equipment_id, purpose, start_date, end_date, revenue_attributed, loaded_at, loaded_by, loaded_out_at, loaded_out_by, returned_at, returned_by, issue, issue_note, equipment:equipment_inventory(id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, used_with, part, pieces, signal_in)')
+    .select('id, equipment_id, purpose, start_date, end_date, revenue_attributed, loaded_out_at, loaded_out_by, returned_at, returned_by, issue, issue_note, equipment:equipment_inventory(id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, used_with, part, pieces, signal_in)')
     .eq('event_id', eventId).order('start_date').order('id');
   if (error) throw error;
   hub.equipment = data || [];
-  if (eqGrid.eventId !== eventId) Object.assign(eqGrid, { eventId, group: '', q: '', show: '' });
+  if (eqGrid.eventId !== eventId) { Object.assign(eqGrid, { eventId, group: '', q: '', show: '' }); eqGrid.sel.clear(); }
   // Names behind the ticks, and the same item booked on another event that day.
-  const [people, other] = await Promise.all([
+  const [people, other, reps] = await Promise.all([
     sb.from('profiles').select('id, full_name, email').in('role', ['master_admin', 'sub_admin']),
     hub.event?.event_date && hub.equipment.length
       ? sb.from('equipment_usage').select('equipment_id, event:events!inner(name, event_date, status, deleted_at)').neq('event_id', eventId).eq('event.event_date', hub.event.event_date).is('event.deleted_at', null).neq('event.status', 'cancelled')
       : Promise.resolve({ data: [] }),
+    sb.from('equipment_reports').select('*, equipment:equipment_inventory(name, serial_number)').eq('event_id', eventId).order('reported_at', { ascending: false }),
   ]);
   if (hub.eventId !== eventId) return;
+  if (reps.error) throw reps.error;
+  eqGrid.reports = reps.data || [];
   eqGrid.names = Object.fromEntries((people.data || []).map(p => [p.id, (p.full_name || p.email || '').split(/[ @]/)[0]]));
   eqGrid.clash = Object.fromEntries((other.data || []).map(o => [o.equipment_id, o.event?.name || 'another event']));
   const total = hub.equipment.length;
@@ -10552,18 +10624,28 @@ async function hubSecEquipment() {
       <div id="eqChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
       <input class="modal-input" id="eqSearch" placeholder="Search: cdj, mixer power, speakers, W035…" autocomplete="off" value="${escapeHtml(eqGrid.q)}" style="max-width:420px;margin-bottom:8px;">
       <div class="li-sub" id="eqCount" style="margin-bottom:6px;"></div>
+      <div id="eqBulkBar"></div>
       <div style="overflow-x:auto;"><table class="data-table eq-table"><thead><tr>
-        <th>Item</th><th>Loaded in</th><th>Loaded out</th><th>Returned</th><th>Tag</th><th>Kind</th><th>Brand / model</th><th class="num">Cost</th><th class="num">Day rate</th><th class="num">Revenue</th><th>Purpose</th><th>Dates</th><th></th>
-      </tr></thead><tbody id="eqBody"></tbody></table></div></div>` : '<div class="hub-empty">No equipment assigned yet. Assign several at once →</div>'}`;
+        <th><input type="checkbox" id="eqSelAll" aria-label="Select every item shown" style="width:16px;height:16px;margin:0;"></th><th>Item</th><th>Load out</th><th>Load in</th><th>Tag</th><th>Kind</th><th>Brand / model</th><th class="num">Cost</th><th class="num">Day rate</th><th class="num">Revenue</th><th>Purpose</th><th>Dates</th><th></th>
+      </tr></thead><tbody id="eqBody"></tbody></table></div></div>` : '<div class="hub-empty">No equipment assigned yet. Assign several at once →</div>'}
+    ${eqGrid.reports.length ? `<div id="eqReports"><div class="kpi-section-h">Damage reports</div><div class="hub-list">${eqGrid.reports.map(r => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(r.equipment?.name || '—')}</strong> <span class="li-sub">${escapeHtml(r.equipment?.serial_number || '')}</span><div class="li-sub">${escapeHtml(eqReportLine(r))}</div></div>
+      ${r.resolved_at ? '<span class="role-chip">resolved</span>' : `<div class="hub-li-actions">${hub.equipment.some(u => u.id === r.usage_id) ? `<button class="hub-mini" data-repedit="${escapeHtml(r.usage_id)}">Edit</button>` : ''}<button class="hub-mini" data-represolve="${escapeHtml(r.id)}">Resolve</button></div>`}</div>`).join('')}</div></div>` : ''}`;
+  $('eqReports')?.addEventListener('click', (e) => {
+    const ed = e.target.closest('[data-repedit]'); if (ed) { eqReport(ed.dataset.repedit); return; }
+    const rs = e.target.closest('[data-represolve]'); if (rs) eqResolve(rs.dataset.represolve, () => hubReload('equipment'));
+  });
   if (!total) return;
   $('eqSearch').addEventListener('input', (e) => { eqGrid.q = e.target.value; eqGridRender(); });
   $('eqGrid').addEventListener('click', (e) => {
     const g = e.target.closest('[data-eqg]'); if (g) { eqGrid.group = g.dataset.eqg; eqGridRender(); return; }
     const s = e.target.closest('[data-eqshow]'); if (s) { eqGrid.show = eqGrid.show === s.dataset.eqshow ? '' : s.dataset.eqshow; eqGridRender(); return; }
     const c = e.target.closest('[data-eqconfirm]'); if (c) { eqConfirmStage(c.dataset.eqconfirm); return; }
-    const r = e.target.closest('[data-eqreport]'); if (r) eqReport(r.dataset.eqreport);
+    const r = e.target.closest('[data-eqreport]'); if (r) { eqReport(r.dataset.eqreport); return; }
+    const b = e.target.closest('[data-eqbulk]'); if (b) eqBulkAction(b.dataset.eqbulk);
   });
   $('eqGrid').addEventListener('change', (e) => {
+    if (e.target.id === 'eqSelAll') { eqVisible().forEach(u => { if (e.target.checked) eqGrid.sel.add(u.id); else eqGrid.sel.delete(u.id); }); eqGridRender(); return; }
+    const pk = e.target.closest('[data-eqsel]'); if (pk) { if (pk.checked) eqGrid.sel.add(pk.dataset.eqsel); else eqGrid.sel.delete(pk.dataset.eqsel); eqGridRender(); return; }
     const cb = e.target.closest('[data-eqtick]'); if (cb) eqTick(cb.dataset.id, cb.dataset.eqtick, cb);
   });
   eqGridRender();
@@ -10578,10 +10660,15 @@ function eqWhen(ts, by) {
 function eqGridRender() {
   if (!$('eqGrid')) return;
   const all = hub.equipment, rows = eqVisible(), n = all.length;
+  const dropped = pruneSelection(eqGrid.sel, rows), nSel = eqGrid.sel.size;
+  if (dropped) toast(`${dropped} item${dropped === 1 ? '' : 's'} unselected: hidden by your filter`, 'ok');
+  $('eqSelAll').checked = !!nSel && nSel === rows.length; $('eqSelAll').indeterminate = !!nSel && nSel < rows.length;
+  $('eqBulkBar').innerHTML = nSel ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;margin-bottom:8px;background:var(--green-bg);border:1px solid var(--border-strong);"><strong>${nSel} selected</strong>
+    ${[['edit', '✎ Update purpose, dates, revenue'], ['out', '✓ Load out'], ['in', '✓ Load in'], ['remove', 'Remove from event'], ['clear', 'Clear']].map(([k, l]) => `<button type="button" class="hub-mini${k === 'remove' ? ' danger' : ''}" data-eqbulk="${k}">${l}</button>`).join('')}</div>` : '';
   const chip = (attr, k, label, on, count) => `<button type="button" class="hub-mini" ${attr}="${k}" aria-pressed="${on}"${on ? ' style="background:var(--green-bg);font-weight:700;"' : ''}>${escapeHtml(label)}${count != null ? ' ' + count : ''}</button>`;
   $('eqStages').innerHTML = Object.entries(EQ_STAGES).map(([k, s]) => {
     const left = all.filter(u => eqTodo(u, k)).length, ticked = all.filter(u => u[s.col]).length;
-    return `<div class="hub-card"><div class="lbl">${s.th}</div><div class="val${left ? '' : ' pos'}">${ticked} / ${n}</div>
+    return `<div class="hub-card"><div class="lbl">${s.th}: ${s.hint}</div><div class="val${left ? '' : ' pos'}">${ticked} / ${n}</div>
       ${left ? `<button type="button" class="hub-mini" data-eqconfirm="${k}" style="margin-top:6px;">${s.btn}</button>` : '<div class="li-sub">Nothing left to confirm</div>'}</div>`;
   }).join('');
   const issues = all.filter(u => u.issue), clash = all.filter(u => eqGrid.clash[u.equipment_id]);
@@ -10599,17 +10686,18 @@ function eqGridRender() {
   ].join('');
   $('eqChips').innerHTML = [['', 'All'], ...Object.entries(GEAR_GROUPS)].map(([k, l]) => chip('data-eqg', k, l, eqGrid.group === k, all.filter(u => !k || (u.equipment?.used_with || []).includes(k)).length)).join('')
     + '<span style="width:10px;"></span>'
-    + [['in', 'Not loaded in'], ['out', 'Not loaded out'], ['back', 'Not returned'], ['issue', 'Missing / damaged']].map(([k, l]) => chip('data-eqshow', k, l, eqGrid.show === k, k === 'issue' ? issues.length : all.filter(u => eqTodo(u, k)).length)).join('');
+    + [['out', 'Not loaded out'], ['in', 'Not back in'], ['issue', 'Missing / damaged']].map(([k, l]) => chip('data-eqshow', k, l, eqGrid.show === k, k === 'issue' ? issues.length : all.filter(u => eqTodo(u, k)).length)).join('');
   const cost = rows.reduce((t, u) => t + Number(u.equipment?.purchase_price || 0), 0), noCost = rows.filter(u => u.equipment?.purchase_price == null).length;
   $('eqCount').textContent = `Showing ${rows.length} of ${n} · cost ${money(cost)}${noCost ? ` (${noCost} with no price on file)` : ''}`;
-  const tick = (u, k) => { const s = EQ_STAGES[k], ts = u[s.col]; return `<td><label style="display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap;"><input type="checkbox" data-eqtick="${k}" data-id="${escapeHtml(u.id)}" aria-label="${s.th}: ${escapeHtml(u.equipment?.name || '')}"${ts ? ' checked' : ''} style="width:18px;height:18px;margin:0;"><span class="li-sub" style="margin:0;">${escapeHtml(eqWhen(ts, u[s.by]))}</span></label></td>`; };
+  const tick = (u, k) => { const s = EQ_STAGES[k], ts = u[s.col]; return `<td><label style="display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap;"><input type="checkbox" data-eqtick="${k}" data-id="${escapeHtml(u.id)}" aria-label="${s.th}: ${escapeHtml(u.equipment?.name || '')}"${ts ? ' checked' : ''} style="width:18px;height:18px;margin:0;"><span class="li-sub" style="margin:0;">${escapeHtml(eqWhen(ts, u[s.by]))}</span></label>${k === 'in' && ts && !u.issue ? `<button type="button" class="hub-mini" data-eqreport="${escapeHtml(u.id)}" style="margin-top:4px;">⚠ Damaged?</button>` : ''}</td>`; };
   const order = Object.keys(GEAR_PARTS), rank = (u) => { const i = order.indexOf(u.equipment?.part || 'other'); return i < 0 ? 99 : i; };
   $('eqBody').innerHTML = [...rows].sort((a, b) => rank(a) - rank(b) || String(a.equipment?.name).localeCompare(String(b.equipment?.name))).map(u => {
     const e = u.equipment || {};
     const flag = u.issue ? `⚠ ${u.issue}${u.issue_note ? ': ' + u.issue_note : ''}` : '';
     return `<tr>
+      <td><input type="checkbox" data-eqsel="${escapeHtml(u.id)}" aria-label="Select ${escapeHtml(e.name || '')}"${eqGrid.sel.has(u.id) ? ' checked' : ''} style="width:16px;height:16px;margin:0;"></td>
       <td style="min-width:190px;"><strong>${escapeHtml(e.name || '—')}</strong>${Number(e.pieces) > 1 ? ` <span class="li-sub">×${Number(e.pieces)}</span>` : ''}${flag ? `<div class="li-sub" style="color:var(--red);">${escapeHtml(flag)}</div>` : ''}</td>
-      ${tick(u, 'in')}${tick(u, 'out')}${tick(u, 'back')}
+      ${tick(u, 'out')}${tick(u, 'in')}
       <td>${escapeHtml(e.serial_number || '') || muted}</td>
       <td style="white-space:nowrap;">${escapeHtml(GEAR_PARTS[e.part] || e.category || '') || muted}</td>
       <td>${escapeHtml(eqMakeModel(e)) || muted}</td>
@@ -10626,10 +10714,10 @@ async function eqTick(id, stage, cb) {
   const u = hub.equipment.find(x => x.id === id), col = EQ_STAGES[stage].col, on = cb.checked;
   cb.disabled = true;
   // Ticking a missing item back in means it turned up.
-  let { error } = on && u.issue === 'missing' ? await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: null }) : {};
+  let { error } = on && u.issue === 'missing' ? await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: null, p_note: 'Turned up' }) : {};
   if (!error) ({ error } = await sb.from('equipment_usage').update({ [col]: on ? new Date().toISOString() : null }).eq('id', id));
   if (error) { cb.checked = !on; cb.disabled = false; toast('Save failed: ' + error.message, 'err'); return; }   // it didn't save
-  if (on && u.issue === 'missing') { u.issue = null; u.issue_note = null; if (u.equipment?.status === 'missing') u.equipment.status = 'available'; }
+  if (on && u.issue === 'missing') { await hubReload('equipment'); return; }   // the report closed too
   u[col] = on ? new Date().toISOString() : null; u[EQ_STAGES[stage].by] = on ? ME.id : null;
   eqGridRender();
 }
@@ -10638,18 +10726,20 @@ function eqConfirmStage(stage) {
   const s = EQ_STAGES[stage], rows = hub.equipment.filter(u => eqMatches(u) && eqTodo(u, stage));
   if (!rows.length) { toast('Nothing left to confirm in this view. Tap All to see the rest.', 'ok'); return; }
   const hidden = hub.equipment.filter(u => eqTodo(u, stage)).length - rows.length;
-  const opts = [['', 'Leave open'], ['ok', s.pick], ...(stage === 'back' ? [['damaged', 'Returned, damaged']] : []), ...(stage === 'in' ? [] : [['missing', 'Missing']])];
+  const opts = [['', 'Leave open'], ['ok', s.pick], ...(stage === 'in' ? [['damaged', 'Back, damaged']] : []), ['missing', 'Missing']];
   openKpi(s.btn, `${rows.length} item${rows.length === 1 ? '' : 's'} not ${s.done} yet${hidden ? ` (${hidden} more hidden by your filter)` : ''}`, `<div id="eqWalk">
     <button type="button" class="hub-mini" data-eqall style="margin-bottom:8px;">Set all to “${s.pick}”</button>
-    ${rows.map(u => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(u.equipment?.name || '—')}</strong> <span class="li-sub">${escapeHtml(u.equipment?.serial_number || '')}</span></div>
-      <select class="modal-select" data-eqw="${escapeHtml(u.id)}" aria-label="${escapeHtml(u.equipment?.name || '')}" style="width:auto;">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`).join('')}
+    ${rows.map(u => `<div class="hub-li" style="flex-wrap:wrap;"><div class="li-main"><strong>${escapeHtml(u.equipment?.name || '—')}</strong> <span class="li-sub">${escapeHtml(u.equipment?.serial_number || '')}</span></div>
+      <select class="modal-select" data-eqw="${escapeHtml(u.id)}" aria-label="${escapeHtml(u.equipment?.name || '')}" style="width:auto;">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+      <input class="modal-input" data-eqwn="${escapeHtml(u.id)}" placeholder="What happened? (optional)" style="display:none;width:100%;margin-top:6px;"></div>`).join('')}
     </div>`, async () => {
     const picks = [...document.querySelectorAll('#eqWalk [data-eqw]')].map(x => [x.dataset.eqw, x.value]).filter(([, v]) => v);
+    const notes = Object.fromEntries([...document.querySelectorAll('#eqWalk [data-eqwn]')].map(x => [x.dataset.eqwn, x.value.trim()]));
     if (!picks.length) throw new Error('Choose what happened to at least one item');
     const fine = picks.filter(([, v]) => v !== 'missing').map(([id]) => id);
     if (fine.length) { const { error } = await sb.from('equipment_usage').update({ [s.col]: new Date().toISOString() }).in('id', fine); if (error) throw error; }
     for (const [id, v] of picks.filter(([, v]) => v !== 'ok')) {
-      const { error } = await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: v }); if (error) throw error;
+      const { error } = await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: v, p_note: notes[id] || null }); if (error) throw error;
     }
     closeKpi();
     const bad = picks.length - picks.filter(([, v]) => v === 'ok').length, open = rows.length - picks.length;
@@ -10657,29 +10747,74 @@ function eqConfirmStage(stage) {
     await hubReload('equipment');
   }, s.btn);
   const root = $('eqWalk');
-  root.querySelector('[data-eqall]').addEventListener('click', () => root.querySelectorAll('[data-eqw]').forEach(x => { x.value = 'ok'; }));
+  root.querySelector('[data-eqall]').addEventListener('click', () => root.querySelectorAll('[data-eqw]').forEach(x => { x.value = 'ok'; root.querySelector(`[data-eqwn="${x.dataset.eqw}"]`).style.display = 'none'; }));
+  root.addEventListener('change', (e) => { const w = e.target.closest('[data-eqw]'); if (w) root.querySelector(`[data-eqwn="${w.dataset.eqw}"]`).style.display = ['damaged', 'missing'].includes(w.value) ? '' : 'none'; });
+}
+const eqReportLine = (r) => [r.kind === 'missing' ? 'Missing' : r.out_of_service ? 'Damaged, out of service' : 'Damaged, still usable', r.note, r.repair_cost != null ? 'repair ' + money(r.repair_cost) : '',
+  'reported ' + eqWhen(r.reported_at, r.reported_by), r.resolved_at ? 'resolved ' + eqWhen(r.resolved_at, r.resolved_by) + (r.resolution ? ': ' + r.resolution : '') : ''].filter(Boolean).join(' · ');
+async function eqResolve(reportId, after) {
+  const note = prompt('How was it resolved? (optional)'); if (note === null) return;
+  const { error } = await sb.rpc('equipment_resolve_report', { p_report: reportId, p_note: note || null });
+  if (error) { toast('Save failed: ' + error.message, 'err'); return; }
+  toast('Report resolved', 'ok'); await after();
 }
 function eqReport(id) {
   const u = hub.equipment.find(x => x.id === id); if (!u) return;
-  openKpi('Report a problem', escapeHtml(u.equipment?.name || ''), `
-    <div class="kpi-hint">Missing gear leaves the available list. Damaged gear goes to maintenance. Clearing the report puts it back.</div>
-    <div class="modal-form-row"><label class="modal-label">What happened</label><select class="modal-select" name="issue">${[['damaged', 'Damaged'], ['missing', 'Missing'], ...(u.issue ? [['', 'Resolved: clear the report']] : [])].map(([v, l]) => `<option value="${v}"${u.issue === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="modal-form-row"><label class="modal-label">Note</label><textarea class="modal-textarea" name="issue_note" rows="2">${escapeHtml(u.issue_note || '')}</textarea></div>`, async () => {
-    const { error } = await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: kpiVal('issue') || null, p_note: kpiVal('issue_note') || null });
+  const r = eqGrid.reports.find(x => x.usage_id === id && !x.resolved_at);
+  openKpi(r ? 'Edit report' : 'Damage report', escapeHtml(u.equipment?.name || ''), `
+    <div class="kpi-hint">Stays on this event and on the item’s history. Only the first box is needed.</div>
+    <div class="modal-form-row half-row">
+      <div><label class="modal-label">What happened</label><select class="modal-select" name="issue">${[['damaged', 'Damaged'], ['missing', 'Missing']].map(([v, l]) => `<option value="${v}"${r?.kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label class="modal-label">Can we still use it?</label><select class="modal-select" name="usable"><option value="no">No, needs repair</option><option value="yes"${r && !r.out_of_service ? ' selected' : ''}>Yes, keep it available</option></select></div>
+    </div>
+    <div class="modal-form-row"><label class="modal-label">Details (optional)</label><textarea class="modal-textarea" name="issue_note" rows="2">${escapeHtml(r?.note || '')}</textarea></div>
+    <div class="modal-form-row"><label class="modal-label">Repair cost estimate $ (optional)</label><input class="modal-input" type="number" min="0" step="0.01" name="repair_cost" value="${r?.repair_cost ?? ''}"></div>`, async () => {
+    const cost = kpiVal('repair_cost');
+    const { error } = await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: kpiVal('issue'), p_note: kpiVal('issue_note') || null, p_cost: cost === '' ? null : Number(cost), p_out_of_service: kpiVal('usable') !== 'yes' });
     if (error) throw error;
-    closeKpi(); toast('Saved', 'ok'); await hubReload('equipment');
-  }, 'Save');
+    closeKpi(); toast('Report saved', 'ok'); await hubReload('equipment');
+  }, 'Save report');
+}
+function eqBulkEvent() {
+  const ids = [...eqGrid.sel];
+  eqBulkForm({ title: 'Update selected', sub: `${ids.length} item${ids.length === 1 ? '' : 's'} on this event. The inventory is not changed.`, fields: [
+    { k: 'purpose', label: 'Purpose', html: eqBulkSelect([['own_event', 'own event'], ['rental', 'rental'], ['other', 'other']]) },
+    { k: 'start_date', label: 'Start date', html: eqBulkInput('date'), required: true },
+    { k: 'end_date', label: 'End date', html: eqBulkInput('date') },
+    { k: 'revenue_attributed', label: 'Revenue per item $', html: eqBulkInput('number'), number: true },
+  ], save: async (patch) => {
+    await eqBulkWrite('equipment_usage', ids, patch);
+    closeKpi(); eqGrid.sel.clear(); toast(`${ids.length} updated`, 'ok'); await hubReload('equipment');
+  } });
+}
+async function eqBulkAction(act) {
+  const ids = [...eqGrid.sel]; if (!ids.length) return;
+  if (act === 'clear') { eqGrid.sel.clear(); eqGridRender(); return; }
+  if (act === 'edit') { eqBulkEvent(); return; }
+  if (act === 'remove') {
+    if (!confirm(`Remove ${ids.length} item${ids.length === 1 ? '' : 's'} from this event? They stay in the inventory.`)) return;
+    const { error } = await sb.from('equipment_usage').delete().in('id', ids);
+    if (error) { toast('Remove failed: ' + error.message, 'err'); return; }
+    toast(`${ids.length} removed`, 'ok');
+  } else {
+    // Already-ticked items keep their original time; missing ones need their own decision.
+    const todo = hub.equipment.filter(u => ids.includes(u.id) && !u[EQ_STAGES[act].col] && u.issue !== 'missing').map(u => u.id);
+    if (!todo.length) { toast('Nothing to change: already ' + EQ_STAGES[act].done + ', or reported missing', 'ok'); return; }
+    try { await eqBulkWrite('equipment_usage', todo, { [EQ_STAGES[act].col]: new Date().toISOString() }); } catch (e) { toast('Save failed: ' + e.message, 'err'); return; }
+    toast(`${todo.length} ${EQ_STAGES[act].done}`, 'ok');
+  }
+  eqGrid.sel.clear(); await hubReload('equipment');
 }
 // Paper copy: every item with a box for each stage, grouped the way the rig is packed.
 function hubLoadInSheet() {
   const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to print the sheet', 'err'); return; }
   const parts = {}; hub.equipment.forEach(u => { (parts[u.equipment?.part || 'other'] ||= []).push(u); });
   const box = (v) => `<td class="b">${v ? '☑' : '☐'}</td>`;
-  const body = Object.keys(GEAR_PARTS).filter(p => parts[p]).map(p => `<tr><th colspan="5">${escapeHtml(GEAR_PARTS[p])}</th></tr>` + parts[p].map(u =>
-    `<tr><td>${escapeHtml(u.equipment?.name || '—')}${Number(u.equipment?.pieces) > 1 ? ' ×' + Number(u.equipment.pieces) : ''}${u.issue ? ' (' + u.issue + ')' : ''}</td><td>${escapeHtml(u.equipment?.serial_number || '')}</td>${box(u.loaded_at)}${box(u.loaded_out_at)}${box(u.returned_at)}</tr>`).join('')).join('');
+  const body = Object.keys(GEAR_PARTS).filter(p => parts[p]).map(p => `<tr><th colspan="4">${escapeHtml(GEAR_PARTS[p])}</th></tr>` + parts[p].map(u =>
+    `<tr><td>${escapeHtml(u.equipment?.name || '—')}${Number(u.equipment?.pieces) > 1 ? ' ×' + Number(u.equipment.pieces) : ''}${u.issue ? ' (' + u.issue + ')' : ''}</td><td>${escapeHtml(u.equipment?.serial_number || '')}</td>${box(u.loaded_out_at)}${box(u.returned_at)}</tr>`).join('')).join('');
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Load sheet</title><style>body{font-family:Arial,sans-serif;color:#111;margin:24px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #ccc;padding:5px 8px;text-align:left}th{background:#eee}.b{font-size:18px;text-align:center;width:80px}tr{break-inside:avoid}</style></head><body>
     <h2>${escapeHtml(hub.event?.name || '')}: load sheet</h2><p>${escapeHtml(fmtDate(hub.event?.event_date) || '')} · ${hub.equipment.length} items</p>
-    <table><tr><th>Item</th><th>Tag</th><th class="b">In</th><th class="b">Out</th><th class="b">Returned</th></tr>${body}</table></body></html>`);
+    <table><tr><th>Item</th><th>Tag</th><th class="b">Load out</th><th class="b">Load in</th></tr>${body}</table></body></html>`);
   w.document.close(); w.focus(); w.print();
 }
 
