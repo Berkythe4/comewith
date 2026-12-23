@@ -74,6 +74,17 @@ Four Come-With-specific rules on top of whichever variant you run:
   service role must therefore enforce the rule themselves — `invite-user` refuses
   the owner's email for exactly this reason.
 
+- **Everyone on the team has Radio and Scene Map (Keith, 2026-12-23; 300):** `ra-market`, `market` and `scene-map` default to
+  every staff role. Ops people SHOULD see the numbers inside operational records (fees, gear cost, quotes, guest spend).
+
+## Equipment (300)
+
+- **What a piece is for is data:** `used_with` (cdj / mixer / speaker / interface), `part`, `pieces`. The assign picker's groups,
+  search and "What this rig needs" read only those, through `assets/gear-needs.js` (rules + `scripts/test_gear_needs.mjs`).
+  A new item with no tags is assignable but in no group. `part = 'listing'` is a rental price line, never assignable.
+- **Cables that belong to one unit are bundled to it** (`equipment_components`: each CDJ's power / RCA / ethernet / case, each
+  mixer's power / case) and get ticked with it. Speaker power cables and XLRs are a shared pool, counted, never bundled.
+
 ## Database / Supabase migrations
 
 - **Project:** prod is `yaytdosxfhcqatmhctzk` (`comewith-prod`). The CLI is linked

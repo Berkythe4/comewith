@@ -2116,6 +2116,7 @@ import { PRICING_DEFAULTS, computeQuote, mergeConfig, suggestDailyRate } from '.
 import { parseCsv, classifyExport, buildImportPlan, TYPE_LABELS } from './assets/import-engine.js';
 import { BUZZ_W, BUZZ_ANCHOR, buzzAnchor, scScoreArtist, buzzSort } from './assets/buzz.js';
 import { eventRoster } from './assets/control-center.js';
+import { GEAR_GROUPS, GEAR_PARTS, gearNeeds, fillNeeds, gearSearch } from './assets/gear-needs.js';
 
 // PUBLIC values — safe to embed in frontend per the env contract.
 const SUPABASE_URL = 'https://yaytdosxfhcqatmhctzk.supabase.co';
@@ -2306,7 +2307,7 @@ async function renderNav() {
   // Content Center ahead of migration 120 propagating.
   if (!MODULES.some(m => m.key === 'content-center')) MODULES.push({ key: 'content-center', label: 'Content Center', nav_group: 'Marketing', sort_order: 5, built: true, signed_off: true, master_only: false, default_roles: ['marketing', 'full', 'partners'] });
   if (!MODULES.some(m => m.key === 'data-health')) MODULES.push({ key: 'data-health', label: '\uD83E\uDE7A Data Health', nav_group: 'Team HQ', sort_order: 90, built: true, signed_off: true, master_only: true, default_roles: [] });
-  if (!MODULES.some(m => m.key === 'scene-map')) MODULES.push({ key: 'scene-map', label: '🗺️ Scene Map', nav_group: 'Radio', sort_order: 30, built: true, signed_off: true, master_only: false, default_roles: ['marketing', 'full', 'partners'] });
+  if (!MODULES.some(m => m.key === 'scene-map')) MODULES.push({ key: 'scene-map', label: '🗺️ Scene Map', nav_group: 'Radio', sort_order: 30, built: true, signed_off: true, master_only: false, default_roles: ['operations', 'marketing', 'full', 'partners'] });
   // Invoices sits with the money modules. Registered client-side the same way as
   // the others so the nav does not depend on migration 188 having propagated.
   if (!MODULES.some(m => m.key === 'invoices')) MODULES.push({ key: 'invoices', label: '🧾 Invoices', nav_group: 'Finance', sort_order: 12, built: true, signed_off: true, master_only: false, default_roles: ['operations', 'full'] });
@@ -5478,7 +5479,7 @@ const queries = {
   },
 
   equipment: () => sb.from('equipment_inventory')
-    .select('id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, current_value, purchase_date, notes, receipt_path')
+    .select('id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, current_value, purchase_date, notes, receipt_path, used_with, part, pieces')
     .is('deleted_at', null)
     .order('serial_number', { ascending: true, nullsFirst: false })
     .limit(500),
@@ -5801,6 +5802,11 @@ async function openEditEquipment(id, opts = {}) {
       <div><label class="modal-label">Purchase price $</label><input class="modal-input" type="number" min="0" step="0.01" name="purchase_price" value="${r?.purchase_price ?? ''}"></div>
       <div><label class="modal-label">Purchase date</label><input class="modal-input" type="date" name="purchase_date" value="${escapeHtml(r?.purchase_date || '')}"></div>
     </div>
+    <div class="modal-form-row half-row">
+      <div><label class="modal-label">Kind of part</label><select class="modal-select" name="part"><option value="">— none —</option>${Object.entries(GEAR_PARTS).map(([k, l]) => `<option value="${k}"${r?.part === k ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select></div>
+      <div><label class="modal-label">Pieces in this row</label><input class="modal-input" type="number" min="1" step="1" name="pieces" value="${r?.pieces ?? 1}"></div>
+    </div>
+    <div class="modal-form-row"><label class="modal-label">Used with (decides which search it shows up in)</label><div id="equipUsedWith" style="display:flex;gap:14px;flex-wrap:wrap;">${Object.entries(GEAR_GROUPS).map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" value="${k}" style="width:auto;margin:0;"${(r?.used_with || []).includes(k) ? ' checked' : ''}> ${escapeHtml(l)}</label>`).join('')}</div></div>
     <div class="modal-form-row"><label class="modal-label">Notes</label><textarea class="modal-textarea" name="notes" rows="2">${escapeHtml(r?.notes || '')}</textarea></div>
     ${r?.receipt_path ? `<div class="modal-form-row"><button type="button" class="hub-mini" id="equipReceiptBtn">📎 View purchase document</button></div>` : ''}
     ${bundleHTML}
@@ -5837,6 +5843,8 @@ async function submitEquipment(id, syncMode) {
     brand: v('brand') || null, model: v('model') || null, status: v('status') || 'available',
     daily_rate: numOrNull('daily_rate'), purchase_price: numOrNull('purchase_price'),
     purchase_date: v('purchase_date') || null, notes: v('notes') || null,
+    part: v('part') || null, pieces: Math.max(1, Number(v('pieces')) || 1),
+    used_with: [...$('kpiModalBody').querySelectorAll('#equipUsedWith input:checked')].map(el => el.value),
   };
   const op = id ? sb.from('equipment_inventory').update(patch).eq('id', id)
                 : sb.from('equipment_inventory').insert(patch);
@@ -12143,19 +12151,29 @@ async function submitAssignTask(taskId) {
   closeKpi(); toast('Assigned', 'ok'); await hubReload('tasks');
 }
 
-// ===== Multi-select equipment assign — tick several, set purpose/dates once =====
-const addEquip = { selected: new Set() };
+// ===== Assign equipment: one search per kind of gear, plus what the rig still needs =====
+// Tags live on equipment_inventory (300); the rules are assets/gear-needs.js.
+const addEquip = { selected: new Set(), inv: [], onEvent: new Set(), kids: {}, group: '', hookup: '' };
 async function hubAddEquipment() {
-  // Only gear we hold: stolen/retired and wishlist items are never assignable.
-  const { data: inv } = await sb.from('equipment_inventory').select('id, name, category, status, serial_number').is('deleted_at', null).not('status', 'in', '(retired,wishlist)').order('name');
-  addEquip.selected = new Set();
-  openKpi('Assign equipment', 'Tick several items — set purpose + dates once for the batch', `
-    <div style="display:flex;gap:8px;margin-bottom:8px;">
-      <input class="modal-input pick-search" data-pick-search placeholder="Search inventory…" autocomplete="off" style="flex:1;">
-      <select class="hub-status-sel" data-eqcat><option value="">All categories</option>${EQUIP_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
-    </div>
-    <div class="pick-list" data-pick-list></div>
+  // Only gear we hold: stolen/retired and wishlist items are never assignable, nor are rental price lines.
+  const [invR, onR, compR] = await Promise.all([
+    sb.from('equipment_inventory').select('id, name, category, brand, model, status, serial_number, used_with, part, pieces').is('deleted_at', null).not('status', 'in', '(retired,wishlist)').order('serial_number', { nullsFirst: false }).order('name'),
+    sb.from('equipment_usage').select('equipment_id').eq('event_id', hub.eventId),
+    sb.from('equipment_components').select('parent_id, child_id'),
+  ]);
+  const failed = invR.error || onR.error || compR.error;
+  if (failed) { toast('Could not load the inventory: ' + failed.message, 'err'); return; }
+  addEquip.inv = (invR.data || []).filter(i => i.part !== 'listing');
+  addEquip.onEvent = new Set((onR.data || []).map(u => u.equipment_id));
+  addEquip.kids = {};
+  (compR.data || []).forEach(c => { (addEquip.kids[c.parent_id] ||= []).push(c.child_id); });
+  addEquip.selected = new Set(); addEquip.group = ''; addEquip.hookup = '';
+  openKpi('Assign equipment', 'Pick a kind of gear or search. Ticking a CDJ or mixer also ticks its own cables and case.', `<div id="eqPick">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;" data-eqgroups></div>
+    <input class="modal-input pick-search" data-pick-search placeholder="Search: cdj, mixer power, speakers, W035…" autocomplete="off" style="margin-bottom:8px;">
+    <div class="pick-list" data-pick-list style="max-height:300px;"></div>
     <div class="pick-selcount" data-selcount>0 selected</div>
+    <div data-eqneeds></div></div>
     <div class="modal-form-row half-row" style="margin-top:8px;">
       <div><label class="modal-label">Purpose</label><select class="modal-select" name="purpose"><option value="own_event">own_event</option><option value="rental">rental</option><option value="other">other</option></select></div>
       <div><label class="modal-label">Revenue / item ($, optional)</label><input class="modal-input" type="number" min="0" step="0.01" name="revenue_attributed"></div>
@@ -12165,30 +12183,62 @@ async function hubAddEquipment() {
       <div><label class="modal-label">End</label><input class="modal-input" type="date" name="end_date"></div>
     </div>`,
     submitAddEquipment, 'Assign selected');
-  const body = $('kpiModalBody');
-  const listEl = body.querySelector('[data-pick-list]');
-  const searchEl = body.querySelector('[data-pick-search]');
-  const catEl = body.querySelector('[data-eqcat]');
-  const renderList = () => {
-    const f = (searchEl.value || '').trim().toLowerCase();
-    const cat = catEl.value;
-    const rows = (inv || []).filter(e => (!cat || (e.category || '') === cat) && (!f || e.name.toLowerCase().includes(f) || (e.category || '').toLowerCase().includes(f)))
-      .map(e => `<div class="pick-row${addEquip.selected.has(e.id) ? ' on' : ''}" data-pick="${escapeHtml(e.id)}">
-        <span class="pick-check">✓</span>
-        <span>${escapeHtml(e.name)}<span class="pick-sub"> ${escapeHtml([e.category, e.serial_number, e.status !== 'available' ? (e.status === 'rented' ? '⚠ out on rental' : '⚠ ' + e.status) : ''].filter(Boolean).join(' · '))}</span></span>
-      </div>`).join('');
-    listEl.innerHTML = rows || '<div class="hub-empty">No matches.</div>';
+  const body = $('eqPick');   // not kpiModalBody: that element outlives this form, and so would its handlers
+  const q = (s) => body.querySelector(s);
+  const byId = Object.fromEntries(addEquip.inv.map(i => [i.id, i]));
+  const rig = () => addEquip.inv.filter(i => addEquip.selected.has(i.id) || addEquip.onEvent.has(i.id));
+  const hookup = () => addEquip.hookup || (rig().some(i => i.part === 'device' && (i.used_with || []).includes('interface')) ? 'interface' : 'mixer');
+  const rowHTML = (e) => {
+    const on = addEquip.onEvent.has(e.id);
+    const warn = e.status === 'available' ? '' : (e.status === 'rented' ? '⚠ out on rental' : '⚠ ' + e.status);
+    const sub = [e.serial_number, e.category, warn, on ? 'already on this event' : ''].filter(Boolean).join(' · ');
+    return `<div class="pick-row${addEquip.selected.has(e.id) || on ? ' on' : ''}" ${on ? 'style="opacity:.55;cursor:default;"' : `data-pick="${escapeHtml(e.id)}"`}>
+      <span class="pick-check">✓</span><span>${escapeHtml(e.name)}<span class="pick-sub"> ${escapeHtml(sub)}</span></span></div>`;
   };
-  const updateCount = () => { body.querySelector('[data-selcount]').textContent = addEquip.selected.size + ' selected'; };
-  renderList(); updateCount();
-  searchEl.addEventListener('input', renderList);
-  catEl.addEventListener('change', renderList);
-  listEl.addEventListener('click', (e) => {
+  const renderList = () => {
+    const rows = addEquip.inv.filter(e => (!addEquip.group || (e.used_with || []).includes(addEquip.group)) && gearSearch(e, q('[data-pick-search]').value));
+    const order = Object.keys(GEAR_PARTS), parts = {};
+    rows.forEach(e => { (parts[e.part || 'other'] ||= []).push(e); });
+    q('[data-pick-list]').innerHTML = order.filter(p => parts[p]).map(p =>
+      `<div style="padding:6px 10px;font-size:11px;font-weight:700;opacity:.65;">${escapeHtml(GEAR_PARTS[p])}</div>` + parts[p].map(rowHTML).join('')).join('') || '<div class="hub-empty">No matches.</div>';
+  };
+  const renderNeeds = () => {
+    const items = rig(), needs = gearNeeds(items, hookup());
+    q('[data-selcount]').textContent = addEquip.selected.size + ' selected';
+    q('[data-eqgroups]').innerHTML = [['', 'All'], ...Object.entries(GEAR_GROUPS)].map(([k, l]) =>
+      `<button type="button" class="hub-mini" data-eqgroup="${k}" aria-pressed="${addEquip.group === k}"${addEquip.group === k ? ' style="background:var(--green-bg);font-weight:700;"' : ''}>${escapeHtml(l)}</button>`).join('');
+    if (!needs.length) { q('[data-eqneeds]').innerHTML = ''; return; }
+    const speakers = items.some(i => i.part === 'device' && (i.used_with || []).includes('speaker'));
+    const short = needs.some(n => !n.optional && n.have < n.need);
+    q('[data-eqneeds]').innerHTML = `<div class="kpi-section-h">What this rig needs</div>
+      ${speakers ? `<div style="margin-bottom:6px;"><label class="modal-label">Speakers fed from</label><select class="modal-select" data-eqhookup>${[['mixer', 'Mixer, by XLR'], ['interface', 'Audio interface (RCA to XLR)'], ['rca', 'RCA output (RCA to XLR)']].map(([v, l]) => `<option value="${v}"${hookup() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
+      ${needs.map(n => { const ok = n.have >= n.need; return `<div class="li-sub" style="padding:2px 0;${ok || n.optional ? '' : 'color:var(--red);font-weight:600;'}">${ok ? '✓' : (n.optional ? '○' : '✕')} ${escapeHtml(n.label)}: ${n.have} of ${n.need}${n.optional && !ok ? ' (optional)' : ''}</div>`; }).join('')}
+      ${short ? '<button type="button" class="hub-mini" data-eqfill style="margin-top:6px;">＋ Add what’s missing</button><div class="li-sub" data-eqfillmsg></div>' : ''}`;
+  };
+  const render = () => { renderList(); renderNeeds(); };
+  render();
+  q('[data-pick-search]').addEventListener('input', renderList);
+  body.onchange = (e) => { if (e.target.matches('[data-eqhookup]')) { addEquip.hookup = e.target.value; renderNeeds(); } };
+  body.onclick = (e) => {
+    const g = e.target.closest('[data-eqgroup]');
+    if (g) { addEquip.group = g.dataset.eqgroup; render(); return; }
+    if (e.target.closest('[data-eqfill]')) {
+      const add = fillNeeds(rig(), addEquip.inv, hookup());
+      add.forEach(id => addEquip.selected.add(id));
+      render();
+      const left = gearNeeds(rig(), hookup()).filter(n => !n.optional && n.have < n.need);
+      const msg = q('[data-eqfillmsg]');
+      if (msg && left.length) msg.textContent = 'Not enough in the inventory for: ' + left.map(n => n.label).join(', ') + '.';
+      return;
+    }
     const row = e.target.closest('[data-pick]'); if (!row) return;
-    const id = row.dataset.pick;
-    if (addEquip.selected.has(id)) addEquip.selected.delete(id); else addEquip.selected.add(id);
-    row.classList.toggle('on'); updateCount();
-  });
+    const id = row.dataset.pick, on = !addEquip.selected.has(id);
+    // Its own cables and case follow it, visibly, so any of them can be unticked.
+    const own = (addEquip.kids[id] || []).filter(k => byId[k] && !addEquip.onEvent.has(k) && (byId[k].status === 'available' || byId[k].status === byId[id].status));
+    [id, ...own].forEach(x => { if (on) addEquip.selected.add(x); else addEquip.selected.delete(x); });
+    const list = q('[data-pick-list]'), top = list.scrollTop;
+    render(); list.scrollTop = top;
+  };
 }
 async function submitAddEquipment() {
   if (addEquip.selected.size === 0) throw new Error('Select at least one item');
@@ -12197,19 +12247,13 @@ async function submitAddEquipment() {
   const end = kpiVal('end_date') || null;
   const revRaw = kpiVal('revenue_attributed');
   const rev = revRaw === '' ? null : Number(revRaw);
-  const ids = new Set(addEquip.selected);
-  // Auto-include bundled accessories/wires for any selected DJ/Sound parent (internal ops).
-  const { data: comps } = await sb.from('equipment_components').select('child_id').in('parent_id', [...ids]);
-  let bundled = 0;
-  for (const c of (comps || [])) { if (!ids.has(c.child_id)) { ids.add(c.child_id); bundled++; } }
-  const rows = [...ids].map(equipment_id => ({
+  const rows = [...addEquip.selected].filter(id => !addEquip.onEvent.has(id)).map(equipment_id => ({
     event_id: hub.eventId, equipment_id, purpose, start_date: start, end_date: end, revenue_attributed: rev,
   }));
-  // upsert-style: ignore items already on the event (no dupes when re-running)
   const { error } = await sb.from('equipment_usage').insert(rows);
-  if (error && error.code !== '23505') throw error;
+  if (error) throw error;
   closeKpi();
-  toast(`${rows.length} item${rows.length === 1 ? '' : 's'} assigned${bundled ? ` (incl. ${bundled} bundled)` : ''}`, 'ok');
+  toast(`${rows.length} item${rows.length === 1 ? '' : 's'} assigned`, 'ok');
   await hubReload('equipment');
 }
 // ===== Edit an equipment assignment =====
