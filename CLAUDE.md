@@ -85,6 +85,10 @@ Four Come-With-specific rules on top of whichever variant you run:
 - **Rig rules (Keith, 2026-12-23):** a CDJ or mixer always travels in its case; a single Wave 8 takes TWO XLRs (left + right into
   the one speaker), a pair takes one each; the KRK booth monitor takes a 1/4 inch cable, not XLR (`signal_in`, 301). Looking at
   one kind of gear shows and fills that kind's needs only.
+- **Gear at an event is confirmed three times (302): loaded in, loaded out, returned** (`equipment_usage`, who + when stamped by
+  trigger). Missing / damaged goes through `equipment_report_issue()` only, which also moves the item's status (`missing` /
+  `maintenance`); damaged is NOT returned (303). Returns exist since 2026-12-23: an older event with no return tick is not gear out.
+  "Today" on these screens is `localToday()`; `TODAY()` is UTC and flips during an evening show.
 - **Cables that belong to one unit are bundled to it** (`equipment_components`: each CDJ's power / RCA / ethernet / case, each
   mixer's power / case) and get ticked with it. Speaker power cables and XLRs are a shared pool, counted, never bundled.
 

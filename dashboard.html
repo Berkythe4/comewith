@@ -988,6 +988,8 @@ table.money-grid td.num .m-num { width: 88px; }
 .badge-available   { background: var(--green-bg); color: var(--green); }
 .badge-rented      { background: var(--amber-bg); color: var(--amber); }
 .badge-maintenance { background: var(--blue-bg);  color: var(--blue); }
+.badge-missing     { background: #4a1528;         color: #ff8fb5; }
+.badge-wishlist    { background: var(--off);     color: var(--mid); }
 .badge-retired     { background: #e6e3df;         color: var(--mid); }
 
 /* Sponsorship statuses */
@@ -1905,17 +1907,23 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
           <button data-equip-view="usage">Usage</button>
         </div>
         <div id="equipFilterBar" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;"></div>
+        <input class="modal-input" id="equipSearch" placeholder="Search: cdj, mixer power, speakers, W035…" autocomplete="off" style="max-width:420px;margin-bottom:8px;">
+        <div class="li-sub" id="equipSummary" style="margin-bottom:6px;"></div>
         <div class="row-count" id="count-equipment">—</div>
         <div id="state-equipment"></div>
         <table class="data-table" id="table-equipment" style="display:none;">
           <thead><tr>
             <th>Name</th>
-            <th>Category</th>
-            <th>Serial</th>
+            <th>Tag / serial</th>
+            <th>Kind</th>
+            <th>Used with</th>
             <th>Brand / Model</th>
             <th>Status</th>
+            <th>Where</th>
+            <th class="num">Events</th>
             <th class="num">Daily rate</th>
             <th class="num">Purchase</th>
+            <th>Bought</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -5328,9 +5336,9 @@ const renderers = {
   },
 
   equipment(rows) {
-    equipmentRows = rows;            // cache for client-side category filtering
-    renderEquipmentTable();
-    renderEquipFilterBar();
+    equipmentRows = rows;            // cache for client-side filtering
+    renderEquip();
+    loadEquipWhere().then(renderEquip).catch(e => toast('Could not load where the gear is: ' + e.message, 'err'));
   },
 
   events(rows) {
@@ -5638,60 +5646,93 @@ $('refreshBtn').addEventListener('click', () => {
 
 // ===== Equipment inventory: category buckets (filter) + add/edit + usage history =====
 const EQUIP_CATEGORIES = ['DJ', 'Sound', 'Camera', 'Misc', 'Wire', 'Accessories'];
-const EQUIP_STATUSES = ['available', 'rented', 'maintenance', 'retired', 'wishlist'];
+const EQUIP_STATUSES = ['available', 'rented', 'maintenance', 'missing', 'retired', 'wishlist'];
 const EQUIP_CHILD_CATS = ['Wire', 'Accessories', 'Misc']; // can be bundled onto DJ/Sound gear
 let equipmentRows = [];
-let equipSel = new Set();          // multi-select; empty = All. May contain category names + 'Wishlist'
-// True if a row passes the current multi-select filter.
+let equipSel = new Set();          // category multi-select; empty = every category
+const localToday = () => new Date().toLocaleDateString('en-CA');   // TODAY() is UTC: already tomorrow during an evening show
+const equipView = { group: '', q: '', state: '', where: {} };
+// Returns have only been recorded since this date; an older event with no return tick is not gear still out.
+const EQUIP_RETURNS_SINCE = '2026-12-23';
+// Stolen gear is stored as retired with a STOLEN note (there is no separate status).
+const eqStolen = (r) => r.status === 'retired' && /^STOLEN/.test(r.notes || '');
+const eqStatusLabel = (r) => eqStolen(r) ? 'stolen' : r.status === 'retired' ? 'retired / stolen' : r.status === 'rented' ? 'out on rental' : r.status || 'available';
+const EQUIP_STATES = {
+  '': ['In use', r => !['retired', 'wishlist'].includes(r.status)],
+  out: ['Out now', r => r.status === 'rented' || equipView.where[r.id]?.kind === 'out'],
+  problem: ['Needs attention', r => ['maintenance', 'missing'].includes(r.status)],
+  wishlist: ['Wishlist', r => r.status === 'wishlist'],
+  retired: ['Stolen / retired', r => r.status === 'retired'],
+};
+const eqMakeModel = (r) => (r.model || '').toLowerCase().startsWith((r.brand || '').toLowerCase()) ? (r.model || '') : [r.brand, r.model].filter(Boolean).join(' ');
+const equipState = (r) => EQUIP_STATES[equipView.state][1](r);
 function equipVisible(r) {
-  if (equipSel.size === 0) return true;
-  const cats = [...equipSel].filter(c => c !== 'Wishlist');
-  const wl = equipSel.has('Wishlist');
-  const catMatch = cats.length ? (cats.includes(r.category) && r.status !== 'wishlist') : false;
-  const wlMatch = wl ? r.status === 'wishlist' : false;
-  return catMatch || wlMatch;
+  return equipState(r) && (!equipSel.size || equipSel.has(r.category || '—')) && (!equipView.group || (r.used_with || []).includes(equipView.group)) && gearSearch(r, equipView.q);
 }
 function renderEquipFilterBar() {
   const bar = $('equipFilterBar'); if (!bar) return;
-  const counts = {};
-  for (const r of equipmentRows) { const c = r.category || '—'; counts[c] = (counts[c] || 0) + 1; }
-  const wishCount = equipmentRows.filter(r => r.status === 'wishlist').length;
-  const ownedCount = equipmentRows.length - wishCount;
-  const on = (key) => equipSel.has(key) ? ' on' : '';
-  const chip = (key, label, n, cls) => `<button type="button" class="role-opt${cls || ''}${on(key)}" data-equip-filter="${escapeHtml(key)}">${escapeHtml(label)}${n != null ? ` <span class="sec-count">${n}</span>` : ''}</button>`;
-  const stdActive = equipSel.has('DJ') && equipSel.has('Sound');
+  const inState = equipmentRows.filter(equipState);
+  const chip = (attr, key, label, n, on) => `<button type="button" class="role-opt${on ? ' on' : ''}" aria-pressed="${on}" ${attr}="${escapeHtml(key)}">${escapeHtml(label)} <span class="sec-count">${n}</span></button>`;
+  const row = (html) => `<div style="display:flex;gap:6px;flex-wrap:wrap;width:100%;">${html}</div>`;
+  const cats = [...EQUIP_CATEGORIES, ...(inState.some(r => !r.category) ? ['—'] : [])];
   bar.innerHTML =
-    `<button type="button" class="role-opt${equipSel.size === 0 ? ' on' : ''}" data-equip-filter="all">All <span class="sec-count">${ownedCount}</span></button>`
-    + `<button type="button" class="role-opt${stdActive ? ' on' : ''}" data-equip-filter="standard" title="DJ + Sound">★ Standard</button>`
-    + EQUIP_CATEGORIES.map(c => chip(c, c, counts[c] || 0)).join('')
-    + (counts['—'] ? chip('—', 'Uncategorized', counts['—']) : '')
-    + chip('Wishlist', 'Wishlist', wishCount);
+    row(Object.entries(EQUIP_STATES).map(([k, [l, test]]) => chip('data-equip-state', k, l, equipmentRows.filter(test).length, equipView.state === k)).join(''))
+    + row([['', 'All gear'], ...Object.entries(GEAR_GROUPS)].map(([k, l]) => chip('data-equip-group', k, l, inState.filter(r => !k || (r.used_with || []).includes(k)).length, equipView.group === k)).join(''))
+    + row(cats.map(c => chip('data-equip-filter', c, c === '—' ? 'Uncategorized' : c, inState.filter(r => (r.category || '—') === c).length, equipSel.has(c))).join(''));
 }
 function renderEquipmentTable() {
   const tbody = $('table-equipment').querySelector('tbody');
   const rows = equipmentRows.filter(equipVisible);
+  // Pair listings are rental price lines for units already counted.
+  const real = rows.filter(r => r.part !== 'listing'), cost = real.reduce((t, r) => t + Number(r.purchase_price || 0), 0), noCost = real.filter(r => r.purchase_price == null).length;
+  $('equipSummary').textContent = `Showing ${rows.length} · cost ${money(cost)}${noCost ? ` (${noCost} with no price on file)` : ''}`;
   tbody.innerHTML = rows.map(r => {
-    const status = (r.status || 'available').toLowerCase();
-    const bm = [r.brand, r.model].filter(Boolean).join(' ');
+    const status = (r.status || 'available').toLowerCase(), w = equipView.where[r.id];
+    const bm = eqMakeModel(r);
     return `<tr data-equip-id="${escapeHtml(r.id)}" style="cursor:pointer;">
-      <td>${escapeHtml(r.name || '')}</td>
-      <td>${escapeHtml(r.category || '') || muted}</td>
+      <td><strong>${escapeHtml(r.name || '')}</strong>${Number(r.pieces) > 1 ? ` <span class="li-sub">×${Number(r.pieces)}</span>` : ''}${r.receipt_path ? ' <span title="Purchase document on file">📎</span>' : ''}</td>
       <td>${escapeHtml(r.serial_number || '') || muted}</td>
+      <td style="white-space:nowrap;">${escapeHtml(GEAR_PARTS[r.part] || r.category || '') || muted}</td>
+      <td>${escapeHtml((r.used_with || []).map(g => GEAR_GROUPS[g] || g).join(', ')) || muted}</td>
       <td>${escapeHtml(bm) || muted}</td>
-      <td><span class="badge badge-${escapeHtml(status)}">${escapeHtml(status)}</span></td>
+      <td><span class="badge badge-${escapeHtml(status)}">${escapeHtml(eqStolen(r) ? 'stolen' : status)}</span></td>
+      <td>${w ? escapeHtml({ out: 'Out: ', next: 'Next: ', last: 'Last: ' }[w.kind] + w.name + (w.date ? ' ' + fmtDate(w.date) : '')) : muted}</td>
+      <td class="num">${w ? w.uses : 0}</td>
       <td class="num">${r.daily_rate != null ? money(r.daily_rate) : muted}</td>
       <td class="num">${r.purchase_price != null ? money(r.purchase_price) : muted}</td>
+      <td style="white-space:nowrap;">${escapeHtml(fmtDate(r.purchase_date) || '') || muted}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="7" class="muted" style="padding:14px;">No equipment matches this filter.</td></tr>`;
+  }).join('') || `<tr><td colspan="11" class="muted" style="padding:14px;">No equipment matches this filter.</td></tr>`;
 }
+// Where each item is: out (loaded and not back), else its next event, else its last.
+async function loadEquipWhere() {
+  const { data: rows, error } = await sbAll(() => sb.from('equipment_usage').select('id, equipment_id, loaded_at, loaded_out_at, returned_at, issue, event:events(name, event_date, status, deleted_at)'), 'id');
+  if (error) throw error;
+  const today = localToday(), out = {}, next = {}, last = {}, uses = {};
+  for (const u of rows) {
+    const e = u.event, id = u.equipment_id; if (!e || e.deleted_at || e.status === 'cancelled') continue;
+    const at = { name: e.name, date: e.event_date };
+    if (e.event_date <= today) uses[id] = (uses[id] || 0) + 1;
+    if (e.event_date >= EQUIP_RETURNS_SINCE && (u.loaded_at || u.loaded_out_at) && !u.returned_at && u.issue !== 'missing') out[id] = at;
+    else if (e.event_date >= today && !u.returned_at) { if (!next[id] || e.event_date < next[id].date) next[id] = at; }
+    else if (e.event_date <= today && (!last[id] || e.event_date > last[id].date)) last[id] = at;
+  }
+  equipView.where = {};
+  for (const id of new Set([...Object.keys(out), ...Object.keys(next), ...Object.keys(last)])) {
+    const kind = out[id] ? 'out' : next[id] ? 'next' : 'last';
+    equipView.where[id] = { kind, ...(out[id] || next[id] || last[id]), uses: uses[id] || 0 };
+  }
+}
+const renderEquip = () => { renderEquipFilterBar(); renderEquipmentTable(); };
 $('equipFilterBar').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-equip-filter]'); if (!b) return;
-  const key = b.dataset.equipFilter;
-  if (key === 'all') equipSel.clear();
-  else if (key === 'standard') { equipSel = new Set(['DJ', 'Sound']); }
-  else { if (equipSel.has(key)) equipSel.delete(key); else equipSel.add(key); }
-  renderEquipFilterBar(); renderEquipmentTable();
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.equipState != null) equipView.state = d.equipState;
+  else if (d.equipGroup != null) equipView.group = d.equipGroup;
+  else if (equipSel.has(d.equipFilter)) equipSel.delete(d.equipFilter); else equipSel.add(d.equipFilter);
+  renderEquip();
 });
+$('equipSearch').addEventListener('input', (e) => { equipView.q = e.target.value; renderEquipmentTable(); });
 $('table-equipment').addEventListener('click', (e) => {
   const tr = e.target.closest('[data-equip-id]'); if (tr) openEditEquipment(tr.dataset.equipId);
 });
@@ -5699,7 +5740,7 @@ $('addEquipBtn').addEventListener('click', () => openEditEquipment(null));
 $('addWishlistBtn').addEventListener('click', () => openEditEquipment(null, { wishlist: true }));
 
 // Equipment view toggle: Inventory (table) <-> Usage (utilization KPIs)
-const EQUIP_INV_ELS = ['addEquipBtn', 'addWishlistBtn', 'equipFilterBar', 'count-equipment', 'state-equipment', 'table-equipment'];
+const EQUIP_INV_ELS = ['addEquipBtn', 'addWishlistBtn', 'equipFilterBar', 'equipSearch', 'equipSummary', 'count-equipment', 'state-equipment', 'table-equipment'];
 $('equipViewToggle').addEventListener('click', (e) => {
   const b = e.target.closest('[data-equip-view]'); if (!b) return;
   const usage = b.dataset.equipView === 'usage';
@@ -10466,60 +10507,180 @@ async function hubMoneyMutate(targetEl) {
   }
 }
 
-// ---- Section: Equipment (equipment_usage — the missing write path) ----
+// ---- Section: Equipment (the grid; who/when is stamped by trigger 302, never sent from here) ----
+const EQ_STAGES = {
+  in:   { col: 'loaded_at', by: 'loaded_by', th: 'Loaded in', done: 'loaded in', btn: 'Confirm load in', pick: 'Loaded in' },
+  out:  { col: 'loaded_out_at', by: 'loaded_out_by', th: 'Loaded out', done: 'loaded out', btn: 'Confirm load out', pick: 'Packed, leaving the venue' },
+  back: { col: 'returned_at', by: 'returned_by', th: 'Returned', done: 'returned', btn: 'Confirm return', pick: 'Returned, all good' },
+};
+const eqGrid = { eventId: null, group: '', q: '', show: '', names: {}, clash: {} };
+// Still to do at a stage. A later tick proves the earlier one happened, so it stops being asked for; missing gear has its own list.
+function eqTodo(u, stage) {
+  if (u.issue === 'missing' || u.returned_at) return false;
+  if (stage === 'back') return true;
+  if (u.loaded_out_at) return false;
+  return stage === 'out' || !u.loaded_at;
+}
 async function hubSecEquipment() {
+  const eventId = hub.eventId;
   const { data, error } = await sb.from('equipment_usage')
-    .select('id, purpose, start_date, end_date, revenue_attributed, loaded_at, equipment:equipment_inventory(name, category)')
-    .eq('event_id', hub.eventId).order('start_date');
+    .select('id, equipment_id, purpose, start_date, end_date, revenue_attributed, loaded_at, loaded_by, loaded_out_at, loaded_out_by, returned_at, returned_by, issue, issue_note, equipment:equipment_inventory(id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, used_with, part, pieces, signal_in)')
+    .eq('event_id', eventId).order('start_date').order('id');
   if (error) throw error;
   hub.equipment = data || [];
-  const rows = hub.equipment.length ? hub.equipment.map(u => `
-    <div class="hub-li">
-      <div class="li-main"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" data-eq-load="${escapeHtml(u.id)}"${u.loaded_at ? ' checked' : ''} style="width:auto;margin:0;"><strong>${escapeHtml(u.equipment?.name || '—')}</strong>${u.loaded_at ? ' <span class="role-chip" style="cursor:default;background:#e9f3eb;color:#3a8c4a">✓ loaded</span>' : ''}</label>
-        <div class="li-sub" style="margin-left:26px;">${escapeHtml(u.purpose || '—')}${u.start_date ? (' · ' + escapeHtml(fmtDate(u.start_date))) : ''}${u.end_date ? (' → ' + escapeHtml(fmtDate(u.end_date))) : ''}</div>
-      </div>
-      <div class="li-amt">${u.revenue_attributed != null ? money(u.revenue_attributed) : muted}</div>
-      <div class="hub-li-actions">
-        <button class="hub-mini" data-hub-action="edit-equipment" data-id="${escapeHtml(u.id)}">Edit</button>
-        <button class="hub-mini danger" data-hub-del="equipment_usage:${escapeHtml(u.id)}">Remove</button>
-      </div>
-    </div>`).join('') : `<div class="hub-empty">No equipment assigned yet. Assign several at once →</div>`;
-  const total = hub.equipment.length, loadedN = hub.equipment.filter(u => u.loaded_at).length;
+  if (eqGrid.eventId !== eventId) Object.assign(eqGrid, { eventId, group: '', q: '', show: '' });
+  // Names behind the ticks, and the same item booked on another event that day.
+  const [people, other] = await Promise.all([
+    sb.from('profiles').select('id, full_name, email').in('role', ['master_admin', 'sub_admin']),
+    hub.event?.event_date && hub.equipment.length
+      ? sb.from('equipment_usage').select('equipment_id, event:events!inner(name, event_date, status, deleted_at)').neq('event_id', eventId).eq('event.event_date', hub.event.event_date).is('event.deleted_at', null).neq('event.status', 'cancelled')
+      : Promise.resolve({ data: [] }),
+  ]);
+  if (hub.eventId !== eventId) return;
+  eqGrid.names = Object.fromEntries((people.data || []).map(p => [p.id, (p.full_name || p.email || '').split(/[ @]/)[0]]));
+  eqGrid.clash = Object.fromEntries((other.data || []).map(o => [o.equipment_id, o.event?.name || 'another event']));
+  const total = hub.equipment.length;
   $('hubSecBody').innerHTML = `
-    <div class="hub-sec-bar"><h3>Equipment ${total ? `<span class="li-sub" id="eqLoadedCount">${loadedN}/${total} loaded</span>` : ''}</h3>
+    <div class="hub-sec-bar"><h3>Equipment</h3>
       <span style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${total ? '<button class="hub-btn ghost" data-hub-action="load-all">✓ Mark all loaded</button>' : ''}
-        ${total ? '<button class="hub-btn ghost" data-hub-action="loadin-sheet">🖨 Load-in sheet</button>' : ''}
+        ${total ? '<button class="hub-btn ghost" data-hub-action="loadin-sheet">🖨 Load sheet</button>' : ''}
         <button class="hub-btn" data-hub-action="add-equipment">+ Assign equipment</button>
       </span></div>
-    <div class="kpi-hint" style="margin-bottom:12px;">Check items off as you load them in — it saves to the event. The 🖨 sheet is a printable copy.</div>
-    <div class="hub-list">${rows}</div>`;
+    ${total ? `<div id="eqGrid">
+      <div class="hub-cards" id="eqStages" style="margin-bottom:12px;"></div>
+      <div id="eqAlerts"></div>
+      <div id="eqChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <input class="modal-input" id="eqSearch" placeholder="Search: cdj, mixer power, speakers, W035…" autocomplete="off" value="${escapeHtml(eqGrid.q)}" style="max-width:420px;margin-bottom:8px;">
+      <div class="li-sub" id="eqCount" style="margin-bottom:6px;"></div>
+      <div style="overflow-x:auto;"><table class="data-table eq-table"><thead><tr>
+        <th>Item</th><th>Loaded in</th><th>Loaded out</th><th>Returned</th><th>Tag</th><th>Kind</th><th>Brand / model</th><th class="num">Cost</th><th class="num">Day rate</th><th class="num">Revenue</th><th>Purpose</th><th>Dates</th><th></th>
+      </tr></thead><tbody id="eqBody"></tbody></table></div></div>` : '<div class="hub-empty">No equipment assigned yet. Assign several at once →</div>'}`;
+  if (!total) return;
+  $('eqSearch').addEventListener('input', (e) => { eqGrid.q = e.target.value; eqGridRender(); });
+  $('eqGrid').addEventListener('click', (e) => {
+    const g = e.target.closest('[data-eqg]'); if (g) { eqGrid.group = g.dataset.eqg; eqGridRender(); return; }
+    const s = e.target.closest('[data-eqshow]'); if (s) { eqGrid.show = eqGrid.show === s.dataset.eqshow ? '' : s.dataset.eqshow; eqGridRender(); return; }
+    const c = e.target.closest('[data-eqconfirm]'); if (c) { eqConfirmStage(c.dataset.eqconfirm); return; }
+    const r = e.target.closest('[data-eqreport]'); if (r) eqReport(r.dataset.eqreport);
+  });
+  $('eqGrid').addEventListener('change', (e) => {
+    const cb = e.target.closest('[data-eqtick]'); if (cb) eqTick(cb.dataset.id, cb.dataset.eqtick, cb);
+  });
+  eqGridRender();
 }
-async function hubToggleLoaded(id, checked, cb) {
-  const ts = checked ? new Date().toISOString() : null;
-  const { error } = await sb.from('equipment_usage').update({ loaded_at: ts }).eq('id', id);
-  if (error) { toast('Save failed: ' + error.message, 'err'); if (cb) cb.checked = !checked; return; } // revert the box — it didn't save
-  const u = hub.equipment.find(x => x.id === id); if (u) u.loaded_at = ts;
-  const badge = $('eqLoadedCount');
-  if (badge) badge.textContent = `${hub.equipment.filter(x => x.loaded_at).length}/${hub.equipment.length} loaded`;
+const eqMatches = (u) => (!eqGrid.group || (u.equipment?.used_with || []).includes(eqGrid.group)) && gearSearch(u.equipment || {}, eqGrid.q);
+const eqVisible = () => hub.equipment.filter(u => eqMatches(u) && (!eqGrid.show || (eqGrid.show === 'issue' ? !!u.issue : eqTodo(u, eqGrid.show))));
+function eqWhen(ts, by) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return [d.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), eqGrid.names[by]].filter(Boolean).join(' · ');
 }
-async function hubLoadAll() {
-  const ids = hub.equipment.filter(u => !u.loaded_at).map(u => u.id);
-  if (!ids.length) { toast('Everything is already loaded', 'ok'); return; }
-  const { error } = await sb.from('equipment_usage').update({ loaded_at: new Date().toISOString() }).in('id', ids);
-  if (error) { toast(error.message, 'err'); return; }
-  toast(`Marked ${ids.length} loaded`, 'ok'); hubSecEquipment();
+function eqGridRender() {
+  if (!$('eqGrid')) return;
+  const all = hub.equipment, rows = eqVisible(), n = all.length;
+  const chip = (attr, k, label, on, count) => `<button type="button" class="hub-mini" ${attr}="${k}" aria-pressed="${on}"${on ? ' style="background:var(--green-bg);font-weight:700;"' : ''}>${escapeHtml(label)}${count != null ? ' ' + count : ''}</button>`;
+  $('eqStages').innerHTML = Object.entries(EQ_STAGES).map(([k, s]) => {
+    const left = all.filter(u => eqTodo(u, k)).length, ticked = all.filter(u => u[s.col]).length;
+    return `<div class="hub-card"><div class="lbl">${s.th}</div><div class="val${left ? '' : ' pos'}">${ticked} / ${n}</div>
+      ${left ? `<button type="button" class="hub-mini" data-eqconfirm="${k}" style="margin-top:6px;">${s.btn}</button>` : '<div class="li-sub">Nothing left to confirm</div>'}</div>`;
+  }).join('');
+  const issues = all.filter(u => u.issue), clash = all.filter(u => eqGrid.clash[u.equipment_id]);
+  const bad = all.filter(u => !u.issue && ['retired', 'missing', 'maintenance', 'rented'].includes(u.equipment?.status));
+  const items = all.map(u => u.equipment).filter(i => i && !['retired', 'missing'].includes(i.status));
+  const hookup = items.some(i => i.part === 'device' && (i.used_with || []).includes('interface')) ? 'interface' : 'mixer';
+  // Past events are history: nobody can still add a cable to them.
+  const short = (hub.event?.event_date || '') >= localToday() ? gearNeeds(items, hookup).filter(x => !x.optional && x.have < x.need) : [];
+  const line = (t) => `<div class="li-sub" style="color:var(--red);font-weight:600;margin-bottom:4px;">${escapeHtml(t)}</div>`;
+  $('eqAlerts').innerHTML = [
+    short.length ? line('⚠ Still short: ' + short.map(x => `${x.label} (${x.have} of ${x.need})`).join(', ') + '. Use + Assign equipment to add it.') : '',
+    issues.length ? line('⚠ Reported: ' + issues.map(u => `${u.equipment?.name || 'item'} ${u.issue}${u.issue_note ? ' (' + u.issue_note + ')' : ''}`).join(', ')) : '',
+    bad.length ? line('⚠ On this event but not in hand: ' + bad.map(u => `${u.equipment.name} (${eqStatusLabel(u.equipment)})`).join(', ')) : '',
+    clash.length ? line('⚠ Also booked elsewhere that day: ' + clash.map(u => `${u.equipment?.name} (${eqGrid.clash[u.equipment_id]})`).join(', ')) : '',
+  ].join('');
+  $('eqChips').innerHTML = [['', 'All'], ...Object.entries(GEAR_GROUPS)].map(([k, l]) => chip('data-eqg', k, l, eqGrid.group === k, all.filter(u => !k || (u.equipment?.used_with || []).includes(k)).length)).join('')
+    + '<span style="width:10px;"></span>'
+    + [['in', 'Not loaded in'], ['out', 'Not loaded out'], ['back', 'Not returned'], ['issue', 'Missing / damaged']].map(([k, l]) => chip('data-eqshow', k, l, eqGrid.show === k, k === 'issue' ? issues.length : all.filter(u => eqTodo(u, k)).length)).join('');
+  const cost = rows.reduce((t, u) => t + Number(u.equipment?.purchase_price || 0), 0), noCost = rows.filter(u => u.equipment?.purchase_price == null).length;
+  $('eqCount').textContent = `Showing ${rows.length} of ${n} · cost ${money(cost)}${noCost ? ` (${noCost} with no price on file)` : ''}`;
+  const tick = (u, k) => { const s = EQ_STAGES[k], ts = u[s.col]; return `<td><label style="display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap;"><input type="checkbox" data-eqtick="${k}" data-id="${escapeHtml(u.id)}" aria-label="${s.th}: ${escapeHtml(u.equipment?.name || '')}"${ts ? ' checked' : ''} style="width:18px;height:18px;margin:0;"><span class="li-sub" style="margin:0;">${escapeHtml(eqWhen(ts, u[s.by]))}</span></label></td>`; };
+  const order = Object.keys(GEAR_PARTS), rank = (u) => { const i = order.indexOf(u.equipment?.part || 'other'); return i < 0 ? 99 : i; };
+  $('eqBody').innerHTML = [...rows].sort((a, b) => rank(a) - rank(b) || String(a.equipment?.name).localeCompare(String(b.equipment?.name))).map(u => {
+    const e = u.equipment || {};
+    const flag = u.issue ? `⚠ ${u.issue}${u.issue_note ? ': ' + u.issue_note : ''}` : '';
+    return `<tr>
+      <td style="min-width:190px;"><strong>${escapeHtml(e.name || '—')}</strong>${Number(e.pieces) > 1 ? ` <span class="li-sub">×${Number(e.pieces)}</span>` : ''}${flag ? `<div class="li-sub" style="color:var(--red);">${escapeHtml(flag)}</div>` : ''}</td>
+      ${tick(u, 'in')}${tick(u, 'out')}${tick(u, 'back')}
+      <td>${escapeHtml(e.serial_number || '') || muted}</td>
+      <td style="white-space:nowrap;">${escapeHtml(GEAR_PARTS[e.part] || e.category || '') || muted}</td>
+      <td>${escapeHtml(eqMakeModel(e)) || muted}</td>
+      <td class="num">${e.purchase_price != null ? money(e.purchase_price) : muted}</td>
+      <td class="num">${e.daily_rate != null ? money(e.daily_rate) : muted}</td>
+      <td class="num">${u.revenue_attributed != null ? money(u.revenue_attributed) : muted}</td>
+      <td style="white-space:nowrap;">${escapeHtml((u.purpose || '').replace('_', ' ')) || muted}</td>
+      <td style="white-space:nowrap;">${escapeHtml(fmtDate(u.start_date) || '')}${u.end_date ? ' → ' + escapeHtml(fmtDate(u.end_date)) : ''}</td>
+      <td style="white-space:nowrap;"><button class="hub-mini" data-eqreport="${escapeHtml(u.id)}">Report</button> <button class="hub-mini" data-hub-action="edit-equipment" data-id="${escapeHtml(u.id)}">Edit</button> <button class="hub-mini danger" data-hub-del="equipment_usage:${escapeHtml(u.id)}">Remove</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="13" class="muted" style="padding:14px;">Nothing matches these filters.</td></tr>';
 }
-// The consolidated gear task points here: a printable load-in checklist of the event's gear.
-async function hubLoadInSheet() {
-  const { data, error } = await sb.from('v_event_equipment_sheet')
-    .select('name, category, purpose, start_date, end_date').eq('event_id', hub.eventId).order('name');
-  if (error) { toast('Load failed: ' + error.message, 'err'); return; }
-  const rows = (data || []).map(r => `<div class="hub-li">
-    <div class="li-main"><input type="checkbox" style="width:auto;margin-right:8px;"><strong>${escapeHtml(r.name)}</strong>
-      <span class="li-sub"> ${escapeHtml(r.category || '')}${r.purpose ? (' · ' + escapeHtml(r.purpose)) : ''}${r.start_date ? (' · ' + escapeHtml(fmtDate(r.start_date))) : ''}</span></div>
-  </div>`).join('') || '<div class="hub-empty">No gear on the sheet.</div>';
-  openKpi('Load-in sheet — ' + (hub.event?.name || ''), 'Check off as you load in · Ctrl/Cmd-P to print', `<div class="hub-list">${rows}</div>`, () => { closeKpi(); }, 'Done');
+async function eqTick(id, stage, cb) {
+  const u = hub.equipment.find(x => x.id === id), col = EQ_STAGES[stage].col, on = cb.checked;
+  cb.disabled = true;
+  // Ticking a missing item back in means it turned up.
+  let { error } = on && u.issue === 'missing' ? await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: null }) : {};
+  if (!error) ({ error } = await sb.from('equipment_usage').update({ [col]: on ? new Date().toISOString() : null }).eq('id', id));
+  if (error) { cb.checked = !on; cb.disabled = false; toast('Save failed: ' + error.message, 'err'); return; }   // it didn't save
+  if (on && u.issue === 'missing') { u.issue = null; u.issue_note = null; if (u.equipment?.status === 'missing') u.equipment.status = 'available'; }
+  u[col] = on ? new Date().toISOString() : null; u[EQ_STAGES[stage].by] = on ? ME.id : null;
+  eqGridRender();
+}
+// Walk what is left at a stage and account for every piece. Nothing is assumed: each starts as "leave open".
+function eqConfirmStage(stage) {
+  const s = EQ_STAGES[stage], rows = hub.equipment.filter(u => eqMatches(u) && eqTodo(u, stage));
+  if (!rows.length) { toast('Nothing left to confirm in this view. Tap All to see the rest.', 'ok'); return; }
+  const hidden = hub.equipment.filter(u => eqTodo(u, stage)).length - rows.length;
+  const opts = [['', 'Leave open'], ['ok', s.pick], ...(stage === 'back' ? [['damaged', 'Returned, damaged']] : []), ...(stage === 'in' ? [] : [['missing', 'Missing']])];
+  openKpi(s.btn, `${rows.length} item${rows.length === 1 ? '' : 's'} not ${s.done} yet${hidden ? ` (${hidden} more hidden by your filter)` : ''}`, `<div id="eqWalk">
+    <button type="button" class="hub-mini" data-eqall style="margin-bottom:8px;">Set all to “${s.pick}”</button>
+    ${rows.map(u => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(u.equipment?.name || '—')}</strong> <span class="li-sub">${escapeHtml(u.equipment?.serial_number || '')}</span></div>
+      <select class="modal-select" data-eqw="${escapeHtml(u.id)}" aria-label="${escapeHtml(u.equipment?.name || '')}" style="width:auto;">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`).join('')}
+    </div>`, async () => {
+    const picks = [...document.querySelectorAll('#eqWalk [data-eqw]')].map(x => [x.dataset.eqw, x.value]).filter(([, v]) => v);
+    if (!picks.length) throw new Error('Choose what happened to at least one item');
+    const fine = picks.filter(([, v]) => v !== 'missing').map(([id]) => id);
+    if (fine.length) { const { error } = await sb.from('equipment_usage').update({ [s.col]: new Date().toISOString() }).in('id', fine); if (error) throw error; }
+    for (const [id, v] of picks.filter(([, v]) => v !== 'ok')) {
+      const { error } = await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: v }); if (error) throw error;
+    }
+    closeKpi();
+    const bad = picks.length - picks.filter(([, v]) => v === 'ok').length, open = rows.length - picks.length;
+    toast(`${fine.length} ${s.done}${bad ? `, ${bad} reported missing or damaged` : ''}${open ? `, ${open} left open` : ''}`, bad ? 'err' : 'ok');
+    await hubReload('equipment');
+  }, s.btn);
+  const root = $('eqWalk');
+  root.querySelector('[data-eqall]').addEventListener('click', () => root.querySelectorAll('[data-eqw]').forEach(x => { x.value = 'ok'; }));
+}
+function eqReport(id) {
+  const u = hub.equipment.find(x => x.id === id); if (!u) return;
+  openKpi('Report a problem', escapeHtml(u.equipment?.name || ''), `
+    <div class="kpi-hint">Missing gear leaves the available list. Damaged gear goes to maintenance. Clearing the report puts it back.</div>
+    <div class="modal-form-row"><label class="modal-label">What happened</label><select class="modal-select" name="issue">${[['damaged', 'Damaged'], ['missing', 'Missing'], ...(u.issue ? [['', 'Resolved: clear the report']] : [])].map(([v, l]) => `<option value="${v}"${u.issue === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="modal-form-row"><label class="modal-label">Note</label><textarea class="modal-textarea" name="issue_note" rows="2">${escapeHtml(u.issue_note || '')}</textarea></div>`, async () => {
+    const { error } = await sb.rpc('equipment_report_issue', { p_usage: id, p_issue: kpiVal('issue') || null, p_note: kpiVal('issue_note') || null });
+    if (error) throw error;
+    closeKpi(); toast('Saved', 'ok'); await hubReload('equipment');
+  }, 'Save');
+}
+// Paper copy: every item with a box for each stage, grouped the way the rig is packed.
+function hubLoadInSheet() {
+  const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to print the sheet', 'err'); return; }
+  const parts = {}; hub.equipment.forEach(u => { (parts[u.equipment?.part || 'other'] ||= []).push(u); });
+  const box = (v) => `<td class="b">${v ? '☑' : '☐'}</td>`;
+  const body = Object.keys(GEAR_PARTS).filter(p => parts[p]).map(p => `<tr><th colspan="5">${escapeHtml(GEAR_PARTS[p])}</th></tr>` + parts[p].map(u =>
+    `<tr><td>${escapeHtml(u.equipment?.name || '—')}${Number(u.equipment?.pieces) > 1 ? ' ×' + Number(u.equipment.pieces) : ''}${u.issue ? ' (' + u.issue + ')' : ''}</td><td>${escapeHtml(u.equipment?.serial_number || '')}</td>${box(u.loaded_at)}${box(u.loaded_out_at)}${box(u.returned_at)}</tr>`).join('')).join('');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Load sheet</title><style>body{font-family:Arial,sans-serif;color:#111;margin:24px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #ccc;padding:5px 8px;text-align:left}th{background:#eee}.b{font-size:18px;text-align:center;width:80px}tr{break-inside:avoid}</style></head><body>
+    <h2>${escapeHtml(hub.event?.name || '')}: load sheet</h2><p>${escapeHtml(fmtDate(hub.event?.event_date) || '')} · ${hub.equipment.length} items</p>
+    <table><tr><th>Item</th><th>Tag</th><th class="b">In</th><th class="b">Out</th><th class="b">Returned</th></tr>${body}</table></body></html>`);
+  w.document.close(); w.focus(); w.print();
 }
 
 // ---- Section: Customers (deduped union of everyone tied to the event) ----
@@ -12570,13 +12731,11 @@ const HUB_ACTIONS = {
   'edit-impact': () => openImpactReportEditor(hub.eventId),
   'add-guestlist': hubAddGuestList,
   'export-guestlist-ra': hubExportGuestListRA,
-  'load-all': hubLoadAll,
 };
 
 $('hubBack').addEventListener('click', () => { $('sidebarNav').querySelector('button[data-tab="events"]').click(); });
 
 $('panel-eventhub').addEventListener('change', (e) => {
-  const cb = e.target.closest('[data-eq-load]'); if (cb) { hubToggleLoaded(cb.dataset.eqLoad, cb.checked, cb); return; }
   const cvp = e.target.closest('[data-cv-pub]');
   if (cvp) {
     const vids = hubRecapList();
@@ -24165,7 +24324,7 @@ async function loadPricing() {
     sb.from('events').select('id,name,event_date,quote').is('deleted_at', null).order('event_date', { ascending: false }),
   ]);
   PX.events = evs.data || [];
-  PX.equip = (eq.data || []).filter(e => (e.status || '') !== 'retired');
+  PX.equip = (eq.data || []).filter(e => !['retired', 'missing'].includes(e.status || ''));
   { const seen = new Set(); PX.djs = (roles.data || []).map(r => r.actor).filter(a => a && !seen.has(a.id) && seen.add(a.id)).sort((a, b) => (a.display_name || '').localeCompare(b.display_name || '')); }
   renderPricing();
 }
