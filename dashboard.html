@@ -2116,7 +2116,7 @@ import { PRICING_DEFAULTS, computeQuote, mergeConfig, suggestDailyRate } from '.
 import { parseCsv, classifyExport, buildImportPlan, TYPE_LABELS } from './assets/import-engine.js';
 import { BUZZ_W, BUZZ_ANCHOR, buzzAnchor, scScoreArtist, buzzSort } from './assets/buzz.js';
 import { eventRoster } from './assets/control-center.js';
-import { GEAR_GROUPS, GEAR_PARTS, gearNeeds, fillNeeds, gearSearch } from './assets/gear-needs.js';
+import { GEAR_GROUPS, GEAR_PARTS, SIGNAL_IN, gearNeeds, needsFor, fillNeeds, gearSearch } from './assets/gear-needs.js';
 
 // PUBLIC values — safe to embed in frontend per the env contract.
 const SUPABASE_URL = 'https://yaytdosxfhcqatmhctzk.supabase.co';
@@ -5479,7 +5479,7 @@ const queries = {
   },
 
   equipment: () => sb.from('equipment_inventory')
-    .select('id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, current_value, purchase_date, notes, receipt_path, used_with, part, pieces')
+    .select('id, name, category, brand, model, serial_number, status, daily_rate, purchase_price, current_value, purchase_date, notes, receipt_path, used_with, part, pieces, signal_in')
     .is('deleted_at', null)
     .order('serial_number', { ascending: true, nullsFirst: false })
     .limit(500),
@@ -5806,6 +5806,7 @@ async function openEditEquipment(id, opts = {}) {
       <div><label class="modal-label">Kind of part</label><select class="modal-select" name="part"><option value="">— none —</option>${Object.entries(GEAR_PARTS).map(([k, l]) => `<option value="${k}"${r?.part === k ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select></div>
       <div><label class="modal-label">Pieces in this row</label><input class="modal-input" type="number" min="1" step="1" name="pieces" value="${r?.pieces ?? 1}"></div>
     </div>
+    <div class="modal-form-row"><label class="modal-label">Speaker input (speakers only)</label><select class="modal-select" name="signal_in"><option value="">— not a speaker —</option>${Object.entries(SIGNAL_IN).map(([k, l]) => `<option value="${k}"${r?.signal_in === k ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select></div>
     <div class="modal-form-row"><label class="modal-label">Used with (decides which search it shows up in)</label><div id="equipUsedWith" style="display:flex;gap:14px;flex-wrap:wrap;">${Object.entries(GEAR_GROUPS).map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" value="${k}" style="width:auto;margin:0;"${(r?.used_with || []).includes(k) ? ' checked' : ''}> ${escapeHtml(l)}</label>`).join('')}</div></div>
     <div class="modal-form-row"><label class="modal-label">Notes</label><textarea class="modal-textarea" name="notes" rows="2">${escapeHtml(r?.notes || '')}</textarea></div>
     ${r?.receipt_path ? `<div class="modal-form-row"><button type="button" class="hub-mini" id="equipReceiptBtn">📎 View purchase document</button></div>` : ''}
@@ -5843,7 +5844,7 @@ async function submitEquipment(id, syncMode) {
     brand: v('brand') || null, model: v('model') || null, status: v('status') || 'available',
     daily_rate: numOrNull('daily_rate'), purchase_price: numOrNull('purchase_price'),
     purchase_date: v('purchase_date') || null, notes: v('notes') || null,
-    part: v('part') || null, pieces: Math.max(1, Number(v('pieces')) || 1),
+    part: v('part') || null, signal_in: v('signal_in') || null, pieces: Math.max(1, Number(v('pieces')) || 1),
     used_with: [...$('kpiModalBody').querySelectorAll('#equipUsedWith input:checked')].map(el => el.value),
   };
   const op = id ? sb.from('equipment_inventory').update(patch).eq('id', id)
@@ -12157,7 +12158,7 @@ const addEquip = { selected: new Set(), inv: [], onEvent: new Set(), kids: {}, g
 async function hubAddEquipment() {
   // Only gear we hold: stolen/retired and wishlist items are never assignable, nor are rental price lines.
   const [invR, onR, compR] = await Promise.all([
-    sb.from('equipment_inventory').select('id, name, category, brand, model, status, serial_number, used_with, part, pieces').is('deleted_at', null).not('status', 'in', '(retired,wishlist)').order('serial_number', { nullsFirst: false }).order('name'),
+    sb.from('equipment_inventory').select('id, name, category, brand, model, status, serial_number, used_with, part, pieces, signal_in').is('deleted_at', null).not('status', 'in', '(retired,wishlist)').order('serial_number', { nullsFirst: false }).order('name'),
     sb.from('equipment_usage').select('equipment_id').eq('event_id', hub.eventId),
     sb.from('equipment_components').select('parent_id, child_id'),
   ]);
@@ -12203,17 +12204,20 @@ async function hubAddEquipment() {
       `<div style="padding:6px 10px;font-size:11px;font-weight:700;opacity:.65;">${escapeHtml(GEAR_PARTS[p])}</div>` + parts[p].map(rowHTML).join('')).join('') || '<div class="hub-empty">No matches.</div>';
   };
   const renderNeeds = () => {
-    const items = rig(), needs = gearNeeds(items, hookup());
+    const items = rig(), all = gearNeeds(items, hookup()), needs = needsFor(all, addEquip.group);
+    const lacking = (n) => !n.optional && n.have < n.need;
+    const elsewhere = [...new Set(all.filter(n => lacking(n) && !needs.includes(n)).map(n => GEAR_GROUPS[n.of]))];
     q('[data-selcount]').textContent = addEquip.selected.size + ' selected';
     q('[data-eqgroups]').innerHTML = [['', 'All'], ...Object.entries(GEAR_GROUPS)].map(([k, l]) =>
       `<button type="button" class="hub-mini" data-eqgroup="${k}" aria-pressed="${addEquip.group === k}"${addEquip.group === k ? ' style="background:var(--green-bg);font-weight:700;"' : ''}>${escapeHtml(l)}</button>`).join('');
-    if (!needs.length) { q('[data-eqneeds]').innerHTML = ''; return; }
+    if (!all.length) { q('[data-eqneeds]').innerHTML = ''; return; }
     const speakers = items.some(i => i.part === 'device' && (i.used_with || []).includes('speaker'));
-    const short = needs.some(n => !n.optional && n.have < n.need);
-    q('[data-eqneeds]').innerHTML = `<div class="kpi-section-h">What this rig needs</div>
-      ${speakers ? `<div style="margin-bottom:6px;"><label class="modal-label">Speakers fed from</label><select class="modal-select" data-eqhookup>${[['mixer', 'Mixer, by XLR'], ['interface', 'Audio interface (RCA to XLR)'], ['rca', 'RCA output (RCA to XLR)']].map(([v, l]) => `<option value="${v}"${hookup() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
+    const short = needs.some(lacking);
+    q('[data-eqneeds]').innerHTML = `<div class="kpi-section-h">${addEquip.group ? 'What the ' + escapeHtml(GEAR_GROUPS[addEquip.group]) + ' need' : 'What this rig needs'}</div>
+      ${speakers && (!addEquip.group || addEquip.group === 'speaker') ? `<div style="margin-bottom:6px;"><label class="modal-label">Speakers fed from</label><select class="modal-select" data-eqhookup>${[['mixer', 'Mixer, by XLR'], ['interface', 'Audio interface (RCA to XLR)'], ['rca', 'RCA output (RCA to XLR)']].map(([v, l]) => `<option value="${v}"${hookup() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
       ${needs.map(n => { const ok = n.have >= n.need; return `<div class="li-sub" style="padding:2px 0;${ok || n.optional ? '' : 'color:var(--red);font-weight:600;'}">${ok ? '✓' : (n.optional ? '○' : '✕')} ${escapeHtml(n.label)}: ${n.have} of ${n.need}${n.optional && !ok ? ' (optional)' : ''}</div>`; }).join('')}
-      ${short ? '<button type="button" class="hub-mini" data-eqfill style="margin-top:6px;">＋ Add what’s missing</button><div class="li-sub" data-eqfillmsg></div>' : ''}`;
+      ${short ? '<button type="button" class="hub-mini" data-eqfill style="margin-top:6px;">＋ Add what’s missing</button><div class="li-sub" data-eqfillmsg></div>' : ''}
+      ${elsewhere.length ? `<div class="li-sub" style="margin-top:6px;">Still short for: ${escapeHtml(elsewhere.join(', '))}. Tap All to see it.</div>` : ''}`;
   };
   const render = () => { renderList(); renderNeeds(); };
   render();
@@ -12223,10 +12227,10 @@ async function hubAddEquipment() {
     const g = e.target.closest('[data-eqgroup]');
     if (g) { addEquip.group = g.dataset.eqgroup; render(); return; }
     if (e.target.closest('[data-eqfill]')) {
-      const add = fillNeeds(rig(), addEquip.inv, hookup());
+      const add = fillNeeds(rig(), addEquip.inv, hookup(), addEquip.group);
       add.forEach(id => addEquip.selected.add(id));
       render();
-      const left = gearNeeds(rig(), hookup()).filter(n => !n.optional && n.have < n.need);
+      const left = needsFor(gearNeeds(rig(), hookup()), addEquip.group).filter(n => !n.optional && n.have < n.need);
       const msg = q('[data-eqfillmsg]');
       if (msg && left.length) msg.textContent = 'Not enough in the inventory for: ' + left.map(n => n.label).join(', ') + '.';
       return;

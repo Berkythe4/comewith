@@ -82,6 +82,9 @@ Four Come-With-specific rules on top of whichever variant you run:
 - **What a piece is for is data:** `used_with` (cdj / mixer / speaker / interface), `part`, `pieces`. The assign picker's groups,
   search and "What this rig needs" read only those, through `assets/gear-needs.js` (rules + `scripts/test_gear_needs.mjs`).
   A new item with no tags is assignable but in no group. `part = 'listing'` is a rental price line, never assignable.
+- **Rig rules (Keith, 2026-12-23):** a CDJ or mixer always travels in its case; a single Wave 8 takes TWO XLRs (left + right into
+  the one speaker), a pair takes one each; the KRK booth monitor takes a 1/4 inch cable, not XLR (`signal_in`, 301). Looking at
+  one kind of gear shows and fills that kind's needs only.
 - **Cables that belong to one unit are bundled to it** (`equipment_components`: each CDJ's power / RCA / ethernet / case, each
   mixer's power / case) and get ticked with it. Speaker power cables and XLRs are a shared pool, counted, never bundled.
 
