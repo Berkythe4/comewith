@@ -52,7 +52,7 @@ const FROM = Deno.env.get("FROM_EMAIL") || "Come With <berky@comewith.org>";
 
 const admin = () => createClient(SUPABASE_URL, SERVICE_ROLE);
 
-/** Admin actions: a service-role bearer, or a signed-in master/sub admin. */
+/** Admin actions: a service-role bearer, or a signed-in admin who may see financials (299). */
 async function requireAdmin(req: Request): Promise<{ ok: boolean; userId?: string }> {
   const auth = req.headers.get("Authorization") || "";
   const bearer = auth.replace(/^Bearer\s+/i, "");
@@ -63,12 +63,12 @@ async function requireAdmin(req: Request): Promise<{ ok: boolean; userId?: strin
   });
   const { data: { user } } = await userClient.auth.getUser();
   if (!user) return { ok: false };
-  const { data: prof } = await admin().from("profiles").select("role, deleted_at")
+  const { data: prof } = await admin().from("profiles").select("role, deleted_at, financial_access")
     .eq("id", user.id).single();
   // deleted_at is checked as well as role: under the 098 deactivation contract a
   // deactivated profile is no-role, and a guard that reads only `role` lets a
   // deactivated admin keep working. CLAUDE.md calls this out by name.
-  const good = !!prof && !prof.deleted_at && ["master_admin", "sub_admin"].includes(prof.role);
+  const good = !!prof && !prof.deleted_at && (prof.role === "master_admin" || (prof.role === "sub_admin" && prof.financial_access === "all"));
   return { ok: good, userId: user.id };
 }
 

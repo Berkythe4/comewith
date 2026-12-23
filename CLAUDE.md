@@ -51,8 +51,13 @@ Four Come-With-specific rules on top of whichever variant you run:
 
 ## Roles, and who owns the place
 
-- **`master_admin` is now three people** — Keith, Martin and Henry (2026-08-15).
-  `sub_admin`: Janelle, Liz. There is still **no `admin` role**.
+- **`master_admin` is two people** — Keith and Martin. `sub_admin`: Janelle and Henry. Liz is deactivated.
+  There is still **no `admin` role**. (Keith, 2026-12-23.)
+- **Who sees money is `profiles.financial_access` (299), never the role or a menu:** `all` = every report
+  (Janelle, a 5% stakeholder: sees everything, does not manage users), `released` = only events whose financials
+  are released (the default), `none` = no money at all (Henry, staff role `operations`). A new money table's policy is
+  `can_see_financials()`; a new money view ends `where public.finance_reader()`, not `internal_reader()`; an edge
+  function returning money checks `financial_access` too. Set per person in Users -> the person -> Financials.
 - **`profiles.is_owner` marks the overall site owner — Keith, exactly one row.**
   Migration 140 added it plus the `protect_site_owner()` trigger: no other admin
   can change the owner's `role`, `deleted_at` or `is_owner`, or delete that row.

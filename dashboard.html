@@ -2165,7 +2165,9 @@ $('metaUrl').textContent = new URL(SUPABASE_URL).host;
 // is the live UX gate and the only thing standing today, so it is the source of
 // truth for what each person sees in the menu.
 // ===========================================================================
-const ME = { id: null, role: null, staff_role: null, isMaster: false };
+const ME = { id: null, role: null, staff_role: null, isMaster: false, fin: 'none' };
+// Money modules follow profiles.financial_access (299). Mirrors user_can_access_module().
+const FINANCE_MODULES = ['income', 'expenses', 'pl', 'planning', 'strategy', 'invoices', 'sponsorships', 'data-health'];
 // Modular product groups (096): 'Pinned' renders flat at the top; the rest are
 // collapsible sections that map 1:1 to sellable modules.
 const NAV_GROUP_ORDER = ['Pinned', 'Workflow', 'Finance', 'Marketing', 'Venues', 'Artists', 'Radio', 'Team HQ'];
@@ -2268,6 +2270,7 @@ function actionVerb(a) { return a === 'INSERT' ? 'Created' : a === 'UPDATE' ? 'U
 // Effective access for the signed-in user. Master sees all.
 function canAccessModule(m) {
   if (ME.isMaster) return true;
+  if (FINANCE_MODULES.includes(m.key) && ME.fin !== 'released') return ME.fin === 'all' && !!m.built;
   if (!m.built || !m.signed_off || m.master_only) return false;
   const ov = MY_OVERRIDES[m.key];
   if (ov === 'revoke') return false;
@@ -2432,17 +2435,19 @@ async function loadTeam() {
   const body = $('teamBody');
   if (!ME.isMaster) { body.innerHTML = '<div class="placeholder">Master admin only.</div>'; return; }
   body.innerHTML = '<div class="placeholder">Loading users…</div>';
-  const [reg, ov, members, aliasActors, parts, recent] = await Promise.all([
+  const [reg, ov, members, aliasActors, parts, recent, finAcc] = await Promise.all([
     sb.from('module_registry').select('*').order('sort_order'),
     sb.from('user_module_access').select('user_id, module_key, access'),
     sb.rpc('get_team_members'),
     sb.from('actors').select('id, display_name, kind, email, user_id').not('user_id', 'is', null).is('deleted_at', null),
     sb.from('event_participants').select('actor_id, role, fee, event:events(id, name, event_date, series, deleted_at)'),
     sb.from('audit_log').select('actor_id, occurred_at').order('occurred_at', { ascending: false }).limit(800),
+    sb.from('profiles').select('id, financial_access').in('role', ['master_admin', 'sub_admin']),
   ]);
   if (reg.error) { body.innerHTML = '<div class="placeholder">' + escapeHtml(reg.error.message) + '</div>'; return; }
   TEAM.modules = reg.data || [];
   TEAM.users = (members.data || []).sort((a, b) => (b.is_owner ? 1 : 0) - (a.is_owner ? 1 : 0) || (b.role === 'master_admin' ? 1 : 0) - (a.role === 'master_admin' ? 1 : 0) || (a.full_name || a.email).localeCompare(b.full_name || b.email));
+  { const f = Object.fromEntries((finAcc.data || []).map(r => [r.id, r.financial_access])); TEAM.users.forEach(u => { u.financial_access = f[u.id]; }); }
   TEAM.people = TEAM.users; // module/override views read TEAM.people
   TEAM.overrides = {};
   (ov.data || []).forEach(r => { (TEAM.overrides[r.user_id] ||= {})[r.module_key] = r.access; });
@@ -2635,7 +2640,9 @@ function renderUserDetail() {
     ${isMaster ? '<div class="kpi-hint">Master admin — full access to everything, always.</div>' : `
     <div class="hub-sec-bar"><h3>Access</h3></div>
     <div class="team-role" style="margin-bottom:8px;"><label>Workflow scope: </label>
-      <select class="hub-status-sel" data-detail-scope><option value="">— none —</option>${STAFF_ROLE_OPTS.map(r => `<option value="${r}"${u.staff_role === r ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
+      <select class="hub-status-sel" data-detail-scope><option value="">— none —</option>${STAFF_ROLE_OPTS.map(r => `<option value="${r}"${u.staff_role === r ? ' selected' : ''}>${r}</option>`).join('')}</select>
+      <label style="margin-left:12px;">Financials: </label>
+      <select class="hub-status-sel" data-detail-fin>${[['none', 'none'], ['released', 'released events only'], ['all', 'everything']].map(([v, l]) => `<option value="${v}"${u.financial_access === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="kpi-hint" style="margin-bottom:8px;">Colours for <strong>${escapeHtml(u.staff_role || 'no scope')}</strong>: <span style="color:var(--blue,#2563a8);font-weight:700">✓ default</span> = visible by default · grey = not in their default · <span style="color:var(--green,#2E8E72);font-weight:700">granted</span> / <span style="color:var(--red);font-weight:700">revoked</span> = your manual override. Click a chip to cycle grant → revoke → reset to default.</div>
     <div class="team-ovr">${gateMods.map(m => {
       const st = ovr[m.key];
@@ -2679,6 +2686,12 @@ function teamEmailSelected() {
 // Deactivate = profiles.deleted_at (master-only). Migration 098 makes is_admin()/
 // user_can_access_module() treat a deactivated profile as no-role, so this
 // revokes every screen and API call instantly; reactivating restores them.
+async function setFinancialAccess(uid, val) {
+  const { error } = await sb.from('profiles').update({ financial_access: val }).eq('id', uid);
+  if (error) { toast(error.message, 'err'); return; }
+  const u = TEAM.users.find(x => x.id === uid); if (u) u.financial_access = val;
+  toast('Financial access updated', 'ok');
+}
 async function setUserActive(uid, active) {
   const u = TEAM.users.find(x => x.id === uid); if (!u) return;
   if (!active && !confirm(`Deactivate ${u.full_name || u.email}? They keep their login but every screen and data call is denied until reactivated.`)) return;
@@ -2753,6 +2766,7 @@ async function sendPasswordReset(email) {
   toast('Password-reset link sent to ' + email, 'ok');
 }
 $('panel-team').addEventListener('change', (e) => {
+  const fa = e.target.closest('[data-detail-fin]'); if (fa) { setFinancialAccess(TEAM.activeUser, fa.value); return; }
   const sc = e.target.closest('[data-detail-scope]'); if (sc) { setStaffRole(TEAM.activeUser, sc.value); return; }
   const uf = e.target.closest('[data-uact-from]'); if (uf) { TEAM.detailRange.from = uf.value; loadUserActivity(); return; }
   const ut = e.target.closest('[data-uact-to]'); if (ut) { TEAM.detailRange.to = ut.value; loadUserActivity(); return; }
@@ -4770,7 +4784,7 @@ async function renderForSession(session) {
   // RLS policy lets the signed-in user select their own profile.
   const { data: profile, error } = await sb
     .from('profiles')
-    .select('full_name, role, email, staff_role')
+    .select('full_name, role, email, staff_role, financial_access')
     .eq('id', session.user.id)
     .single();
 
@@ -4785,6 +4799,7 @@ async function renderForSession(session) {
   ME.role = profile.role;
   ME.staff_role = profile.staff_role;
   ME.isMaster = profile.role === 'master_admin';
+  ME.fin = ME.isMaster ? 'all' : (profile.financial_access || 'none');
 
   const name = profile.full_name || profile.email;
   $('profileName').textContent = name;

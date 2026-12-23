@@ -406,7 +406,7 @@ const S = {
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return renderLogin();
-  const prof = await sb.from('profiles').select('id, full_name, email, role, deleted_at').eq('id', session.user.id).single();
+  const prof = await sb.from('profiles').select('id, full_name, email, role, deleted_at, financial_access').eq('id', session.user.id).single();
   if (prof.error || !prof.data) return renderLogin('Signed in, but your profile could not be read.');
   const p = prof.data;
   if (p.deleted_at || !['master_admin', 'sub_admin'].includes(p.role)) return renderLogin('This tool is for Come With admins. Your account does not have admin access.');
@@ -514,7 +514,8 @@ async function loadEvent() {
     // Money tables are gated by can_see_event_financials(): a sub_admin sees
     // nothing until the event's financials are released. Say so instead of
     // rendering $0 (an empty answer is not a zero).
-    const moneyHidden = !S.isMaster && !event.financials_released;
+    const fin = S.isMaster ? 'all' : (S.me.financial_access || 'none');
+    const moneyHidden = fin !== 'all' && !(fin === 'released' && event.financials_released);
     S.d = {
       event, venue, controlRow: must(ctl, 'Event settings'), tiers: must(tiers, 'Tiers') || [],
       ticketing: must(tk, 'Tickets') || [], donations: must(don, 'Donations') || [],

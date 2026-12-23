@@ -25,6 +25,14 @@ ALLOWED = {'anon': PUBLIC, 'listener': PUBLIC | OWN, 'dj': PUBLIC | OWN}
 OWN_PREFIX = ('dj_', 'listener_')
 
 
+# Staff with financial_access = 'none' (299) must get zero rows from these.
+MONEY = re.compile(r'^(expenses|income|ticketing|sponsorships|third_party_donations|owner_advances|budget_lines|capital_contributions|'
+                   r'invoice.*|plan_.*|kpi_targets|ingest_.*|data_health_.*|v_pl_.*|v_plan_.*|v_capital|v_cash_position|v_contractor_1099|'
+                   r'v_tax_year|v_owner_funded|v_payables|v_receivables|v_event_(money|contribution|forecast)|v_expense_health|'
+                   r'v_income_invoiced|v_invoice.*|v_ingest_queue|v_pipeline|v_equipment_roi|v_data_health.*|v_metric_.*|'
+                   r'v_kpi_(changed|computed|dashboard|prior|event_series|targets_current|content_recent))$')
+
+
 def db(sql):
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / 'probe.sql'
@@ -59,7 +67,7 @@ def main():
     if '--with' in a:
         t = Path(a[a.index('--with') + 1]).read_text(encoding='utf-8')
         setup = re.sub(r'(?im)^\s*(begin|commit);\s*$', '', t)
-    who = db("""select p.id, p.role, a.display_name from profiles p left join actors a on a.user_id = p.id and a.deleted_at is null
+    who = db("""select p.id, p.role, p.financial_access fin, a.display_name from profiles p left join actors a on a.user_id = p.id and a.deleted_at is null
                 where p.deleted_at is null order by p.role, a.display_name nulls last""")
     cust = [w for w in who if w['role'] == 'customer']
     dj = next((w['id'] for w in cust if w['display_name']), None)
@@ -67,6 +75,9 @@ def main():
     if not dj or not li:
         sys.exit('need one linked DJ login and one plain login to test with')
     jobs = [('dj', 'authenticated', dj), ('listener', 'authenticated', li), ('anon', 'anon', None)]
+    nofin = next((w['id'] for w in who if w['role'] == 'sub_admin' and w['fin'] == 'none'), None)
+    if nofin:
+        jobs.append(('staff_no_financials', 'authenticated', nofin))
     if '--admins' in a:
         jobs += [(r, 'authenticated', next(w['id'] for w in who if w['role'] == r)) for r in ('master_admin', 'sub_admin')]
     # ONE transaction, roles one after another: with --with, parallel sessions deadlock on the
@@ -87,6 +98,11 @@ rollback;
     bad = 0
     for label, _, _ in jobs:
         got = {r['o']: r for r in rows if r['who'] == label}
+        if label == 'staff_no_financials':
+            leaks = [f"{k} ({v['n']} rows)" for k, v in got.items() if v['n'] != 0 and MONEY.match(k)]
+            print(f"{'FAIL' if leaks else 'PASS'} {label}: no money objects readable" + ''.join('\n   ' + x for x in leaks))
+            bad += len(leaks)
+            continue
         if label not in ALLOWED:
             print('ADMIN', label, json.dumps({k: v['n'] for k, v in got.items()}, sort_keys=True))
             continue
