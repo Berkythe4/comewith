@@ -3696,3 +3696,15 @@ Also: damage is not a return (302 said it was; 303 fixed it). A report is its ow
 assignment vanishes when it is cleared or the item is removed. A mass update writes only ticked fields, so blank never means
 "clear" by accident, and counts the rows that came back, because RLS drops a refused row without an error. `TODAY()` is UTC and
 turns over at 7 PM in New York: during a show, use `localToday()`.
+
+---
+
+## Section 168 — A call to action is fitted to the platform's real buttons, measured, not assumed (Ep11, 2026-12-24)
+
+The first subscribe frame was drawn where YouTube's watermark "usually" sits, and the end screen where its elements "should"
+go. Keith's Studio screenshots showed all three wrong: the watermark is a ~40-60 px square tight in the corner that rises when
+the player controls show, and Studio's "1 video, 1 subscribe" puts the video bottom-left and the circle far right, smaller
+than our frames, with thumbnails that covered our labels. Re-fitted from the screenshots (kept in `Episode 11/Youtube_Conversion/`),
+labels moved outside the frames. A burned-in graphic is not clickable; it only points. So it must point at the exact spot, and
+the only evidence of that spot is a screenshot of the real player. The watermark is one channel-wide setting and does not show
+on a private / unlisted / still-processing video, so "missing" before the Premiere is not proof it is off.

@@ -46,7 +46,7 @@ LIME, LIME_DK, HOT, LINE = (167, 224, 46), (143, 179, 57), (255, 92, 168), (74, 
 # Progress-bar geometry — SHARED with ffmpeg's drawbox so the moving fill lands
 # exactly on the track drawn in the PNG. Edit here only.
 BAR_X, BAR_H = 96, 16
-BAR_W = W - 2 * BAR_X
+BAR_W = W - 2 * BAR_X - 450      # ends at x=1374 (clear of the subscribe callout): the right of the bar is YouTube's watermark corner
 BAR_Y = H - 118
 
 def font(name, size):
@@ -565,9 +565,63 @@ BAND_ITEMS = [("▸", "PLAY EVERY TRACK"),
               ("$",       "TICKETS + PRICES")]
 
 
+# ---- the subscribe band (2026-12-24, Ep 11) ------------------------------------
+# For the first minute and for ~20 s at each SUB_AT mark, the site band is swapped
+# for a subscribe call to action: a filled lime pill plus one line of why. Drawn
+# as alternate card PNGs spliced into the concat (split_for_subscribe), so it
+# costs no render time. Nothing is ever drawn in the BOTTOM-RIGHT corner: YouTube's
+# channel watermark (the subscribe square) sits there for the whole video.
+SUB_ON = False                       # set per card by split_for_subscribe()
+SUB_PILL = "▸ SUBSCRIBE"
+SUB_LINE = "A NEW NYC MIX EVERY OTHER THURSDAY  ·  NEVER MISS A DROP"
+SUB_WINDOWS = [(0, 60), (900, 920), (1800, 1820), (2700, 2720)]   # seconds of the video
+
+
+def draw_sub_pill(d, x, y, fnt, pad=(26, 14)):
+    """Filled lime pill reading SUB_PILL with its left edge at x. Returns its right edge."""
+    tw = d.textlength(SUB_PILL, font=fnt)
+    a_, de = fnt.getmetrics(); th = a_ + de
+    d.rounded_rectangle([x, y, x + tw + 2 * pad[0], y + th + 2 * pad[1]],
+                        radius=(th + 2 * pad[1]) // 2, fill=LIME)
+    d.text((x + pad[0], y + pad[1]), SUB_PILL, font=fnt, fill=BG_BOT)
+    return x + tw + 2 * pad[0]
+
+
+# Where YouTube draws the channel watermark (the clickable subscribe square):
+# bottom-right of the player. The frame is drawn generously around it, because the
+# exact spot moves a little with the player size. Keep everything else out of it.
+WM_BOX = (1808, 896, 1914, 1060)   # 12-24 measured on YouTube: the square sits in the far corner, ~40-60px, and rides up when controls show
+
+
+def draw_wm_callout(d):
+    """Lime frame around the watermark corner with the SUBSCRIBE pill sitting on
+    its top edge, and one line of why to its left. Keith 12-24: no arrows across
+    the screen -- everything stays at the box."""
+    x0, y0, x1, y1 = WM_BOX
+    d.rounded_rectangle([x0, y0, x1, y1], radius=22, outline=LIME, width=6)
+    f = F_monob(30)
+    pad = (22, 12)
+    pw = d.textlength(SUB_PILL, font=f) + 2 * pad[0]
+    a_, de = f.getmetrics(); ph = a_ + de + 2 * pad[1]
+    px = x1 - pw                                   # right-aligned to the box
+    py = y0 - ph // 2 - 3                          # straddles the box's top edge
+    draw_sub_pill(d, px, py, f, pad=pad)
+    # Keith 12-24: bigger, same lime as every other call to action, and TALLER not
+    # longer -- three short stacked lines, bottom-aligned with the box.
+    g = F_monob(34)
+    lines = ("A NEW NYC MIX", "EVERY OTHER", "THURSDAY")
+    lh = 44
+    top = y1 - 8 - lh * len(lines)
+    for i, line in enumerate(lines):
+        lw = d.textlength(line, font=g)
+        d.text((x0 - 24 - lw, top + i * lh), line, font=g, fill=LIME)
+
+
 def draw_band(d):
     """Two lines in the lower third: where to go, and what you can do there."""
     d.line([BAR_X, BAND_Y, W - BAR_X, BAND_Y], fill=LINE, width=2)
+    if SUB_ON:
+        draw_wm_callout(d)
 
     f1 = F_monob(34)
     x, y = BAR_X, BAND_Y + 30
@@ -584,6 +638,17 @@ def draw_band(d):
         x += d.textlength(glyph + " ", font=f2)
         d.text((x, y), words, font=f2, fill=DIM)
         x += d.textlength(words, font=f2)
+
+
+def draw_footer(d, last=False):
+    """Under the progress bar, LEFT-aligned: the site, then LAST TRACK on the final
+    card. It used to sit bottom-right, where YouTube's watermark now covers it."""
+    f = F_mono(30)
+    site = CARD["footer"]
+    d.text((BAR_X, BAR_Y + 40), site, font=f, fill=DIM)
+    if last:
+        x = BAR_X + d.textlength(site, font=f)
+        d.text((x, BAR_Y + 40), "  ·  " + CARD["last_track"], font=f, fill=FAINT)
 
 
 def chip(draw, x, y, text, fnt, accent=False, pad=(30, 18), hot=False):
@@ -755,13 +820,14 @@ def render_card(bg, cover, track, idx, ntracks, ep_label, title_text, nxt, out_p
             chx = chip(d, chx, chy, dt, F_mono(34), accent=True) + 22
         ven = (s.get("venue") or "").strip()
         who = [a for a in (s.get("artists") or []) if a.lower() not in credit]
+        who_txt = ("PLAYING: " + ", ".join(who).upper()) if who else ""   # Keith 12-24: make it obvious
         if ven:
             room = (mx + mw) - chx - 60
             if who:
-                room -= d.textlength("   " + ", ".join(who), font=F_mono(30)) + 10
+                room -= d.textlength("   " + who_txt, font=F_monob(30)) + 10
             chx = chip(d, chx, chy, truncate(d, ven, F_mono(34), max(room, 160)), F_mono(34)) + 22
         if who:   # the remixer is the one in town -- say so, or the chip reads as the artist's
-            d.text((chx, chy + 22), ", ".join(who), font=F_mono(30), fill=DIM)
+            d.text((chx, chy + 22), who_txt, font=F_monob(30), fill=LIME)
     elif shows:
         f, pad = F_mono(28), (22, 10)
         rh = chip_h(f, pad) + 12
@@ -796,11 +862,7 @@ def render_card(bg, cover, track, idx, ntracks, ep_label, title_text, nxt, out_p
     # read the tracklist — the whole point of listening through is not knowing
     # what's coming. "LAST TRACK" stays: it gives the ending its shape without
     # revealing a single thing.
-    if not nxt:
-        d.text((BAR_X, BAR_Y + 40), CARD["last_track"], font=F_mono(30), fill=FAINT)
-    site = CARD["footer"]
-    sw = d.textlength(site, font=F_mono(30))
-    d.text((W - BAR_X - sw, BAR_Y + 40), site, font=F_mono(30), fill=(179, 167, 184))
+    draw_footer(d, last=not nxt)
 
     im.convert("RGB").save(out_png)
 
@@ -926,9 +988,7 @@ def render_blend_card(bg, cover, ta, tb, ia, ib, ntracks, ep_label, title_text, 
     if fw > BAR_H:
         d.rounded_rectangle([BAR_X, BAR_Y, BAR_X + fw, BAR_Y + BAR_H],
                             radius=BAR_H // 2, fill=LIME)
-    site = CARD["footer"]
-    sw = d.textlength(site, font=F_mono(30))
-    d.text((W - BAR_X - sw, BAR_Y + 40), site, font=F_mono(30), fill=(179, 167, 184))
+    draw_footer(d, last=False)
     im.convert("RGB").save(out_png)
 
 
@@ -1086,6 +1146,7 @@ ED = EDITIONS["weekly"]          # replaced in main() by --edition
 # the mix so total runtime is unchanged.
 def draw_intro(bg, cover_sm, ep_label, mixed_by, drop_date, stage):
     im = bg.copy(); d = ImageDraw.Draw(im); cx = W // 2
+    draw_wm_callout(d)   # subscribe corner: on screen for EVERY reveal beat (Keith 12-24)
     cs = cover_sm.size[0]
     im.paste(cover_sm, (cx - cs // 2, 92), cover_sm)          # cover, top-center
     tag = "● ON AIR"
@@ -1119,8 +1180,54 @@ def draw_intro(bg, cover_sm, ep_label, mixed_by, drop_date, stage):
     return im.convert("RGB")
 
 # ---- CLOSING: sincere thanks, tracklist download, follow, next drop ----------
+# ---- END SCREEN: the last 20 s, laid out FOR YouTube's end-screen elements ----
+# YouTube allows end-screen elements in the final 5-20 s only. This slide leaves two
+# marked spots -- a 16:9 WATCH NEXT frame and a SUBSCRIBE circle -- for the video and
+# subscribe elements to be dragged onto in Studio, so they look designed rather than
+# pasted over the copy. The corner callout steps aside here: one subscribe prompt.
+# 12-24: matched to where YouTube Studio placed "1 video, 1 subscribe" (measured off its editor),
+# so the elements land on the frames. Each frame is drawn ~10px outside the element.
+ES_VIDEO = (33, 553, 683, 927)            # element ~43,563 - 673,917
+ES_SUB_C, ES_SUB_R = (1733, 740), 163     # element: circle ~303 across
+
+
+def draw_endscreen(bg, cover_sm, next_date):
+    im = bg.copy(); d = ImageDraw.Draw(im); cx = W // 2
+    mk = cover_sm.resize((96, 96), Image.LANCZOS)
+    tw = d.textlength("THANK YOU FOR PLUGGING IN.", font=F_disp(64))
+    x = cx - (tw + 96 + 28) / 2
+    im.paste(mk, (int(x), 64), mk)
+    d.text((x + 96 + 28, 72), "THANK YOU FOR PLUGGING IN.", font=F_disp(64), fill=CREAM)
+    nd = fmt_md(next_date)
+    line = "comewith.org"
+    pill = ED["next_label"] + ((" · " + nd.upper()) if nd else "")
+    f1, f2 = F_disp(44), F_mono(32)
+    w1, w2 = d.textlength(line, font=f1), d.textlength(pill, font=f2) + 2 * 26
+    x = cx - (w1 + 40 + w2) / 2
+    d.text((x, 196), line, font=f1, fill=LIME)
+    px = x + w1 + 40
+    d.rounded_rectangle([px, 192, px + w2, 192 + 62], radius=31, outline=LIME_DK, width=2)
+    d.text((px + 26, 192 + 13), pill, font=f2, fill=LIME)
+    _cdivider(d, cx, 300)
+    # the two spots
+    x0, y0, x1, y1 = ES_VIDEO
+    # labels sit OUTSIDE the frames: YouTube's thumbnail / channel circle covers the inside
+    d.rounded_rectangle([x0, y0, x1, y1], radius=18, outline=LIME, width=5)
+    _ctext(d, (x0 + x1) // 2, y0 - 62, "▸ WATCH NEXT", F_monob(40), LIME)
+    _ctext(d, (x0 + x1) // 2, y1 + 22, "STAY PLUGGED IN", F_monob(30), LIME)
+    (ccx, ccy), r = ES_SUB_C, ES_SUB_R
+    d.ellipse([ccx - r, ccy - r, ccx + r, ccy + r], outline=LIME, width=5)
+    _ctext(d, ccx, ccy - r - 62, "▸ SUBSCRIBE", F_monob(40), LIME)
+    _ctext(d, ccx, ccy + r + 6, "A NEW NYC MIX", F_monob(30), LIME)
+    _ctext(d, ccx, ccy + r + 44, "EVERY OTHER THURSDAY", F_monob(30), LIME)
+    _ctext(d, (x1 + ccx - r) // 2, (y0 + y1) // 2 - 20, "Follow @comewithnyc", F_body(34), DIM)
+    _ctext(d, (x1 + ccx - r) // 2, (y0 + y1) // 2 + 26, "so you never miss a drop.", F_body(34), DIM)
+    return im.convert("RGB")
+
+
 def draw_outro(bg, cover_sm, next_date, stage):
     im = bg.copy(); d = ImageDraw.Draw(im); cx = W // 2
+    draw_wm_callout(d)   # subscribe corner: on screen for EVERY reveal beat (Keith 12-24)
     # The run's mark, same art as the intro so the episode opens and closes on
     # it. Smaller than the intro's — the closing slide carries five more lines
     # of copy and the pill, and a 300px cover pushes the tease off the bottom.
@@ -1150,9 +1257,10 @@ def draw_outro(bg, cover_sm, next_date, stage):
         txt = ED["next_label"] + ((" · " + nd.upper()) if nd else "")
         tw2 = d.textlength(txt, font=F_mono(38))
         pad = 30
-        d.rounded_rectangle([cx - tw2 / 2 - pad, 772, cx + tw2 / 2 + pad, 772 + 78],
+        py = 772
+        d.rounded_rectangle([cx - tw2 / 2 - pad, py, cx + tw2 / 2 + pad, py + 78],
                             radius=40, outline=LIME_DK, width=2)
-        d.text((cx - tw2 / 2, 772 + 20), txt, font=F_mono(38), fill=LIME)
+        d.text((cx - tw2 / 2, py + 20), txt, font=F_mono(38), fill=LIME)
     # Closing line under the pill — dimmer and smaller so the chip stays a clean
     # single line, and revealed last, after the date lands. On the weekly show
     # this is the cryptic tease for whatever is coming; inside a special edition
@@ -1260,20 +1368,64 @@ def outro_beats():
     return list(OUTRO_BEATS[:-2]) + [OUTRO_BEATS[-1]]
 
 
+ENDSCREEN_SECS = 20.0   # set in main() (--endscreen-secs); 0 = no end-screen slide
+
+
 def build_outro(work, bg, cover_sm, next_date, total_secs):
     # The tease is the last reveal. With it blank that beat would show a slide
     # identical to the one before it — a couple of seconds where the video looks
     # frozen — so the beat is dropped rather than held.
     beats = list(PROMO_BEATS) if PROMO else outro_beats()
     draw = draw_outro_promo if PROMO else draw_outro
-    scale = total_secs / sum(beats)
+    # End screen (2026-12-24): the LAST ENDSCREEN_SECS of the closing are the
+    # end-screen layout; the thank-you reveal plays in what is left before it.
+    es = ENDSCREEN_SECS if (not PROMO and ENDSCREEN_SECS > 0 and total_secs - ENDSCREEN_SECS >= 6) else 0.0
+    scale = (total_secs - es) / sum(beats)
     out = []
     for i, base in enumerate(beats):
         stage = min(i, len(beats) - 2)            # last beat = hold on the final stage
         png = os.path.join(work, "outro_%02d.png" % i)
         draw(bg, cover_sm, next_date, stage).save(png)
         out.append((png, max(0.1, base * scale)))
+    if es:
+        png = os.path.join(work, "endscreen.png")
+        draw_endscreen(bg, cover_sm, next_date).save(png)
+        out.append((png, es))
+        print("End screen: last %.0fs of the closing (drag YouTube's video + subscribe elements onto it)." % es)
     return out
+
+def split_for_subscribe(cards, t0, work):
+    """Splice the subscribe band into the card timeline at SUB_WINDOWS.
+
+    `cards` are [png, dur, rerender] in order, starting at video time t0 (after the
+    intro). Any stretch of a card inside a window is replaced by the same card
+    re-rendered with SUB_ON, so the timeline and the total length are unchanged.
+    """
+    global SUB_ON
+    out, t, n = [], t0, 0
+    for c in cards:
+        png, dur, fn = c[0], c[1], (c[2] if len(c) > 2 else None)
+        start, end = t, t + dur
+        cuts = [(max(a, start), min(b, end)) for a, b in SUB_WINDOWS
+                if fn and min(b, end) - max(a, start) >= 1.0]
+        pos = start
+        for a, b in cuts:
+            if a - pos > 0.05:
+                out.append([png, a - pos])
+            spng = png[:-4] + "_sub%d.png" % n; n += 1
+            SUB_ON = True
+            try:
+                fn(spng)
+            finally:
+                SUB_ON = False
+            out.append([spng, b - a])
+            pos = b
+        if end - pos > 0.05:
+            out.append([png, end - pos])
+        t = end
+    print("Subscribe band: %d stretch(es) at %s" % (n, ", ".join("%d-%ds" % w for w in SUB_WINDOWS)))
+    return out
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -1297,6 +1449,7 @@ def main():
                     help="backdrop for the intro + closing only (default: same as --backdrop)")
     ap.add_argument("--bookend-cover", help="cover art for the intro only (default: same as --cover)")
     ap.add_argument("--cover", required=True)
+    ap.add_argument("--bg-image", help="a finished 1920x1080 background image; overrides --backdrop (e.g. a holiday background)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--ep", default="EP 1")
     ap.add_argument("--title", default="Come With Radio")
@@ -1323,10 +1476,13 @@ def main():
     ap.add_argument("--follow", default="",
                     help="the DJ's handle, e.g. @kristenmlondon_dj -- adds a 'Follow <name>' line "
                          "to the closing slide above ours")
+    ap.add_argument("--endscreen-secs", type=float, default=20.0,
+                    help="last N s of the closing = the end-screen layout for YouTube's elements (0 = off; max 20)")
     ap.add_argument("--dry", action="store_true", help="cards + 1s preview only")
     a = ap.parse_args()
 
-    global ED, PROMO, CREDIT_LABEL, FOLLOW_DJ
+    global ED, PROMO, CREDIT_LABEL, FOLLOW_DJ, ENDSCREEN_SECS
+    ENDSCREEN_SECS = max(0.0, min(20.0, a.endscreen_secs))
     CREDIT_LABEL = "GUEST MIX BY" if a.guest else "MIXED BY"
     FOLLOW_DJ = ("Follow %s  %s" % (a.mixed_by, a.follow.strip())).replace("  ", " ") \
         if a.follow.strip() else ""
@@ -1411,7 +1567,7 @@ def main():
     ends = starts[1:] + [total]
 
     work = tempfile.mkdtemp(prefix="cwr_render_")
-    bg = BACKDROPS[a.backdrop]()
+    bg = (Image.open(a.bg_image).convert("RGB").resize((W, H), Image.LANCZOS) if a.bg_image else BACKDROPS[a.backdrop]())
     cover = rounded_cover(a.cover, 470, 34)
     # A long blend: `blend_until` on track i (the times sheet's "N = 1:30 > 4:10")
     # is when track i-1 is fully gone. From track i's start to then, a blend card
@@ -1436,9 +1592,11 @@ def main():
             nxt = ("%s — %s" % (n.get("artist", ""), n.get("title", ""))).strip(" —")
         if solo[i] > starts[i]:
             bpng = os.path.join(work, "blend_%03d.png" % i)
-            render_blend_card(bg, cover, tracks[i - 1], t, i, i + 1, len(tracks), a.ep, a.title,
-                              bpng, progress=starts[i] / total if total else 0)
-            cards.append([bpng, max(0.1, solo[i] - starts[i])])
+            def _rb(out, i=i, t=t):
+                render_blend_card(bg, cover, tracks[i - 1], t, i, i + 1, len(tracks), a.ep, a.title,
+                                  out, progress=starts[i] / total if total else 0)
+            _rb(bpng)
+            cards.append([bpng, max(0.1, solo[i] - starts[i]), _rb])
             print("  blend %d -> %d: %s - %s" % (i, i + 1, fmt_clock(starts[i]), fmt_clock(solo[i])))
         if ends[i] - solo[i] <= 0:
             # came in together with the next track (both at 0:00): it never
@@ -1447,12 +1605,14 @@ def main():
             print("  track %d has no solo time -- shown on the blend card only" % (i + 1))
             continue
         png = os.path.join(work, "card_%03d.png" % i)
-        render_card(bg, cover, t, i + 1, len(tracks), a.ep, a.title, nxt, png,
-                    progress=solo[i] / total if total else 0)
+        def _rc(out, i=i, t=t, nxt=nxt):
+            render_card(bg, cover, t, i + 1, len(tracks), a.ep, a.title, nxt, out,
+                        progress=solo[i] / total if total else 0)
+        _rc(png)
         # this track's card runs from where it stands alone to where the next one
         # comes in -- a blend card covers the overlap
         dur = max(0.1, ends[i] - solo[i])
-        cards.append([png, dur])
+        cards.append([png, dur, _rc])
 
     # Bookends: the intro overlays the OPENING of the mix and the closing overlays
     # the ENDING, so the audio (the mix) is untouched and total runtime is exactly
@@ -1476,7 +1636,9 @@ def main():
         cards[-1][1] = max(0.1, cards[-1][1] - outro_secs)         # last card ends before outro
         print("Intro %.1fs (+%.1fs hold) + closing %.1fs (overlaid on the mix — total unchanged)."
               % (intro_secs, hold, outro_secs))
-    concat = list(intro) + [tuple(c) for c in cards] + list(outro)
+    lead = sum(dur for _, dur in intro)
+    cards = split_for_subscribe(cards, lead, work)
+    concat = list(intro) + [(c[0], c[1]) for c in cards] + list(outro)
 
     listfile = os.path.join(work, "list.txt")
     with open(listfile, "w", encoding="utf-8") as f:

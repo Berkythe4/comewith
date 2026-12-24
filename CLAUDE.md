@@ -1172,6 +1172,13 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - **A track card names EVERY upcoming show** (`all_shows.py` → `cues_with_shows.py`),
   and a "Dance Infusion" show makes it an orange spotlight card. The card rule lives once,
   in `preview_cards.card_for()`. LEARNINGS §96.
+- **The video's subscribe callouts are FITTED TO YOUTUBE, not drawn where they look nice (Ep11, 2026-12-24).**
+  `render_episode.py`: `comewith.org` bottom-LEFT; bottom-right is kept clear for the channel's clickable
+  subscribe watermark, with a narrow lime frame + "▸ SUBSCRIBE" hugging it for the first 60 s, 20 s at 15/30/45 min
+  and every reveal step of the intro and closing. The closing is 30 s: 10 s thank-you, then 20 s end screen whose
+  WATCH NEXT frame (bottom-left) and SUBSCRIBE circle (far right) sit where Studio puts "1 video, 1 subscribe".
+  Positions were measured from Keith's Studio screenshots (`Episode 11/Youtube_Conversion/`); the first guess missed
+  both. Move them only against a new screenshot. All calls to action are lime; no arrows across the screen. §168.
 
 - **A private SoundCloud track will NOT embed.** `oembed` 404s on it, so the site's
   player renders nothing — and a `200` on the track PAGE proves nothing. EP 1 shipped

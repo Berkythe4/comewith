@@ -207,7 +207,13 @@ preview — no build step required.
 
 ---
 
-## Current state — reconciled 2026-12-23 (equipment, privacy, financial access)
+## Current state — reconciled 2026-12-24 (Radio Ep11 / SHOW 15, holiday drop)
+
+- ✅ Ep11 (KRNeY) produced and scheduled for 5 PM ET on site, YouTube Premiere and SoundCloud. Render now carries the
+  subscribe callouts and a YouTube-fitted end screen (§168). No migration; prod data only (SHOW 15 tracks, copy, cover).
+- ⏳ New episode background task still open (skipped for Ep11). Next unchanged: Resend SMTP, Kristen, radio search tool.
+
+## Earlier — reconciled 2026-12-23 (equipment, privacy, financial access)
 
 - ✅ 297-304: inventory true after the 8/16 theft; reporting views gated for signed-in users (§164); financial access per person
   (§165); equipment assigned by kind with what the rig needs (§166); load out / load in, damage reports, mass update (§167).

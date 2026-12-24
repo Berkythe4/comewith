@@ -1,3 +1,26 @@
+# Carryover - 2026-12-24 Radio Ep11 / SHOW 15 holiday drop (MSI = keith-comewith machine, Standard close)
+
+On `master`; nothing parked. **No migration** (repo = prod = 304). LEARNINGS ends at **§168**. Prod data only.
+Five financial views anon 401; anon sweep clean; signed-in sweep PASS. Narrative: `reviews/session_2026-12-24.md`.
+
+## This session shipped
+- **Ep11 (SHOW 15, KRNeY)** set to go live **5 PM ET** (22:00 UTC) on the site, YouTube Premiere and SoundCloud (private,
+  on its own schedule). `radio-publish-due?dry=1&station=15` = due, will publish, no warning.
+- **Render** (`COMEWITHRADIO/render/render_episode.py`): footer left, subscribe callouts fitted to YouTube's watermark,
+  30 s closing with a YouTube-fitted end screen, `--bg-image`, `--endscreen-secs`. §168 + CLAUDE.md rule.
+- **SHOW 15 on the site:** 30 played tracks (19 unplayed logged passed), shows on every card, Tony Touch's wrong store data
+  cleared, holiday cover, copy + tracklist + hashtags. IG draft, Shorts options and poll #3 on the Social Calendar.
+
+## Open for Keith
+1. After 5 PM: does "CWR Ep11 release" get the note + link and no extra 📻 card? (The card still says 3 PM.)
+2. Watermark: check it shows once the video is public (Customization → Branding → display time "Entire video").
+3. Objekt's IG handle: unconfirmed (not @keinobjekt, which is empty). Polo & Pan = @poloandpan.
+4. SHOW 16 (Thu 1/7, Berky): set mixer + go-live. The new-background one-time task is still open.
+5. `git stash@{0}` holds stale October `Radio/` edits, and an old untracked `Radio/` folder sits beside `COMEWITHRADIO/`.
+   Both superseded; drop them when you're sure.
+
+---
+
 # Carryover - 2026-12-23 equipment after the theft, privacy gaps closed, who sees money (DESKTOP, Full close)
 
 Everything on `master`, deployed; nothing parked. Migrations **297-304** (repo = prod = 304). LEARNINGS ends at **§167**.
