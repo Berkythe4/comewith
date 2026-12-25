@@ -10,6 +10,7 @@ create table public.radio_episode_art (
   playlist_id uuid not null references public.sc_playlists(id) on delete cascade,
   url text not null check (url ~ '^https://'),
   storage_path text,                      -- in radio-mixes; null = hosted elsewhere (SoundCloud artwork)
+  original_path text,                     -- the exact file uploaded, for the Original download
   created_at timestamptz not null default now(),
   created_by uuid default auth.uid() references public.profiles(id) on delete set null,
   unique (playlist_id, url)

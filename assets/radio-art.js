@@ -33,7 +33,7 @@ export function galleryHtml(rows, current, name, esc) {
         ? '<span class="hub-mini on" style="display:block;text-align:center;cursor:default;">✓ On the site</span>'
         : `<button type="button" class="hub-mini" data-art-use data-id="${esc(r.id)}" style="width:100%;">Show on the site</button>`}</div>
       <div class="li-sub" style="margin-bottom:3px;">⬇ Download for</div>
-      <div style="display:flex;gap:4px;flex-wrap:wrap;">${dl('sc', 'SoundCloud', 'Square JPG, under 2 MB')}${dl('yt', 'YouTube', '1280×720 JPG, under 2 MB: the whole cover over a blurred fill')}</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;">${dl('sc', 'SoundCloud', 'Square JPG, under 2 MB')}${dl('yt', 'YouTube', '1280×720 JPG, under 2 MB: the whole cover over a blurred fill')}${dl('orig', 'Original', r.original_path ? 'Exactly the file that was uploaded' : 'The file stored here (uploaded before originals were kept)')}</div>
       ${on ? '' : `<button type="button" class="hub-mini danger" data-art-del data-id="${esc(r.id)}" style="margin-top:4px;">✕ Delete</button>`}
     </div>`;
   }).join('');
@@ -53,7 +53,7 @@ export async function mountArtGallery(box, ep, ctx) {
   const draw = () => { box.innerHTML = galleryHtml(rows, current, ep.name || 'episode', esc); };
   async function load() {
     const [a, p] = await Promise.all([
-      sb.from('radio_episode_art').select('id,url,storage_path,created_at').eq('playlist_id', ep.id).order('created_at', { ascending: false }),
+      sb.from('radio_episode_art').select('id,url,storage_path,original_path,created_at').eq('playlist_id', ep.id).order('created_at', { ascending: false }),
       sb.from('sc_playlists').select('cover_url').eq('id', ep.id).single(),
     ]);
     if (a.error || p.error) throw (a.error || p.error);
@@ -70,11 +70,15 @@ export async function mountArtGallery(box, ep, ctx) {
     for (const f of files) {
       status(`Adding ${n + 1} of ${files.length}…`);
       const blob = await prepareArt(f, ctx.toJpeg);
-      const path = `covers/${ep.id}_${Date.now()}.jpg`;
+      const stamp = Date.now(), path = `covers/${ep.id}_${stamp}.jpg`;
+      const ext = ((f.name || '').match(/\.([A-Za-z0-9]{2,5})$/) || [])[1] || 'jpg';
+      const original = `originals/${ep.id}_${stamp}.${ext.toLowerCase()}`;
+      const raw = await sb.storage.from(BUCKET).upload(original, f, { upsert: false, contentType: f.type || undefined });
+      if (raw.error) throw raw.error;
       const up = await sb.storage.from(BUCKET).upload(path, blob, { upsert: false, contentType: 'image/jpeg' });
       if (up.error) throw up.error;
       const url = sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-      const { error } = await sb.from('radio_episode_art').insert({ playlist_id: ep.id, url, storage_path: path });
+      const { error } = await sb.from('radio_episode_art').insert({ playlist_id: ep.id, url, storage_path: path, original_path: original });
       if (error) throw error;
       if (!current) await setCover(url);
       n++;
@@ -88,7 +92,8 @@ export async function mountArtGallery(box, ep, ctx) {
     const { data, error } = await sb.from('radio_episode_art').delete().eq('id', row.id).select('id');
     if (error) throw error;
     if (!data || !data.length) throw new Error('that image was not deleted');
-    if (row.storage_path) await sb.storage.from(BUCKET).remove([row.storage_path]);
+    const files = [row.storage_path, row.original_path].filter(Boolean);
+    if (files.length) await sb.storage.from(BUCKET).remove(files);
     toast('Image deleted', 'ok');
   }
   async function run(fn) {
@@ -101,7 +106,12 @@ export async function mountArtGallery(box, ep, ctx) {
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const row = rows.find(r => r.id === b.dataset.id);
-    if (b.dataset.artDl) { if (row) ctx.download(b.dataset.artDl, row.url, ep.name || 'cover', b); return; }
+    if (b.dataset.artDl) { 
+      if (!row) return;
+      const raw = b.dataset.artDl === 'orig' && row.original_path;
+      ctx.download(b.dataset.artDl, raw ? sb.storage.from(BUCKET).getPublicUrl(raw).data.publicUrl : row.url, ep.name || 'cover', b);
+      return;
+    }
     if ('artUse' in b.dataset && row) run(async () => { status('Saving…'); await setCover(row.url); toast('Now on the site', 'ok'); });
     else if ('artNone' in b.dataset) run(async () => { await setCover(null); toast('The site is using the station artwork', 'ok'); });
     else if ('artDel' in b.dataset && row) run(() => remove(row));
