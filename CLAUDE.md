@@ -1172,6 +1172,11 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - **A track card names EVERY upcoming show** (`all_shows.py` → `cues_with_shows.py`),
   and a "Dance Infusion" show makes it an orange spotlight card. The card rule lives once,
   in `preview_cards.card_for()`. LEARNINGS §96.
+- **Radio Shorts are YOUTUBE ONLY (Keith, 2026-12-25).** Instagram gets the recap carousel, and Keith does Stories himself. Shorts =
+  `short_cards.py` + `make_card_short.py`; carousel = `recap_slides.py`. Preview cards and slides to Keith before rendering or attaching.
+- **An episode's covers live in `radio_episode_art` (305); the one on the site is `sc_playlists.cover_url` and nothing else.** Never
+  add an "active" flag. Uploading never changes the site unless the episode has no cover. Nothing automatic (SoundCloud import
+  included) may replace a cover that is already set. Code: `assets/radio-art.js`. §169.
 - **The video's subscribe callouts are FITTED TO YOUTUBE, not drawn where they look nice (Ep11, 2026-12-24).**
   `render_episode.py`: `comewith.org` bottom-LEFT; bottom-right is kept clear for the channel's clickable
   subscribe watermark, with a narrow lime frame + "▸ SUBSCRIBE" hugging it for the first 60 s, 20 s at 15/30/45 min

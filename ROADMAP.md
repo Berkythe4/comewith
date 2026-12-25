@@ -2150,3 +2150,8 @@ Control Center rows show weekday + assignees; the calendar's Social layer is on 
 load out / load in, damage reports, mass update. LEARNINGS §164-167.
 **Backlog.** Rent-to-own contracts (Keith -> Come With -> customer); photos on damage reports; gear serial numbers and prices;
 drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project keys if Henry's machine no longer needs them.
+
+### 2026-12-25 (keith-comewith machine, radio)
+
+**Done - 305 artwork gallery per episode; Ep11 Shorts + recap carousel, with reusable scripts.** LEARNINGS §169.
+**Backlog.** The calendar's Asset link is a text box, not a clickable download; one post holds one file, so a carousel goes on as a zip.

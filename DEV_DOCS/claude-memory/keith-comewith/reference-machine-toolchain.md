@@ -1,6 +1,6 @@
 ---
 name: reference-machine-toolchain
-description: "No JS runtime here (use scripts/check_inline_js.py), heredocs corrupt scripts three ways, the anon sweep works, and .env still points db.py at prod by default"
+description: "node v24 is installed since 2026-12 (use node --check), heredocs used to corrupt scripts, the anon sweep works, and .env still points db.py at prod by default"
 metadata:
   node_type: memory
   type: reference
@@ -11,6 +11,7 @@ metadata:
 Machine configuration for `C:\Users\keith\comewith` (the laptop). Verify each
 before relying on it — this is config, and config gets fixed.
 
+- **UPDATE 2026-12-25: node v24 IS installed now** (`C:/Program Files/nodejs`), so `node --check` on the extracted module works and is the gate. Quoted Bash heredocs with apostrophes, backslashes and non-ASCII also came through intact all that day; still check the result. The older notes below are history.
 - **No JS runtime at all** — `node`, `deno`, `bun`, `npx` all absent (still true
   2026-09-12). The `node --check` loop CLAUDE.md documents for `dashboard.html`
   cannot run here. **This is now solved and committed: `python

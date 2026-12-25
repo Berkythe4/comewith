@@ -1,3 +1,30 @@
+# Carryover - 2026-12-25 Ep11 Shorts + recap carousel, artwork gallery (keith-comewith machine, Standard close)
+
+On `master`, deployed; nothing parked. Migration **305** (repo = prod = 305). LEARNINGS ends at **§169**.
+post_apply no FAIL; five financial views anon 401; anon sweep clean; signed-in sweep PASS. Narrative: `reviews/session_2026-12-25.md`.
+
+## This session shipped
+- **Four Ep11 Shorts** on the Social Calendar, video attached, **YouTube only** (Keith): 1 HEYZ (posted), 2 The Knocks ->
+  Danny Tenaglia 12/29, 3 Yellow Claw 12/30, 4 Tony Touch 1/2 (new item), all 12 PM ET.
+- **Recap carousel (12/29, IG + YouTube Posts):** 7 slides, caption and brief filled in. The zip is linked in the Asset box
+  and sits in the PUBLIC `radio-mixes` bucket (`recaps/…`), because `social-assets` refused zips until 305.
+- **Scripts** in `COMEWITHRADIO/render/`: `short_cards.py` (1080x1920 cards), `make_card_short.py` (cards + mix -> MP4),
+  `recap_slides.py` (1080x1350 carousel). All read the cues CSV; usage is at the top of each file.
+- **Artwork gallery (305, `assets/radio-art.js`)** in ✎ Episode details: many covers per episode, "Show on the site" picks one,
+  SoundCloud / YouTube / Original downloads. `sc-connect` v47 no longer replaces a chosen cover. §169.
+- Three Ep11 tasks closed (tracklist, record + copy, render + release).
+
+## Open for Keith
+1. **Gallery not yet tried signed in.** Add one image on the live dashboard; Claude tested it in a browser with stand-in data only.
+2. Ep11's stored covers are the resized copies. Re-add `CWR_Thmbnail.jpeg` if you want its full-size Original kept.
+3. Task "Ep11: Post the episode…" is open until the featured artists have their timestamps.
+4. Recap 12/29: Janelle adds the artists' handles (only @krneyofficial is tagged). Shorts 2-4 were not checked by ear by Claude.
+5. SHOW 16 (Thu 1/7, Berky): set mixer + go-live. The new-background task is still open.
+6. From 12-24, not re-checked: watermark visible on the public video; Objekt's IG handle; `git stash@{0}` and the old untracked
+   `Radio/` folder. Episode 11's images, videos and previews are untracked on this machine only.
+
+---
+
 # Carryover - 2026-12-24 Radio Ep11 / SHOW 15 holiday drop (MSI = keith-comewith machine, Standard close)
 
 On `master`; nothing parked. **No migration** (repo = prod = 304). LEARNINGS ends at **§168**. Prod data only.

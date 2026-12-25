@@ -3708,3 +3708,20 @@ than our frames, with thumbnails that covered our labels. Re-fitted from the scr
 labels moved outside the frames. A burned-in graphic is not clickable; it only points. So it must point at the exact spot, and
 the only evidence of that spot is a screenshot of the real player. The watermark is one channel-wide setting and does not show
 on a private / unlisted / still-processing video, so "missing" before the Premiere is not proof it is off.
+
+---
+
+## Section 169 — One pointer decides what is public; the gallery only offers choices (305, 2026-12-25)
+
+Keith wanted several covers per episode and to choose the one on the site. The obvious model, an `is_active` flag on each image, is
+a second copy of a fact `sc_playlists.cover_url` already holds, and two copies drift. So `radio_episode_art` stores images only and
+"On the site" is DERIVED (the row whose url equals `cover_url`). No public reader changed. A trigger keeps every cover that
+reaches `cover_url`, whoever set it, and swallows its own errors so it can never fail an episode save.
+
+A choice is only real if nothing else overwrites it: linking a SoundCloud mix wrote SoundCloud's artwork over the cover in two
+places. The first fix read `pl.cover_url` from a select that did not fetch it, so it would have been undefined and changed nothing.
+When a guard reads a column, check the select that feeds it.
+
+Uploads are re-encoded through a canvas, which turns print-colour (CMYK) files into sRGB; the exact upload is kept separately
+(`original_path`) because "Original" must not hand back a converted copy. A headless browser on virtual time never finished
+decoding the test image; drive image tests in real time and have the page report back.
