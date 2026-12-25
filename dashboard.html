@@ -2125,6 +2125,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { PRICING_DEFAULTS, computeQuote, mergeConfig, suggestDailyRate } from './assets/pricing-engine.js';
 import { parseCsv, classifyExport, buildImportPlan, TYPE_LABELS } from './assets/import-engine.js';
 import { BUZZ_W, BUZZ_ANCHOR, buzzAnchor, scScoreArtist, buzzSort } from './assets/buzz.js';
+import { mountArtGallery } from './assets/radio-art.js';
 import { eventRoster } from './assets/control-center.js';
 import { GEAR_GROUPS, GEAR_PARTS, SIGNAL_IN, gearNeeds, needsFor, fillNeeds, gearSearch } from './assets/gear-needs.js';
 
@@ -3414,7 +3415,7 @@ async function openPostModal(post, opts) {
     <div class="modal-form-row"><label class="modal-label">📎 Asset <span class="li-sub">(upload the file, up to 50 MB, or paste a Drive / OpusClip link)</span></label>
       <input class="modal-input" name="asset_url" value="${escapeHtml(p.asset_url || '')}" placeholder="https://drive.google.com/…">
       <input type="hidden" name="asset_path" value="${escapeHtml(p.asset_path || '')}">
-      <div class="sp-btns"><label class="hub-mini" style="cursor:pointer;" title="Upload the reel / image itself (private; downloaded with a link that expires)">⬆ Upload file<input type="file" data-sp-upload accept="video/*,image/*" style="display:none;"></label>
+      <div class="sp-btns"><label class="hub-mini" style="cursor:pointer;" title="Upload the reel / image itself (private; downloaded with a link that expires)">⬆ Upload file<input type="file" data-sp-upload accept="video/*,image/*,.zip" style="display:none;"></label>
         <span id="spAssetFile">${spAssetFileHtml(p.asset_path)}</span></div>
       ${isNew ? '' : spLinkedHtml(p)}</div>
     <div class="modal-grid2">
@@ -19962,7 +19963,7 @@ function renderMkTopArtists() {
 // the pop-out modal (Connect / Export) work too — the modal is not inside the panel.
 document.addEventListener('click', async (e) => {
   const t = e.target;
-  if (!t.closest('[data-ra-refresh],[data-ra-matchsc],[data-ra-refreshall],[data-ra-scan],[data-ra-rescan],[data-ra-scancancel],[data-ra-weeks],[data-ra-prodtoggle],[data-ra-noscoggle],[data-ra-nyctoggle],[data-ra-addentity],[data-ra-addshow],[data-ra-addshow-for],[data-ra-watchtoggle],[data-ra-pullbit],[data-ra-watchadd],[data-ra-rename],[data-ra-play],[data-ra-songs],[data-ra-songsort],[data-ra-trackplay],[data-ra-addtrack],[data-ra-removetrack],[data-ra-plmove],[data-ra-playstation],[data-ra-copytracks],[data-ra-clearpl],[data-ra-export],[data-ra-exportmine],[data-ra-connect],[data-ra-publish],[data-ra-copytracklist],[data-ra-preview],[data-ra-sync],[data-ra-follow],[data-ra-unfollow],[data-ra-repost],[data-ra-unrepost],[data-ra-closeplayer],[data-ra-finalize],[data-ra-mixupload],[data-ra-mixlink],[data-ra-mixfind],[data-ra-genweek],[data-ra-mode],[data-ra-ccplan],[data-ra-ccedition],[data-ra-ccopen],[data-ra-ccdetails],[data-ra-ccschedule],[data-ra-ccmixfind],[data-ra-detmixfind],[data-ra-ccgenweek],[data-ra-cctaskadd],[data-ra-cctaskedit],[data-ra-ccnoteadd],[data-ra-ccclip],[data-ra-ccnotify],[data-ra-history],[data-ra-histfilter],[data-ra-hideplayed],[data-ra-unpub],[data-ra-repub],[data-ra-refreshshows],[data-ra-stationtoggle],[data-ra-clearsearch],[data-ra-clearfilters],[data-ra-rekordbox],[data-ra-addmanual],[data-ra-fsplaylist],[data-ra-edittrack],[data-ra-sources],[data-ra-bptoken],[data-ra-bpnet],[data-ra-bpcat],[data-ra-bpcattoken],[data-ra-bpplay],[data-ra-bpadd],[data-ra-energy],[data-ra-note],[data-ra-bpskip],[data-ra-copybuy],[data-ra-epdetails],[data-ra-coverclear],[data-ra-coverdl],[data-ra-showpick],[data-ra-schedule],[data-ra-unschedule]')) return;
+  if (!t.closest('[data-ra-refresh],[data-ra-matchsc],[data-ra-refreshall],[data-ra-scan],[data-ra-rescan],[data-ra-scancancel],[data-ra-weeks],[data-ra-prodtoggle],[data-ra-noscoggle],[data-ra-nyctoggle],[data-ra-addentity],[data-ra-addshow],[data-ra-addshow-for],[data-ra-watchtoggle],[data-ra-pullbit],[data-ra-watchadd],[data-ra-rename],[data-ra-play],[data-ra-songs],[data-ra-songsort],[data-ra-trackplay],[data-ra-addtrack],[data-ra-removetrack],[data-ra-plmove],[data-ra-playstation],[data-ra-copytracks],[data-ra-clearpl],[data-ra-export],[data-ra-exportmine],[data-ra-connect],[data-ra-publish],[data-ra-copytracklist],[data-ra-preview],[data-ra-sync],[data-ra-follow],[data-ra-unfollow],[data-ra-repost],[data-ra-unrepost],[data-ra-closeplayer],[data-ra-finalize],[data-ra-mixupload],[data-ra-mixlink],[data-ra-mixfind],[data-ra-genweek],[data-ra-mode],[data-ra-ccplan],[data-ra-ccedition],[data-ra-ccopen],[data-ra-ccdetails],[data-ra-ccschedule],[data-ra-ccmixfind],[data-ra-detmixfind],[data-ra-ccgenweek],[data-ra-cctaskadd],[data-ra-cctaskedit],[data-ra-ccnoteadd],[data-ra-ccclip],[data-ra-ccnotify],[data-ra-history],[data-ra-histfilter],[data-ra-hideplayed],[data-ra-unpub],[data-ra-repub],[data-ra-refreshshows],[data-ra-stationtoggle],[data-ra-clearsearch],[data-ra-clearfilters],[data-ra-rekordbox],[data-ra-addmanual],[data-ra-fsplaylist],[data-ra-edittrack],[data-ra-sources],[data-ra-bptoken],[data-ra-bpnet],[data-ra-bpcat],[data-ra-bpcattoken],[data-ra-bpplay],[data-ra-bpadd],[data-ra-energy],[data-ra-note],[data-ra-bpskip],[data-ra-copybuy],[data-ra-epdetails],[data-ra-showpick],[data-ra-schedule],[data-ra-unschedule]')) return;
   if (t.closest('[data-ra-stationtoggle]')) { const y = scrollPos(); raState.stationOpen = !raState.stationOpen; renderRaMarket(); scrollToPos(y); return; }
   if (t.closest('[data-ra-clearsearch]')) { raState.search = ''; renderRaMarket(); const el = document.querySelector('#panel-ra-market [data-ra-search]'); if (el) el.focus(); return; }
   if (t.closest('[data-ra-clearfilters]')) { raState.search = ''; raState.genre = ''; raState.venue = ''; raState.sourceFilter = ''; renderRaMarket(); return; }
@@ -20066,15 +20067,6 @@ document.addEventListener('click', async (e) => {
   }
   if (t.closest('[data-ra-copybuy]')) { raCopyBuyList(); return; }
   if (t.closest('[data-ra-epdetails]')) { raOpenEpisodeDetails(); return; }
-  const cdl = t.closest('[data-ra-coverdl]');
-  if (cdl) { raCoverDownload(cdl.dataset.raCoverdl, cdl.dataset.url, cdl.dataset.name, cdl); return; }
-  if (t.closest('[data-ra-coverclear]')) {
-    raState.coverCleared = true;
-    const p = $('raCoverPrev'); if (p) p.style.backgroundImage = '';
-    t.closest('[data-ra-coverclear]').remove();
-    toast('Cover will be removed when you save', 'ok');
-    return;
-  }
   if (t.closest('[data-ra-bpskip]')) { raCheckSources(null, true); return; }
   const et = t.closest('[data-ra-edittrack]'); if (et) { raOpenTrackEdit(et.dataset.raEdittrack); return; }
   const sp = t.closest('[data-ra-showpick]'); if (sp) { raPickShow(sp.dataset.raShowpick); return; }
@@ -23159,21 +23151,8 @@ async function raOpenEpisodeDetails() {
           <div class="kpi-hint" style="margin:3px 0 0;">Square, 1400px or larger. ${raState.radioArt ? 'Uploading replaces the current one.' : 'Not set yet.'}</div>
         </div>
       </div></div>
-    <div class="form-row"><label>This episode's cover <span class="li-sub">— optional, overrides the station artwork above</span></label>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <div id="raCoverPrev" style="width:82px;height:82px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-2) center/cover no-repeat;${pl.cover_url ? `background-image:url('${v(pl.cover_url)}');` : ''}"></div>
-        <div style="flex:1 1 220px;">
-          <input type="file" name="ep_cover" accept="image/*,.heic,.heif" class="modal-input">
-          <div class="kpi-hint" style="margin:3px 0 0;">Square works best — it's the artwork on the episode page, the radio hub card and anywhere the link is shared. Resized in your browser before upload. Leave empty to keep using the first track's artwork.</div>
-        </div>
-        ${pl.cover_url ? '<button type="button" class="hub-mini" data-ra-coverclear title="Go back to using the first track\'s artwork">✕ Remove</button>' : ''}
-        ${pl.cover_url ? `<div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <span class="li-sub">⬇ Download for upload:</span>
-          <button type="button" class="hub-mini" data-ra-coverdl="sc" data-url="${v(pl.cover_url)}" data-name="${v(pl.name || 'cover')}" title="Square JPG, under 2 MB">SoundCloud (square)</button>
-          <button type="button" class="hub-mini" data-ra-coverdl="yt" data-url="${v(pl.cover_url)}" data-name="${v(pl.name || 'cover')}" title="1280×720 JPG, under 2 MB: the whole cover over a blurred fill, so the logo is never cropped">YouTube thumbnail (16:9)</button>
-          <button type="button" class="hub-mini" data-ra-coverdl="orig" data-url="${v(pl.cover_url)}" data-name="${v(pl.name || 'cover')}" title="Exactly the file stored here">Original</button>
-        </div>` : ''}
-      </div></div>
+    <div class="form-row"><label>This episode's artwork <span class="li-sub">— pick the one the site shows</span></label>
+      <div id="raArtBox"><div class="li-sub">Loading artwork…</div></div></div>
     <div class="form-row"><label>Page description — what listeners read on the episode page</label>
       <textarea name="ep_desc_public" class="modal-textarea" rows="4" placeholder="Every artist in this mix is playing NYC in the coming weeks — each track shows the date, venue and price of their show. Come dance.">${v(pl.desc_public)}</textarea></div>
     <div class="form-row"><label>SoundCloud description — pushed to the mix track, links back to the site</label>
@@ -23222,11 +23201,15 @@ async function raOpenEpisodeDetails() {
     if (nameEl && !pl.slug) nameEl.addEventListener('input', () => {
       const e = $('raEpSlugEcho'); if (e) e.textContent = raSlugify(nameEl.value) || '…';
     });
-    const f = document.querySelector('#kpiModalBody [name="ep_cover"]');
-    if (f) f.addEventListener('change', async () => {
-      const file = f.files && f.files[0]; if (!file) return;
-      const small = await downscaleImage(file, 1400, 0.86);
-      const prev = $('raCoverPrev'); if (prev) prev.style.backgroundImage = `url('${URL.createObjectURL(small)}')`;
+    const box = $('raArtBox');
+    if (box) mountArtGallery(box, pl, {
+      sb, esc: escapeHtml, toast, toJpeg: heicToJpeg, download: raCoverDownload,
+      onCover: (url) => {
+        pl.cover_url = url;
+        const row = (raState.stations || []).find(x => x.id === pl.id); if (row) row.cover_url = url;
+        if (raState.playlist && raState.playlist.id === pl.id) raState.playlist.cover_url = url;
+        renderRaMarket();
+      },
     });
     // The window the DJ gets is computed, not typed — so show the answer while
     // it is being changed rather than after a save and a page load.
@@ -23278,24 +23261,13 @@ async function raSaveEpisodeDetails() {
       if (scErr) throw scErr;
       raState.radioArt = url;
     }
-    const file = document.querySelector('#kpiModalBody [name="ep_cover"]')?.files?.[0];
-    if (file) {
-      btn.textContent = 'Uploading cover…';
-      const small = await downscaleImage(file, 1400, 0.86);
-      const path = `covers/${pl.id}_${Date.now()}.jpg`;
-      const { error: upErr } = await sb.storage.from('radio-mixes').upload(path, small, { upsert: true, contentType: small.type || 'image/jpeg' });
-      if (upErr) throw upErr;
-      patch.cover_url = sb.storage.from('radio-mixes').getPublicUrl(path).data.publicUrl;
-    } else if (raState.coverCleared) {
-      patch.cover_url = null;
-    }
     const { error } = await sb.from('sc_playlists').update(patch).eq('id', pl.id);
     if (error) throw error;
     // Linked social post — keep it 1:1: clear whatever pointed here, set the chosen one.
     const chosenPost = kpiVal('ep_social_post');
     await sb.from('social_posts').update({ station_id: null }).eq('station_id', pl.id);
     if (chosenPost) await sb.from('social_posts').update({ station_id: pl.id }).eq('id', chosenPost);
-    raState.coverCleared = false; raState.epLookups = false;
+    raState.epLookups = false;
     closeKpi();
     await raLoadPlaylist(); renderRaMarket();
     toast('Episode details saved', 'ok');

@@ -422,7 +422,7 @@ Deno.serve(async (req) => {
     const playlistId = (body.playlist_id || "").toString();
     if (!playlistId) return err(400, "playlist_id required");
     const { data: pl } = await admin.from("sc_playlists")
-      .select("id, name, slug, station_no, status, mix_sc_track_url, edition_seq").eq("id", playlistId).single();
+      .select("id, name, slug, station_no, status, mix_sc_track_url, edition_seq, cover_url").eq("id", playlistId).single();
     if (!pl) return err(404, "station not found");
     const token = await freshToken();
     if (!token) return err(401, "SoundCloud connection expired — reconnect.");
@@ -532,7 +532,7 @@ Deno.serve(async (req) => {
       await admin.from("sc_playlists").update({
         mix_sc_track_id: String(best.t.id),
         mix_sc_track_url: canonicalScUrl(best.t.permalink_url),
-        cover_url: best.t.artwork_url || undefined,
+        cover_url: pl.cover_url || best.t.artwork_url || undefined,   // never replace a chosen cover (305)
         status: pl.status === "building" ? "testing" : pl.status,
         updated_at: new Date().toISOString(),
       }).eq("id", playlistId);
@@ -545,7 +545,7 @@ Deno.serve(async (req) => {
     if (!row?.access_token) return err(400, "Connect SoundCloud first.");
     const playlistId = (body.playlist_id || "").toString();
     if (!playlistId) return err(400, "playlist_id required");
-    const { data: pl } = await admin.from("sc_playlists").select("id, name, status, mix_file_path").eq("id", playlistId).single();
+    const { data: pl } = await admin.from("sc_playlists").select("id, name, status, mix_file_path, cover_url").eq("id", playlistId).single();
     if (!pl) return err(404, "station not found");
 
     const token = await freshToken();
@@ -580,7 +580,7 @@ Deno.serve(async (req) => {
     await admin.from("sc_playlists").update({
       mix_sc_track_id: tj.id != null ? String(tj.id) : null,
       mix_sc_track_url: canonicalScUrl(tj.permalink_url || trackUrl),
-      cover_url: tj.artwork_url || null,
+      cover_url: pl.cover_url || tj.artwork_url || null,   // never replace a chosen cover (305)
       status: pl.status === "building" ? "testing" : pl.status,
       updated_at: new Date().toISOString(),
     }).eq("id", playlistId);

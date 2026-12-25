@@ -49,6 +49,7 @@ PUBLIC_OK = {
 # The ones worth naming explicitly, so a failure reads as a sentence rather than
 # a table name.
 MUST_BE_EMPTY = [
+    ("radio_episode_art", "every cover uploaded for an episode, unused ones too"),
     ("equipment_reports", "gear damage / missing reports and repair costs"),
     ("equipment_inventory", "gear, what it cost, who has it (public until 298)"),
     ("agreement_links", "signing tokens (public until 298)"),
