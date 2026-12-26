@@ -92,7 +92,7 @@ try {
   await tab('import'); const D = await import('../assets/dj-bookings.js'), H = D.IMPORT_TEMPLATE[0];
   const mk = (o) => H.map((h) => o[h] ?? ''), csv = (rows) => [H, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
   const paste = async (rows) => { await page.fill('#impPaste', csv(rows)); await page.click('#impRead'); await page.locator('#impGo').waitFor(); await page.waitForTimeout(1200); };
-  const r1 = mk({ Date: ago(40), Event: 'Radio Hour', Type: 'Radio show', Venue: 'Tower Radio Test', 'Venue type': 'Radio station', Company: 'Tower Radio Test', 'Payment type': 'Comp', Hours: '1', Status: 'Played' });
+  const r1 = mk({ Date: ago(40), Event: 'Radio Hour', Type: 'Radio show', Venue: 'Tower Radio Test', 'Venue type': 'Radio station', Company: 'Tower Radio Test', 'Payment type': 'Free gig', Hours: '1', Status: 'Played' });
   const r2 = mk({ Date: ago(30), Event: 'Zone Night', Type: 'DJ set', Venue: 'Elsewhere', Stage: 'Zone 1', Company: 'Elsewhere', Promoter: 'Ari Test', 'Payment type': 'Flat fee', 'Set total': '400', DJs: '2', Hours: '2', Paid: '200', 'Paid on': ago(20), Status: 'Played' });
   const r3 = mk({ Date: ago(25), Event: 'Bar Night', Type: 'DJ set', Venue: 'Corner Pub Test', 'Venue type': 'Bar', Company: 'Corner Pub Test', Promoter: 'Bo Test', Email: 'bo@example.com', Fee: '150', 'Payment type': '% of bar', Percent: '10', Status: 'Played' });
   const r4 = mk({ Date: ago(100), Event: 'Loft Night', Type: 'DJ set', Venue: 'Elsewhere', Stage: 'Loft', City: 'Brooklyn', Fee: '999', 'Payment type': 'Flat fee', Hours: '3', Paid: '200', 'Paid on': ago(90) });
@@ -129,6 +129,36 @@ try {
   C = await contacts(); B = await mine('*'); ok(by('Hand Made').venue_name === 'Elsewhere Backyard Test', 'renaming a stage renames it on its gigs', by('Hand Made').venue_name);
   const cal = C.find((c) => c.display_name === 'Cal Test'); ok(cal?.org_id === els[0].id && cal.contact_function === 'sound', 'second person at Elsewhere, doing sound', cal);
 
+  // ---- 307: one person at several venues, role boxes, merge
+  const openC = async (n) => { await tab('contacts'); if (await page.locator('[data-ctv="list"]').count()) await page.click('[data-ctv="list"]'); await page.fill('#ctSearch', n); await page.locator('#ctList .item', { has: page.locator('.t', { hasText: new RegExp(`^\\s*${n}\\s*(·|$)`) }) }).first().click(); await page.locator('#cModal:not(.hidden)').waitFor(); await page.waitForFunction(() => document.activeElement?.id === 'c_display_name'); };
+  const boxes = () => page.locator('#c_roles input').evaluateAll((l) => l.map((i) => i.value)), links = () => sql(`select v.display_name v, c.display_name c, l.contact_function f from public.dj_venue_contacts l join public.dj_contacts v on v.id = l.venue_contact_id join public.dj_contacts c on c.id = l.contact_id where l.owner_user_id = '${uid}' order by 1, 2`);
+  await openC('Ari Test'); let bx = await boxes(); ok(bx.includes('vendor') && !bx.includes('my collective') && !bx.includes('venue'), 'roles: a person gets a person’s boxes', bx);
+  await page.fill('#cvName', 'Corner Pub Test'); await page.selectOption('#cvFn', 'vendors'); await page.click('#cvAdd'); await page.fill('#cvName', 'Second Room Test'); await shot('10-person');
+  await page.click('#cSave'); await toast('Contact saved'); await page.locator('#cModal').waitFor({ state: 'hidden' });
+  let L = await links(); ok(L.length === 2 && L.find((l) => l.v === 'Corner Pub Test')?.f === 'vendors' && L.find((l) => l.v === 'Second Room Test'), 'one person at three venues: main one plus two, a new one created', L);
+  C = await contacts(); ok(C.find((c) => c.display_name === 'Ari Test').org_id === els[0].id, 'the main place is unchanged');
+  await openC('Corner Pub Test'); ok(/Ari Test/.test(await page.locator('#cPeopleRows').innerText()) && /Vendor coordinator/.test(await page.locator('#cPeopleRows').innerText()), 'the venue lists them, with the job'); bx = await boxes(); ok(bx.join() === 'promoter,customer', 'roles: a venue gets a venue’s boxes', bx);
+  await page.fill('#cpName', 'Sock Hop Test'); await page.click('#cpAdd'); await page.click('#cSave'); await toast('Contact saved'); await page.locator('#cModal').waitFor({ state: 'hidden' });
+  await openC('Second Room Test'); await page.fill('#cpName', 'Sock Hop Test'); await page.click('#cpAdd'); await page.click('#cSave'); await toast('Contact saved'); await page.locator('#cModal').waitFor({ state: 'hidden' });
+  L = await links(); C = await contacts(); ok(L.filter((l) => l.c === 'Sock Hop Test').length === 2 && C.filter((c) => c.display_name === 'Sock Hop Test').length === 1, 'a collective tied to two venues, still one contact', L);
+  await page.click('#newBk'); await page.fill('#bkVenue input', 'corner pub'); await page.locator('#bkVenue .opt', { hasText: 'Corner Pub Test' }).first().click(); ok(/Sock Hop Test/.test(await page.locator('#bkVenueIs').innerText()), 'booking: the venue offers the people tied to it'); await page.locator('#modal [data-close="modal"]').first().click();
+  // a stage saved as its own venue, and a person entered twice
+  await sql(`with v as (insert into public.dj_contacts (owner_user_id, kind, display_name, roles, email) values ('${uid}', 'venue', 'Elsewhere Balcony', '{venue}', 'balcony@example.com') returning id), p as (insert into public.dj_contacts (owner_user_id, kind, display_name, phone, roles) values ('${uid}', 'person', 'Bo Tester', '555-010-0199', '{artist}') returning id)
+    insert into public.dj_bookings (owner_user_id, status, source, engagement, event_date, event_name, venue_name, venue_contact_id, contact_id) select '${uid}', 'played', 'manual', 'dj_set', '${ago(400)}', 'Balcony Night', 'Elsewhere Balcony', v.id, p.id from v, p`);
+  await sql(`insert into public.dj_booking_people (owner_user_id, booking_id, contact_id, role) select '${uid}', b.id, c.id, 'promoter' from public.dj_bookings b, public.dj_contacts c where b.owner_user_id = '${uid}' and c.owner_user_id = '${uid}' and b.event_name = 'Balcony Night' and c.display_name in ('Bo Test', 'Bo Tester')`);
+  await page.reload(); await page.locator('#stats .stat').first().waitFor({ timeout: 25000 }); await tab('contacts'); await page.click('[data-ctv="tidy"]');
+  const dupe = page.locator('#ctTidy .trow', { hasText: 'Elsewhere Balcony' }); ok(/a stage of the other/.test(await dupe.innerText()), 'tidy: "Elsewhere Balcony" is asked about'); await dupe.locator('[data-dupe]').click();
+  ok(await page.inputValue('#g_room') === 'Balcony' && /into Elsewhere/.test(await page.locator('#gGo').innerText()), 'merge: keeps Elsewhere, offers Balcony as the stage'); await shot('11-merge'); await page.click('#gGo'); await toast('Merged into Elsewhere');
+  C = await contacts(); B = await mine('*'); const el2 = C.find((c) => c.id === els[0].id); ok(el2.rooms.includes('Balcony') && el2.email === 'balcony@example.com' && !C.some((c) => c.display_name === 'Elsewhere Balcony'), 'merge: stage added, blank email filled, the old one gone', el2);
+  ok(by('Balcony Night').venue_contact_id === els[0].id && by('Balcony Night').venue_room === 'Balcony' && by('Balcony Night').venue_name === 'Elsewhere Balcony', 'merge: its gig moved and still says Elsewhere Balcony', by('Balcony Night').venue_name);
+  await openC('Bo Tester'); await page.click('#cMerge'); await page.selectOption('#g_other', { label: await page.locator('#g_other option', { hasText: 'Bo Test ·' }).first().innerText() }); await page.locator('#gBody label', { hasText: 'Bo Test ·' }).locator('input').check(); await page.click('#gGo'); await toast('Merged into Bo Test');
+  C = await contacts(); B = await mine('*'); const bo = C.filter((c) => /^Bo Test/.test(c.display_name)), tags = await sql(`select contact_id from public.dj_booking_people where owner_user_id = '${uid}'`);
+  ok(bo.length === 1 && bo[0].email === 'bo@example.com' && by('Balcony Night').contact_id === bo[0].id && by('Balcony Night').promoter_name === 'Bo Test' && tags.length === 1 && tags[0].contact_id === bo[0].id, 'merge people: one Bo, gig and tag follow, no double tag', [bo, tags]);
+  const bad = await page.evaluate(async ([a, b]) => { const k = Object.keys(localStorage).find((x) => /auth-token/.test(x)), tk = JSON.parse(localStorage[k]).access_token, src = document.documentElement.innerHTML; const url = src.match(/https:[/][/][a-z0-9]+[.]supabase[.]co/)[0], key = src.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0] || src.match(/eyJ[A-Za-z0-9._-]{60,}/)[0]; const r = await fetch(url + '/rest/v1/rpc/dj_merge_contacts', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_keep: a, p_drop: b }) }); return [r.status, await r.text()]; }, [bo[0].id, els[0].id]);
+  for (let i = errs.length - 1; i >= 0; i--) if (/status of 400/.test(errs[i])) errs.splice(i, 1); // that refusal is the point
+  ok(bad[0] === 400 && /One is a person/.test(bad[1]), 'merge: a person and a venue are refused', bad);
+  await sql(`delete from public.dj_bookings where owner_user_id = '${uid}' and event_name = 'Balcony Night'`); await page.reload(); await page.locator('#stats .stat').first().waitFor({ timeout: 25000 });
+
   // ---- graph
   await tab('bookings'); const total = async () => (await page.locator('#bkChart .tn').allInnerTexts()).reduce((t, n) => t + +n, 0);
   ok(await total() === 10, 'graph: ten shows', await total()); ok(await page.locator('#bkLeg .lg').count() === 3, 'graph: DJ sets, radio, other'); await shot('07-graph');
@@ -153,7 +183,7 @@ finally {
   if (actor) await sql(`delete from public.actors where id = '${actor}'`).catch((e) => console.log('CLEANUP actor: ' + e.message));
   if (uid) {
     await auth('DELETE', 'users/' + uid);
-    const T = ['dj_bookings', 'dj_contacts', 'dj_booking_payments', 'dj_activity', 'dj_settings', 'dj_costs', 'dj_invoices'];
+    const T = ['dj_bookings', 'dj_contacts', 'dj_venue_contacts', 'dj_booking_people', 'dj_booking_payments', 'dj_activity', 'dj_settings', 'dj_costs', 'dj_invoices'];
     const left = await sql(T.map((t) => `select '${t}' t, count(*)::int n from public.${t} where owner_user_id = '${uid}'`).join(' union all ') + ` union all select 'auth', count(*)::int from auth.users where id = '${uid}' union all select 'profile', count(*)::int from public.profiles where id = '${uid}' union all select 'actor', count(*)::int from public.actors where id = '${actor}'`);
     ok(left.every((r) => r.n === 0), 'cleaned up: nothing left behind', left.filter((r) => r.n));
   }

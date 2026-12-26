@@ -121,7 +121,7 @@ export const FIELDS = [
   { key: 'fee', label: 'Fee (your share)', re: /^(fee|rate|pay|price|amount|guarantee|fee \(\$\)|total)$/ },
   { key: 'paid', label: 'Paid (amount or yes/no)', re: /^(paid|received|amount paid|paid\?|payment)$/ },
   { key: 'paid_on', label: 'Payment date', re: /^(paid on|payment date|date paid|paid date|pay date|date of payment)$/ },
-  { key: 'pay_type', label: 'Payment type (flat, % of bar, comp…)', re: /^(payment type|pay type|type of payment|deal|deal type)$/ },
+  { key: 'pay_type', label: 'Payment type (flat, % of bar, free…)', re: /^(payment type|pay type|type of payment|deal|deal type)$/ },
   { key: 'pay_percent', label: 'Percent', re: /^(percent|percentage|%|pay %|% of bar|% of door)$/ },
   { key: 'set_total', label: 'Total for the set (all DJs)', re: /^(set total|total for the set|total for set|total payment|total pay)$/ },
   { key: 'dj_count', label: 'Number of DJs', re: /^(djs|dj count|# of djs|number of djs|no\. of djs|# djs)$/ },
@@ -241,7 +241,7 @@ export function buildImport(rows, mapping, { today, existingRefs = new Set(), ex
     const payRaw = get(r, 'pay_type'), deal = normPayType(payRaw);
     if (deal === 'comp' || (b.fee == null && normPayType(rawFee) === 'comp')) {
       // Comp in the sheet = no fee on purpose (293). The sheet rarely says why, so the reason is "Other", said plainly.
-      Object.assign(b, { fee: 0, no_fee: true, no_fee_reason: 'other', no_fee_note: 'Comp in your sheet' });
+      Object.assign(b, { fee: 0, no_fee: true, no_fee_reason: 'other', no_fee_note: 'Free in your sheet' });
     } else {
       b.pay_type = deal;
       b.pay_percent = parsePercent(get(r, 'pay_percent')) ?? (/%/.test(String(payRaw || '')) ? parsePercent(payRaw) : null);
@@ -440,7 +440,7 @@ export function searchContacts(contacts, q) {
   if (!s) return live.slice().sort((a, b) => a.display_name.localeCompare(b.display_name));
   const scored = [];
   for (const c of live) {
-    const hay = [c.display_name, c.company, c.email, c.phone, c.instagram, ...(c.rooms || [])].map((x) => String(x || '').toLowerCase());
+    const hay = [c.display_name, c.company, c.email, c.phone, c.instagram, ...(c.rooms || []), ...(c.places || [])].map((x) => String(x || '').toLowerCase());
     if (!hay.some((h) => h.includes(s))) continue;
     scored.push({ c, k: hay[0].startsWith(s) ? 0 : hay.some((h) => h.startsWith(s)) ? 1 : 2 });
   }
@@ -511,10 +511,10 @@ const FIELD = { status: 'status', fee: 'fee', event_date: 'date', event_name: 'e
   client_contact_id: 'customer', no_fee: 'no fee', no_fee_reason: 'no-fee reason', no_fee_note: 'no-fee note', contact_id: 'who booked you', venue_contact_id: 'venue', display_name: 'name', email: 'email', phone: 'phone',
   venue_room: 'stage', booker_person_id: 'person who booked you', pay_type: 'payment type', pay_percent: 'percent', set_total: 'set total', dj_count: 'DJs', set_hours: 'hours',
   org_id: 'works at', contact_function: 'what they do', venue_type: 'venue type', rooms: 'stages' };
-const HIDE = new Set(['status_reason', 'status_note', 'void_reason', 'void_note', 'dispute_reason', 'dispute_note', 'cw_expense_id', 'invoice_id', 'deleted_at', 'come_with_event_id', 'external_ref', 'source', 'request_message', 'reference', 'to_come_with', 'contact_id', 'venue_contact_id', 'client_contact_id', 'booker_person_id', 'org_id', 'paid_at']);
+const HIDE = new Set(['status_reason', 'status_note', 'void_reason', 'void_note', 'dispute_reason', 'dispute_note', 'cw_expense_id', 'invoice_id', 'deleted_at', 'come_with_event_id', 'external_ref', 'source', 'request_message', 'reference', 'to_come_with', 'contact_id', 'venue_contact_id', 'client_contact_id', 'booker_person_id', 'org_id', 'merged_into', 'contact_id', 'paid_at']);
 const show = (k, v) => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? v.join(', ') : k === 'pay_type' ? payTypeLabel(v) : k === 'venue_type' ? venueTypeLabel(v) : k === 'contact_function' ? functionLabel(v) : k === 'engagement' ? engagementLabel(v) : k === 'set_total' ? fmtMoney(v) : k === 'no_fee' ? (v ? 'yes' : 'no') : k === 'no_fee_reason' ? reasonLabel(v) : /fee|amount|deposit_amount/.test(k) ? fmtMoney(v) : k === 'is_public' ? (v ? 'yes' : 'no') : /_at$/.test(k) ? String(v).slice(0, 10) : k === 'lines' ? 'edited' : String(v);
 export function describeActivity(a) {
-  const what = { booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact', link: 'Social link', person: 'Person tagged' }[a.entity] || a.entity;
+  const what = { booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact', link: 'Social link', person: 'Person tagged', venue_link: 'Venue link' }[a.entity] || a.entity;
   if (a.action !== 'updated') return `${what} ${a.action}`;
   const parts = Object.entries(a.changes || {}).filter(([k]) => !HIDE.has(k)).map(([k, [o, n]]) => k === 'lines' ? 'lines edited' : `${FIELD[k] || k.replace(/_/g, ' ')}: ${show(k, o)} → ${show(k, n)}`);
   const ids = Object.keys(a.changes || {}).filter((k) => ['contact_id', 'venue_contact_id', 'client_contact_id', 'booker_person_id', 'org_id'].includes(k)).map((k) => `${FIELD[k]} changed`);
@@ -527,7 +527,7 @@ export const IMPORT_TEMPLATE = [
   ['Date', 'Event', 'Type', 'Venue', 'Stage', 'Venue type', 'City', 'Company', 'Promoter', 'Email', 'Phone', 'Fee', 'Payment type', 'Percent', 'Set total', 'DJs', 'Hours', 'Paid', 'Paid on', 'Status', 'Set time', 'Notes'],
   ['2026-03-14', 'Spring Thing', 'DJ set', 'Elsewhere', 'Loft', 'Club', 'Brooklyn', 'Night Owls', 'Sam Lee', 'sam@example.com', '555-0100', '200', 'Flat fee', '', '400', '2', '2', '200', '2026-03-20', 'Played', '11pm-1am', 'Paid by Venmo'],
   ['2026-04-02', 'Happy hour', 'DJ set', 'Corner Bar', '', 'Bar', 'Queens', 'Corner Bar', 'Alex Kim', 'alex@example.com', '', '150', '% of bar', '10', '', '', '3', '', '', 'Confirmed', '6pm-9pm', ''],
-  ['2026-04-09', 'Morning Show', 'Radio show', 'Some Radio', '', 'Radio station', 'Brooklyn', 'Some Radio', '', '', '', '', 'Comp', '', '', '', '1', '', '', 'Played', '10am-11am', ''],
+  ['2026-04-09', 'Morning Show', 'Radio show', 'Some Radio', '', 'Radio station', 'Brooklyn', 'Some Radio', '', '', '', '', 'Free gig', '', '', '', '1', '', '', 'Played', '10am-11am', ''],
 ];
 
 // ---------------------------------------------------------------- money filters (range + gigs) - 2026-12-21
@@ -733,13 +733,28 @@ export function linkBooking(b, person, venue, { org, room } = {}) {
 // Same codes as the DB CHECKs, and the same lists the back end uses (venues.venue_type, venue_contacts.function).
 export const VENUE_TYPES = [['club', 'Club'], ['bar', 'Bar'], ['diy', 'DIY'], ['restaurant', 'Restaurant / café'], ['festival', 'Festival'],
   ['outdoor', 'Outdoor / rooftop'], ['radio', 'Radio station'], ['private', 'Private space'], ['other', 'Other']];
-export const CONTACT_FUNCTIONS = [['booking', 'Booking'], ['sound', 'Sound'], ['day_of', 'Day of show'], ['gm', 'General manager'], ['security', 'Security'], ['other', 'Other']];
+// What someone does at a company or venue. Same codes and names as CONTACT_FUNCTIONS in dashboard.html - change both.
+export const CONTACT_FUNCTIONS = [['booking', 'Booking'], ['production', 'Production / stage'], ['sound', 'Sound'], ['day_of', 'Day of show'], ['vendors', 'Vendor coordinator'], ['marketing', 'Marketing'],
+  ['accounts', 'Payments / accounting'], ['gm', 'General manager'], ['owner', 'Owner'], ['security', 'Door / security'], ['other', 'Other']];
+// What a contact is TO THE ARTIST. It depends on what the contact is: a venue is never an "agent", a person is never a
+// collective. 'venue' is written for every venue and never shown as a box, because "This is a" already says it.
+export const CONTACT_ROLES = {
+  person: [['promoter', 'Promoter / host'], ['artist', 'Artist / DJ'], ['agent', 'Agent'], ['manager', 'Manager'], ['venue_staff', 'Venue / event staff'], ['crew', 'Crew'], ['photographer', 'Photo / video'], ['vendor', 'Vendor'], ['customer', 'Pays me'], ['other', 'Other']],
+  company: [['promoter', 'Promoter'], ['collective', 'Collective'], ['my collective', 'My own collective'], ['agent', 'Agency'], ['vendor', 'Vendor'], ['customer', 'Pays me'], ['other', 'Other']],
+  venue: [['promoter', 'Books me directly'], ['customer', 'Pays me']],
+};
+export const contactRoleLabel = (r, kind) => (((CONTACT_ROLES[kind] || []).find((x) => x[0] === r)) || Object.values(CONTACT_ROLES).flat().find((x) => x[0] === r) || [r, r[0].toUpperCase() + r.slice(1)])[1];
+// The boxes for one kind, plus anything already saved that this kind does not list, so a save never drops it silently.
+export function roleBoxes(kind, saved) {
+  const base = CONTACT_ROLES[kind] || CONTACT_ROLES.person;
+  return [...base, ...(saved || []).filter((r) => !base.some((x) => x[0] === r) && !(r === 'venue' && kind === 'venue')).map((r) => [r, contactRoleLabel(r, kind)])];
+}
 export const PAY_TYPES = [['flat', 'Flat fee'], ['percent_bar', '% of bar'], ['percent_door', '% of door'], ['guarantee_plus', 'Guarantee + %'], ['hourly', 'Hourly'], ['other', 'Other']];
 const labelIn = (list) => (k) => (list.find((x) => x[0] === k) || [])[1] || '';
 export const venueTypeLabel = labelIn(VENUE_TYPES), functionLabel = labelIn(CONTACT_FUNCTIONS), payTypeLabel = labelIn(PAY_TYPES);
 export const payHasPercent = (k) => k === 'percent_bar' || k === 'percent_door' || k === 'guarantee_plus';
-// "10% of bar", "Comp" - how a gig paid, in words. Comp is no_fee (293), never a pay_type.
-export const payLabel = (b) => b.no_fee ? 'Comp' : !b.pay_type ? '' : payHasPercent(b.pay_type) && b.pay_percent ? (b.pay_type === 'guarantee_plus' ? `Guarantee + ${Number(b.pay_percent)}%` : `${Number(b.pay_percent)}${payTypeLabel(b.pay_type)}`) : payTypeLabel(b.pay_type);
+// "10% of bar", "Free gig" - how a gig paid, in words. A free gig is no_fee (293), never a pay_type. A sheet may still say "comp".
+export const payLabel = (b) => b.no_fee ? 'Free gig' : !b.pay_type ? '' : payHasPercent(b.pay_type) && b.pay_percent ? (b.pay_type === 'guarantee_plus' ? `Guarantee + ${Number(b.pay_percent)}%` : `${Number(b.pay_percent)}${payTypeLabel(b.pay_type)}`) : payTypeLabel(b.pay_type);
 export function normVenueType(v) {
   const s = String(v || '').trim().toLowerCase(); if (!s) return null;
   if (/radio/.test(s)) return 'radio'; if (/diy|warehouse|loft party/.test(s)) return 'diy'; if (/club/.test(s)) return 'club';
@@ -749,7 +764,7 @@ export function normVenueType(v) {
 }
 export function normPayType(v) {
   const s = String(v || '').trim().toLowerCase(); if (!s) return null;
-  if (/^(comp|comped|free|no fee|unpaid|for free)$/.test(s)) return 'comp';
+  if (/^(comp|comped|free|free gig|no fee|unpaid|for free)$/.test(s)) return 'comp';
   if (/guarantee|\bvs\b|versus|\bplus\b|\+/.test(s)) return 'guarantee_plus';
   if (/bar/.test(s)) return 'percent_bar'; if (/door|gate|ticket/.test(s)) return 'percent_door';
   if (/hour|\bhr/.test(s)) return 'hourly'; if (/flat|fixed|set fee/.test(s)) return 'flat';
@@ -840,6 +855,23 @@ export function fillBlanks(st, row, payments) {
   if (!mine.length && row.paidAmount && !st.come_with_event_id && !(p.no_fee || st.no_fee)) out.newPayment = { amount: row.paidAmount, paid_on: row.paidOn || st.event_date };
   if (row.venueType && st.venue_contact_id) out.venueType = row.venueType;
   return Object.keys(out).length ? out : null;
+}
+
+// Contacts that may be the same one twice. Only ever a question: the page asks, and a merge is the artist's button.
+// keep = the better one to keep (more filled in; the plain venue rather than "venue + stage"); room = the stage in the other's name.
+export function dupePairs(contacts) {
+  const ct = (contacts || []).filter((c) => !c.deleted_at), out = [], ph = (c) => String(c.phone || '').replace(/\D/g, '').slice(-10);
+  const score = (c) => ['email', 'phone', 'instagram', 'website', 'address', 'cw_venue_id', 'cw_actor_id'].filter((k) => c[k]).length + (c.kind === 'venue' ? 1 : 0);
+  for (let i = 0; i < ct.length; i++) for (let j = i + 1; j < ct.length; j++) {
+    const a = ct[i], b = ct[j]; if ((a.kind === 'person') !== (b.kind === 'person')) continue;
+    const na = normName(a.display_name), nb = normName(b.display_name);
+    const ra = a.kind === 'venue' && b.kind === 'venue' ? roomIn(a.display_name, b.display_name) : null, rb = a.kind === 'venue' && b.kind === 'venue' ? roomIn(b.display_name, a.display_name) : null;
+    const why = na && na === nb ? 'same name' : a.email && lc(a.email) === lc(b.email || '') ? 'same email' : ph(a).length === 10 && ph(a) === ph(b) ? 'same phone' : ra || rb ? 'a stage of the other?' : Math.min(na.length, nb.length) >= 5 && similarity(a.display_name, b.display_name) >= 0.8 ? 'nearly the same name' : null;
+    if (!why) continue;
+    const keepA = ra ? false : rb ? true : score(a) >= score(b);
+    out.push({ keep: keepA ? a : b, drop: keepA ? b : a, why, room: ra || rb || null, key: 'dupe:' + [a.id, b.id].sort().join(':') });
+  }
+  return out;
 }
 
 // "To tidy": what a contact list needs from its owner. Plain lists; the page decides nothing by itself.

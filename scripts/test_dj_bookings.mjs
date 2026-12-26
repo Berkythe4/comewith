@@ -389,7 +389,7 @@ test('percent, hours, payment type and venue type read the way people type them'
   assert.equal(D.parseHours('2.5'), 2.5); assert.equal(D.parseHours('1:30'), 1.5); assert.equal(D.parseHours('90 min'), 1.5); assert.equal(D.parseHours('all night'), null);
   assert.deepEqual(['Flat fee', '10% of bar', 'door split', '$200 guarantee + 20%', 'hourly', 'Comp', 'free', 'pizza'].map(D.normPayType), ['flat', 'percent_bar', 'percent_door', 'guarantee_plus', 'hourly', 'comp', 'comp', 'other']);
   assert.deepEqual(['Club', 'Bar', 'DIY', 'wine bar', 'Radio station'].map(D.normVenueType), ['club', 'bar', 'diy', 'restaurant', 'radio']);
-  assert.equal(D.payLabel({ pay_type: 'percent_bar', pay_percent: 10 }), '10% of bar'); assert.equal(D.payLabel({ no_fee: true }), 'Comp'); assert.equal(D.payLabel({}), '');
+  assert.equal(D.payLabel({ pay_type: 'percent_bar', pay_percent: 10 }), '10% of bar'); assert.equal(D.payLabel({ no_fee: true }), 'Free gig'); assert.equal(D.payLabel({}), '');
 });
 const HX = ['Date', 'Event', 'Type', 'Venue', 'Stage', 'Venue type', 'Company', 'Promoter', 'Fee', 'Payment type', 'Percent', 'Set total', 'DJs', 'Hours', 'Paid', 'Paid on', 'Status'];
 const imp = (rows, o = {}) => D.buildImport([HX, ...rows], D.guessMapping(HX), { today: '2026-12-26', ...o });
@@ -434,4 +434,20 @@ test('tidyLists finds what needs a person', () => {
 test('history says what changed on the new fields', () => {
   assert.equal(D.describeActivity({ entity: 'booking', action: 'updated', changes: { pay_type: [null, 'percent_bar'], venue_room: [null, 'Loft'], booker_person_id: [null, 'x'] } }), 'Booking: payment type: — → % of bar; stage: — → Loft; person who booked you changed');
   assert.equal(D.describeActivity({ entity: 'contact', action: 'updated', changes: { rooms: [[], ['Loft', 'Hall']] } }), 'Contact: stages: — → Loft, Hall');
+});
+test('role boxes follow what the contact is, and never drop a saved role', () => {
+  const codes = (k, s) => D.roleBoxes(k, s).map((x) => x[0]);
+  assert.ok(!codes('person').includes('my collective') && !codes('person').includes('venue') && codes('person').includes('vendor'));
+  assert.ok(codes('company').includes('my collective') && !codes('company').includes('artist')); assert.deepEqual(codes('venue', ['venue']), ['promoter', 'customer']);
+  assert.deepEqual(D.roleBoxes('person', ['collective']).at(-1), ['collective', 'Collective']); // kept, visible
+  assert.equal(D.contactRoleLabel('agent', 'company'), 'Agency'); assert.equal(D.contactRoleLabel('agent'), 'Agent'); assert.equal(D.contactRoleLabel('odd one'), 'Odd one');
+  assert.equal(D.functionLabel('vendors'), 'Vendor coordinator');
+  for (const w of ['Free gig', 'comp', 'free']) assert.equal(D.normPayType(w), 'comp');
+});
+test('dupePairs asks about the same contact twice, and only that', () => {
+  const c = (id, kind, display_name, x = {}) => ({ id, kind, display_name, ...x });
+  const P = D.dupePairs([c('1', 'venue', 'Elsewhere Loft'), c('2', 'venue', 'Elsewhere', { email: 'e@x.co' }), c('3', 'person', 'Ari T', { phone: '(555) 010-0999' }), c('4', 'person', 'Arianna', { phone: '+1 555 010 0999', email: 'a@x.co' }),
+    c('5', 'person', 'Elsewhere'), c('6', 'company', 'Earthly Things'), c('7', 'company', 'Earthy Things'), c('8', 'company', 'Refuge', { deleted_at: 'x' }), c('9', 'venue', 'Refuge'), c('10', 'person', 'Sam'), c('11', 'person', 'Pam')]);
+  assert.deepEqual(P.map((p) => [p.keep.id, p.drop.id, p.why, p.room]), [['2', '1', 'a stage of the other?', 'Loft'], ['4', '3', 'same phone', null], ['6', '7', 'nearly the same name', null]]);
+  assert.equal(P[0].key, 'dupe:1:2');
 });

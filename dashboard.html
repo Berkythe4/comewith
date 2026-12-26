@@ -12387,7 +12387,7 @@ async function assigneeOptionsHTML(includeUnassigned) {
   const team = (teamRows.data || []).map(r => r.actor).filter(a => a && !a.deleted_at)
     .map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.display_name)}</option>`);
   const ven = (venueContacts.data || [])
-    .map(c => `<option value="${escapeHtml(c.actor_id)}">${escapeHtml(c.display_name)}${c.function ? ' (' + escapeHtml(c.function) + ')' : ''}</option>`);
+    .map(c => `<option value="${escapeHtml(c.actor_id)}">${escapeHtml(c.display_name)}${c.function ? ' (' + escapeHtml(contactFnName(c.function)) + ')' : ''}</option>`);
   return (includeUnassigned ? '<option value="">— unassigned —</option>' : '')
     + grp("This event's people", ppl) + grp('Your team', team) + grp('Venue contacts', ven);
 }
@@ -12757,7 +12757,7 @@ async function hubVenueBlockHTML() {
   const involved = new Set((parts || []).map(p => p.actor_id));
   const ordered = orderContacts(contacts || []);
   const chips = ordered.length ? ordered.map(c => {
-    const fn = c.function ? `<span class="contact-fn${c.is_primary ? ' primary' : ''}">${escapeHtml(c.function)}</span>` : '';
+    const fn = c.function ? `<span class="contact-fn${c.is_primary ? ' primary' : ''}">${escapeHtml(contactFnName(c.function))}</span>` : '';
     const inv = involved.has(c.actor_id)
       ? '<span class="li-sub">✓ involved</span>'
       : `<button class="hub-mini" data-hub-involve="${escapeHtml(c.actor_id)}" title="Add as a participant on this event">involve</button>`;
@@ -13008,7 +13008,10 @@ $('panel-eventhub').addEventListener('input', (e) => {
 // reads. The matrix accumulates so the "last time" lookup surfaces the right person.
 // ============================================================
 const venuesState = { mode: 'venues', view: 'list', ownerId: null, owner: null };
-const CONTACT_FUNCTIONS = ['booking', 'sound', 'day_of', 'gm', 'security', 'other'];
+// Same codes and names as CONTACT_FUNCTIONS in assets/dj-bookings.js (the DJ tool's contacts) - change both.
+const CONTACT_FN_NAMES = { booking: 'Booking', production: 'Production / stage', sound: 'Sound', day_of: 'Day of show', vendors: 'Vendor coordinator', marketing: 'Marketing', accounts: 'Payments / accounting', gm: 'General manager', owner: 'Owner', security: 'Door / security', other: 'Other' };
+const CONTACT_FUNCTIONS = Object.keys(CONTACT_FN_NAMES);
+const contactFnName = (f) => CONTACT_FN_NAMES[f] || f || '';
 // Same codes as the DJ tool (VENUE_TYPES in assets/dj-bookings.js) and the CHECK in 306. Rooms = the stages inside one venue.
 const VENUE_TYPES = [['club', 'Club'], ['bar', 'Bar'], ['diy', 'DIY'], ['restaurant', 'Restaurant / café'], ['festival', 'Festival'], ['outdoor', 'Outdoor / rooftop'], ['radio', 'Radio station'], ['private', 'Private space'], ['other', 'Other']];
 
@@ -13170,7 +13173,7 @@ async function renderOwnerDetail() {
 
 function renderContactList(contacts, kind) {
   const rows = contacts.length ? contacts.map(c => {
-    const fn = c.function ? `<span class="contact-fn${c.is_primary ? ' primary' : ''}">${escapeHtml(c.function)}${c.is_primary ? ' ★' : ''}</span>` : (c.is_primary ? '<span class="contact-fn primary">★ primary</span>' : '');
+    const fn = c.function ? `<span class="contact-fn${c.is_primary ? ' primary' : ''}">${escapeHtml(contactFnName(c.function))}${c.is_primary ? ' ★' : ''}</span>` : (c.is_primary ? '<span class="contact-fn primary">★ primary</span>' : '');
     const info = [c.email, c.phone].filter(Boolean).join(' · ');
     return `<div class="hub-li">
       <div class="li-main"><strong>${escapeHtml(c.display_name)}</strong> ${fn}
@@ -13255,7 +13258,7 @@ async function openEditContact(id) {
   openKpi('Edit contact', escapeHtml(c.display_name), contactFormHTML(c, '', false), () => submitContact(id, c), 'Save changes');
 }
 function contactFormHTML(c, actorOpts, allowNew) {
-  const fnOpts = CONTACT_FUNCTIONS.map(f => `<option value="${f}"${c && c.function === f ? ' selected' : ''}>${f}</option>`).join('');
+  const fnOpts = CONTACT_FUNCTIONS.map(f => `<option value="${f}"${c && c.function === f ? ' selected' : ''}>${escapeHtml(contactFnName(f))}</option>`).join('');
   const picker = allowNew ? `
     <div class="modal-form-row"><label class="modal-label">Who *</label>
       <select class="modal-select" name="cmode" id="c-mode"><option value="existing">Pick an existing actor</option><option value="new">Create a new person</option></select></div>
@@ -13624,18 +13627,19 @@ function actorsEmailSelected(oneId) {
 
 async function loadActors() {
   $('actorsBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading actors…</div>';
-  const [aa, rr, pp, vv] = await Promise.all([
+  const [aa, rr, pp, vv, vc] = await Promise.all([
     sb.from('actors').select('id, display_name, legal_name, kind, email, phone, instagram, website, notes, status, org_id, deleted_at, created_at').order('display_name'),
     sb.from('actor_roles').select('actor_id, role'),
     sb.from('event_participants').select('actor_id'),
     sb.from('venues').select('id, name, actor_id').is('deleted_at', null).order('name'),
+    sbAll(() => sb.from('venue_contacts').select('id, venue_id, actor_id, function'), 'id'),
   ]);
   if (aa.error) { $('actorsBody').innerHTML = `<div class="panel-state err">${escapeHtml(aa.error.message)}</div>`; return; }
   const rolesBy = {}; (rr.data || []).forEach(r => { (rolesBy[r.actor_id] = rolesBy[r.actor_id] || []).push(r.role); });
   const evBy = {}; (pp.data || []).forEach(p => { evBy[p.actor_id] = (evBy[p.actor_id] || 0) + 1; });
   const all = aa.data || [];
   actorState.orgs = all.filter(a => a.kind === 'org' && !a.deleted_at).map(o => ({ id: o.id, display_name: o.display_name }));
-  actorState.venues = vv.data || [];
+  actorState.venues = vv.data || []; actorState.links = vc.data || [];
   const orgName = {}; actorState.orgs.forEach(o => orgName[o.id] = o.display_name);
   actorState.rows = all.map(a => ({
     ...a, roles: (rolesBy[a.id] || []).sort(), events: evBy[a.id] || 0,
@@ -13702,13 +13706,16 @@ function renderActorsTable() {
   // Live counts so org rows stay accurate after assignments.
   const memberCount = {}; s.rows.forEach(a => { if (a.org_id && !a.deleted_at) memberCount[a.org_id] = (memberCount[a.org_id] || 0) + 1; });
   const venueCount = {}; s.venues.forEach(v => { if (v.actor_id) venueCount[v.actor_id] = (venueCount[v.actor_id] || 0) + 1; });
+  // Every venue this person or collective works with (venue_contacts) - any number of them, unlike the one Org.
+  const works = {}; (s.links || []).forEach(l => { (works[l.actor_id] = works[l.actor_id] || new Set()).add(l.venue_id); });
+  const worksBtn = (a) => { const n = works[a.id]?.size || 0; return `<button class="hub-mini" data-avenlinks="${escapeHtml(a.id)}" title="The venues they work with">${n ? `works with ${n} venue${n === 1 ? '' : 's'}` : '+ venues'}</button>`; };
   const orgCell = (a) => {
     if (a.kind === 'org') {
       const vc = venueCount[a.id] || 0;
-      return `<span class="li-sub">${memberCount[a.id] || 0} ppl</span> · <button class="hub-mini" data-aorgvenues="${escapeHtml(a.id)}">${vc} venue${vc === 1 ? '' : 's'}</button>`;
+      return `<span class="li-sub">${memberCount[a.id] || 0} ppl</span> · <button class="hub-mini" data-aorgvenues="${escapeHtml(a.id)}" title="The venues this org runs">runs ${vc} venue${vc === 1 ? '' : 's'}</button> ${worksBtn(a)}`;
     }
     const opts = s.orgs.map(o => `<option value="${escapeHtml(o.id)}"${a.org_id === o.id ? ' selected' : ''}>${escapeHtml(o.display_name)}</option>`).join('');
-    return `<select class="hub-status-sel" data-aorg="${escapeHtml(a.id)}"><option value="">— none —</option>${opts}</select>`;
+    return `<select class="hub-status-sel" data-aorg="${escapeHtml(a.id)}"><option value="">— none —</option>${opts}</select> ${worksBtn(a)}`;
   };
   const rows = list.map(a => `<tr${a.derivedStatus === 'on_hold' ? ' style="opacity:.6;"' : ''}>
     <td><input type="checkbox" data-asel="${escapeHtml(a.id)}" style="width:auto;margin:0;"${s.selected.has(a.id) ? ' checked' : ''}></td>
@@ -13779,6 +13786,42 @@ function openOrgVenues(orgId) {
       closeKpi(); toast('Venues updated', 'ok'); renderActorsTable();
     }, 'Save venues');
 }
+// The venues a person or collective works with, and what they do at each. Same rows as Venues -> Contacts.
+function openActorVenues(id) {
+  const a = actorState.rows.find(x => x.id === id); if (!a) return;
+  const nameOf = (vid) => actorState.venues.find(v => v.id === vid)?.name || '(archived venue)';
+  const fnOpts = (cur) => '<option value="">— what they do —</option>' + CONTACT_FUNCTIONS.map(f => `<option value="${f}"${cur === f ? ' selected' : ''}>${escapeHtml(contactFnName(f))}</option>`).join('');
+  const links = actorState.links.filter(l => l.actor_id === id), gone = new Set(), add = [];
+  openKpi('Venues — ' + a.display_name, 'Every venue they work with, and what they do there', `
+    <div id="avRows"></div>
+    <div class="modal-form-row half-row"><div><label class="modal-label">Add a venue</label><input class="modal-input" id="avName" list="avList" autocomplete="off" placeholder="Start typing a venue"><datalist id="avList">${actorState.venues.map(v => `<option value="${escapeHtml(v.name)}">`).join('')}</datalist></div>
+      <div><label class="modal-label">What they do there</label><select class="modal-select" id="avFn">${fnOpts('')}</select></div></div>
+    <button type="button" class="hub-mini" id="avAdd">+ Add</button>
+    <div class="kpi-hint">Not in the list? Add it in the Venues tab first.</div>`, async () => {
+      if ($('avName').value.trim()) take();
+      for (const l of links) {
+        if (gone.has(l.id)) { const { error } = await sb.from('venue_contacts').delete().eq('id', l.id); if (error) throw error; continue; }
+        const fn = l.next ?? l.function; if ((fn || null) !== (l.function || null)) { const { error } = await sb.from('venue_contacts').update({ function: fn || null }).eq('id', l.id); if (error) throw new Error(error.code === '23505' ? 'They already have that function there.' : error.message); }
+      }
+      if (add.length) { const { error } = await sb.from('venue_contacts').insert(add.map(x => ({ venue_id: x.venue_id, actor_id: id, function: x.fn || null }))); if (error) throw error;
+        const { error: re } = await sb.from('actor_roles').insert({ actor_id: id, role: 'venue_contact' }); if (!re && !(a.roles || []).includes('venue_contact')) a.roles = [...(a.roles || []), 'venue_contact'].sort(); }
+      const { data } = await sb.from('venue_contacts').select('id, venue_id, actor_id, function').eq('actor_id', id);
+      actorState.links = [...actorState.links.filter(l => l.actor_id !== id), ...(data || [])];
+      closeKpi(); toast('Venues saved', 'ok'); renderActorsTable();
+    }, 'Save venues');
+  const draw = () => { $('avRows').innerHTML = links.filter(l => !gone.has(l.id)).map(l => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(nameOf(l.venue_id))}</strong></div><select class="hub-status-sel" data-avfn="${escapeHtml(l.id)}">${fnOpts(l.next ?? l.function)}</select> <button type="button" class="hub-mini danger" data-avdel="${escapeHtml(l.id)}">Remove</button></div>`).join('')
+    + add.map((x, i) => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(nameOf(x.venue_id))}</strong> <span class="li-sub">${escapeHtml(contactFnName(x.fn))} · added when you save</span></div><button type="button" class="hub-mini danger" data-avundo="${i}">Remove</button></div>`).join('') || '<div class="hub-empty">No venues yet.</div>'; };
+  const take = () => {
+    const n = $('avName').value.trim(), v = actorState.venues.find(x => x.name.toLowerCase() === n.toLowerCase()); if (!n) return;
+    if (!v) throw new Error('Pick a venue from the list');
+    const fn = $('avFn').value; if (!add.some(x => x.venue_id === v.id) && !links.some(l => l.venue_id === v.id && !gone.has(l.id))) add.push({ venue_id: v.id, fn });
+    $('avName').value = ''; $('avFn').value = ''; draw();
+  };
+  $('avAdd').onclick = () => { try { take(); } catch (e) { toast(e.message, 'err'); } };
+  $('avRows').onclick = (e) => { const d = e.target.closest('[data-avdel]'), u = e.target.closest('[data-avundo]'); if (d) gone.add(d.dataset.avdel); else if (u) add.splice(+u.dataset.avundo, 1); else return; draw(); };
+  $('avRows').onchange = (e) => { const s = e.target.closest('[data-avfn]'); if (s) links.find(l => l.id === s.dataset.avfn).next = s.value; };
+  draw();
+}
 function openActorRoles(id) {
   const a = actorState.rows.find(x => x.id === id); if (!a) return;
   const sel = new Set(a.roles || []);
@@ -13841,6 +13884,7 @@ $('panel-actors').addEventListener('click', (e) => {
   }
   const sort = e.target.closest('[data-asort]'); if (sort) { const k = sort.dataset.asort; if (actorState.sortKey === k) actorState.sortDir *= -1; else { actorState.sortKey = k; actorState.sortDir = 1; } renderActorsTable(); return; }
   const roles = e.target.closest('[data-aroles]'); if (roles) { openActorRoles(roles.dataset.aroles); return; }
+  const avl = e.target.closest('[data-avenlinks]'); if (avl) { openActorVenues(avl.dataset.avenlinks); return; }
   const ov = e.target.closest('[data-aorgvenues]'); if (ov) { openOrgVenues(ov.dataset.aorgvenues); return; }
   const em = e.target.closest('[data-aemail]'); if (em) { actorsEmailSelected(em.dataset.aemail); return; }
   if (e.target.closest('[data-aemail-sel]')) { actorsEmailSelected(); return; }
