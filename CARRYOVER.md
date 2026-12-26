@@ -1,3 +1,26 @@
+# Carryover - 2026-12-26 DJ tool round 9: alpha feedback (keith-comewith machine, Standard close)
+
+On `master`, deployed; nothing parked. Migration **306** (repo = prod = 306). LEARNINGS ends at **§170**. `dj-calendar` v3.
+post_apply no FAIL; five financial views anon 401; anon sweep clean; signed-in sweep PASS. 45 unit tests; live e2e 44/44.
+Narrative: `reviews/session_2026-12-26.md`.
+
+## This session shipped (all from Kristen's feedback)
+- **Contacts:** people and stages under a company / collective / venue; bookings name the company + the person there + the stage.
+- **To tidy** (Contacts tab): links typed names, $0 gigs (comp or pay missing), long set times, people typed as a company.
+- **Import:** payment date, payment type, percent, set total, DJs, hours, stage, venue type; fills blanks on gigs already in.
+- **Pay per hour**, payment type incl. comp, Radio show, venue type; **Shows by month** graph on Bookings.
+- Old tabs get a refresh bar; privacy wording in Settings says support may look at the data to fix a problem.
+- Dashboard venues: Venue type + Stages. Elsewhere and Knockdown Center filled in.
+
+## Open for Keith
+1. **Tell Kristen** it is live: refresh, then Contacts -> To tidy. Her 49 gigs are untouched until she does it. Also tell her that names,
+   dates and set times (no amounts) were read to diagnose this.
+2. Ask Kristen: were the 26 $0 gigs free? Is the 5/20 set 12 AM, not 12 PM? Which of the 16 venue = event names are real places?
+3. Not built: a stage on the back end's own events; one person at several venues in the DJ tool (the back end allows it).
+4. The dashboard's new venue fields were syntax-checked and the page loads live, but not tried signed in.
+
+---
+
 # Carryover - 2026-12-25 Ep11 Shorts + recap carousel, artwork gallery (keith-comewith machine, Standard close)
 
 On `master`, deployed; nothing parked. Migration **305** (repo = prod = 305). LEARNINGS ends at **§169**.

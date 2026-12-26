@@ -22,5 +22,7 @@ Rounds 3-7 same day (286-293, all live): money filters + export picker, own iCal
 
 Round 8 same day (295-296): Keith wants USER NOTES treated as priority entries with response-time KPIs (24 h starting goal was Claude's pick); import auto/manual matches contacts; public venue list autofills contacts for every artist. Open: is it OK to show 1163 Putnam, ONE 77 and Green Room (195 Morgan) to artists?
 
+Round 9, 2026-12-26 (306, live): Kristen's first feedback, all built. People + stages under a company/venue, "To tidy" in Contacts, import fill-in, pay per hour, comp, radio, venue type, shows graph; `scripts/e2e_dj_bookings.mjs`. Keith: don't say "actor" in the DJ tool, but keep it functionally the same as the back end. "Dancing in Socks" is (he believes) Kristen's own collective. Waiting on Kristen to run To tidy and answer: 26 $0 gigs, a 12 PM set, 16 venue = event names.
+
 **Why:** stay focused; don't drift back to Come With internal tooling unprompted.
 **How to apply:** prioritise in that order; build for an outside DJ (owner-only data, no admin assumptions). Auth email cap (2/hr) blocks scaling until Resend SMTP is set — see [[project-supabase-auth-email-cap]].

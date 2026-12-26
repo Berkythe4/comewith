@@ -2155,3 +2155,7 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 
 **Done - 305 artwork gallery per episode; Ep11 Shorts + recap carousel, with reusable scripts.** LEARNINGS §169.
 **Backlog.** The calendar's Asset link is a text box, not a clickable download; one post holds one file, so a carousel goes on as a zip.
+
+### 2026-12-26 (keith-comewith, DJ tool round 9)
+**Done - 306: people + stages under a contact, pay per hour, comp, radio, venue type, shows graph, To tidy, import fill-in.** LEARNINGS §170.
+**Backlog:** a stage on `events`; a person at more than one venue in the DJ tool.

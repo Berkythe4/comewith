@@ -3725,3 +3725,21 @@ When a guard reads a column, check the select that feeds it.
 Uploads are re-encoded through a canvas, which turns print-colour (CMYK) files into sRGB; the exact upload is kept separately
 (`original_path`) because "Original" must not hand back a converted copy. A headless browser on virtual time never finished
 decoding the test image; drive image tests in real time and have the page report back.
+
+---
+
+## 170. One contact with parts beats one contact per combination; and an open tab is an old version (2026-12-26)
+
+The first outside artist asked for "Elsewhere Chatroom" as a venue, a company as the booker, and several people at one company. All
+three were the same gap: the DJ tool kept person, company and venue as unrelated contacts, while the back end already had people at an
+organisation (`actors.org_id`) and venue contacts. 306 brought the back end's shape over (same field name, same function list) instead of
+inventing one, and gave stages (`rooms`) to both sides, because neither had them.
+
+**Comp stayed a decision, not a payment type.** 293 already made "no fee" carry a reason; a second way to say it would have let the two
+disagree. The box offers it, the old field stores it.
+
+**The import bug she reported was already fixed.** Contact matching shipped an hour before her import, and her tab had been open since
+before that. So the likely cause (inferred, not proven) was a stale tab, and the fix is for the page to check its own files' fingerprint and refuse to import when old.
+
+**Sort before a tie-break.** The end-to-end test failed on its second run only: rows came back in random-id order, so "which spelling
+came first" changed each time. Ordered by gig date, it cannot.

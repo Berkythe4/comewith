@@ -1,4 +1,4 @@
-- [DJ MVP](project_dj_mvp.md) — FOCUS: DJ TOOL 'basically ready' (269-296, 12-21; user notes are priority); next Resend SMTP → Kristen's first use → radio search tool
+- [DJ MVP](project_dj_mvp.md) — FOCUS: DJ TOOL live with first alpha user Kristen (269-306, round 9 on 12-26 = her feedback); waiting on her To tidy run; next Resend SMTP → radio search tool
 - [2026 tax review](project_tax_review_2026.md) — local/private in planner data/tax_2026; gear = Keith/Consulting ledger, phone in thirds, DI = ELA fundraiser (off Schedule C), Simplifi omits Excluded rows
 - [Block Planner](project_block_planner.md) — /planner + block-planner fn; 263 Planned column live; per-person planners (Google optional, setup walkthrough, ◐ worked-on) SHIPPED 12-07 (264, fns v7/v3); next: teammate's first live run
 - [Scene Map radio history](project_scene_map_radio_history.md) — rebuilt 2026-11-05 (229-239): tracklists primary via v_radio_track_shows, other-shows layer attributed, Explore drives map, one master tracklist + SC export per club/filter; rooms = one club; Rekordbox SC links; Esri tiles

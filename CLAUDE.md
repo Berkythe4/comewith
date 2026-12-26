@@ -561,6 +561,18 @@ imported; 248 had to merge them. LEARNINGS §122.
   A user note made into a task stays open until someone ticks Done. §163.
 - **Import links rows to contacts by `matchPerson` / `matchVenue` (assets/dj-bookings.js)**: same email, phone or exact name =
   automatic; similar = the artist picks. Never auto-apply a similar name.
+- **A company, collective or venue is ONE contact with people and stages under it (306).** A person's `org_id` is where they
+  work (`company` is its snapshot, set by trigger); a venue's stages are `rooms`. A booking's `contact_id` is the company / venue
+  (or a person with no company), `booker_person_id` the person there, `venue_room` the stage. "Elsewhere Chatroom" is always built
+  by `dj_venue_label()` = `venueLabel()` - change both, and `dj_contact_snapshots()` = `bookerSnapshot()`. Never add a contact per stage.
+  Venue types and people's functions are the same codes as the dashboard's venues (`VENUE_TYPES`, `CONTACT_FUNCTIONS`); `events` has no room yet.
+- **Comp = `no_fee` + a reason, never a `pay_type` (306).** The Payment type box offers "Comp (free)" and drives `no_fee`. `fee` is
+  always the ARTIST's share; `set_total` / `dj_count` only work it out. Pay per hour (`payPerHour`) uses typed hours, else set times
+  up to 12 h; comps and gigs with no hours are left out and the coverage is shown. Never render it as $0.
+- **A stage links by itself only when that venue is known to have it**; two spellings, or a venue named like its event, are asked.
+  "To tidy" in Contacts runs the import's rules (`matchImport(rows, cx)`) over gigs that hold only text; the ARTIST runs it, never us.
+  Importing a sheet again fills BLANKS on gigs already in (`fillBlanks`). An old tab may not import (`newerVersion()`).
+  After any change here: `node scripts/e2e_dj_bookings.mjs` (throwaway artist on prod, ~20 s, cleans up; `--live` after deploy). §170.
 - **Every artist can search the public venue list: `dj_public_venues()` (296).** Public = `source='scene'`, an `ra_id`, or
   `venues.public_listing`; never TBA rows, never `contact_*` / notes (a venue's published number is `public_phone`). New rooms get
   their details from `scripts/enrich_venues_public.py --write` (dry by default, fills blanks only).
