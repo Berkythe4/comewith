@@ -1,18 +1,18 @@
-# Carryover - 2026-12-26 (2) DJ tool round 10: many venues, merge, roles (keith-comewith machine, Standard close)
+# Carryover - 2026-12-26 (2) DJ tool round 10: many venues, merge, roles, stages to the back end (keith-comewith machine, Standard close)
 
-On `master`, deployed; nothing parked. Migration **307** (repo = prod = 307). LEARNINGS ends at **§171**.
-Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 47 unit tests; e2e 59 local, 57 live, none failed. Narrative: `reviews/session_2026-12-26.md`.
+On `master`, deployed; nothing parked. Migration **309** (repo = prod = 309). LEARNINGS ends at **§172**.
+Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 47 unit tests; e2e 65 local, 63 live, none failed. Narrative: `reviews/session_2026-12-26.md`.
 
 ## This session shipped
 - **Contacts at several venues**, both sides: DJ tool contact form; dashboard Actors -> "+ venues" (same rows as the venue's Contacts).
 - **Merge** (contact -> Merge..., or To tidy -> "The same contact twice?").
 - **Role boxes** by person / company / venue, none ticked by default; jobs gained vendor coordinator, production, marketing, payments, owner.
 - "Comp" now reads **Free gig** in the DJ tool.
+- **Stages an artist adds save on our venue (308-309)** and are offered to every artist; the public venue list is in every venue box.
 - Berky's back-end people and venues copied into Keith's own list (35 contacts; `scripts/seed_dj_contacts_berky.sql`, safe to re-run).
 
 ## Open for Keith
-1. **Lost Lands:** the back-end event is at "Lost in Paradise Rooftop" (the wrong place), and Keith's Lost Lands contact is a company whose notes
-   still hold that rooftop's capacity and RA link. Proposed: a Venue, type Festival, note cleared, and the event's venue corrected.
+1. Lost Lands: done (Ohio festival, its own venue row; event and contact corrected).
 2. Dashboard Actors -> "+ venues" was tested with a stand-in database, not signed in. The first save there is the live check.
 3. Kristen: still to be told (see the block below), plus "Merge" and several venues.
 4. No merge for actors on the back end (the P&L has a vendor merge only). Not asked for yet.

@@ -3757,3 +3757,14 @@ Linking a person to a company set only `org_id`, so the names printed on their g
 
 Dry-running the copy of Berky's people showed one missing: a person who shares the company's email was taken for the company.
 Read a dry run for who is NOT there.
+
+---
+
+## 172. Writing to a shared record on someone's behalf signs their name to it (308-309, 2026-12-26)
+
+An artist's stage names now reach our `venues` row through a trigger. The update ran inside the artist's request, so the venue's audit
+trigger recorded them as the actor, and `audit_log.actor_id` has no ON DELETE: that login could never be deleted again. Nothing failed at the
+time; the e2e found it because it deletes its own artist and counts what is left. Keep that last check in any test that makes a login.
+
+Shared data an outsider can write needs three limits: which rows (public venues only), which fact (the stage name), and a way back (who
+added it, so their typo is theirs to fix and never overwrites ours).

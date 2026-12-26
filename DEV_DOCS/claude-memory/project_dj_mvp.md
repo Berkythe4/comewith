@@ -24,7 +24,7 @@ Round 8 same day (295-296): Keith wants USER NOTES treated as priority entries w
 
 Round 9, 2026-12-26 (306, live): Kristen's first feedback, all built. People + stages under a company/venue, "To tidy" in Contacts, import fill-in, pay per hour, comp, radio, venue type, shows graph; `scripts/e2e_dj_bookings.mjs`. Keith: don't say "actor" in the DJ tool, but keep it functionally the same as the back end. "Dancing in Socks" is (he believes) Kristen's own collective. Waiting on Kristen to run To tidy and answer: 26 $0 gigs, a 12 PM set, 16 venue = event names.
 
-Round 10, same day (307, live): contacts at several venues on both sides, merge, role boxes by kind, "Free gig" instead of comp (Keith's wording), Berky's 35 contacts seeded for Keith's testing. Open: Lost Lands venue is wrong in the back end (Lost in Paradise Rooftop); Keith to decide.
+Round 10, same day (307, live): contacts at several venues on both sides, merge, role boxes by kind, "Free gig" instead of comp (Keith's wording), Berky's 35 contacts seeded for Keith's testing. Then 308-309: stages artists add save on our venues (Keith: venue facts are shared with every DJ, contacts are each DJ's own); Lost Lands fixed as an Ohio festival.
 
 **Why:** stay focused; don't drift back to Come With internal tooling unprompted.
 **How to apply:** prioritise in that order; build for an outside DJ (owner-only data, no admin assumptions). Auth email cap (2/hr) blocks scaling until Resend SMTP is set — see [[project-supabase-auth-email-cap]].
