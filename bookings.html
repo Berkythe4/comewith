@@ -450,7 +450,7 @@
         <div class="g2"><label class="f">New password<input id="aPw" type="password" autocomplete="new-password"></label><label class="f">Type it again<input id="aPw2" type="password" autocomplete="new-password"></label></div>
         <div class="row"><button class="btn" id="aPwSave">Change password</button><span style="flex:1"></span><button class="btn ghost sm" data-signout>Sign out</button></div>
         <div id="aMsg"></div>
-        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With, payments Come With makes to you, and the names of stages you add to a venue on the shared venue list. If you report a problem, the person who runs this tool may look at the data behind it to fix it. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
+        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With, payments Come With makes to you, and the names of stages you add to a venue from the shared venue list (Come With sees who added each one, and approves it before other artists do). If you report a problem, the person who runs this tool may look at the data behind it to fix it. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
       </div>
     </section>
     <div style="height:70px"></div>
@@ -2158,7 +2158,7 @@ let sugFor = null, sugRooms = [];
 function drawRoomSug() {
   const id = ctVenue || S.ct?.cw_venue_id; if (!id) { $('cRoomSug').innerHTML = ''; return; }
   const more = sugFor === id ? sugRooms.filter((r) => !D.knownRoom(S.ctP.rooms.flatMap((x) => [x.now, x.was || '']), r)) : [];
-  $('cRoomSug').innerHTML = (more.length ? '<span class="muted">On the venue list:</span> ' + more.map((r) => `<a data-roomsug="${esc(r)}">+ ${esc(r)}</a>`).join(' · ') + '<br>' : '') + '<span class="dim2">Stage names you add here are saved to the venue list for other artists too. Your people, gigs and notes never are.</span>';
+  $('cRoomSug').innerHTML = (more.length ? '<span class="muted">On the venue list:</span> ' + more.map((r) => `<a data-roomsug="${esc(r)}">+ ${esc(r)}</a>`).join(' · ') + '<br>' : '') + '<span class="dim2">You can use a new stage right away. Its name also goes to Come With, and other artists see it only if it’s approved. Your people, gigs and notes are never shared.</span>';
   if (sugFor !== id) { sugFor = id; sugRooms = []; listedRooms({ cw_venue_id: id, display_name: S.ct?.cw_venue_id === id ? S.ct.display_name : $('c_display_name').value.trim() }).then((l) => { if (sugFor === id) { sugRooms = l; if ($('c_kind').value === 'venue') drawRoomSug(); } }); }
 }
 $('cRoomSug').onclick = (e) => { const a = e.target.closest('[data-roomsug]'); if (a) { S.ctP.rooms.push({ was: null, now: a.dataset.roomsug }); drawRooms(); } };

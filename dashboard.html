@@ -13032,11 +13032,42 @@ async function renderVenues() {
       <select class="modal-select" id="venSort" style="max-width:200px;">${opt('name', 'Sort: name A–Z', f.sort)}${opt('events', 'Sort: most events with us', f.sort)}${opt('last', 'Sort: last event with us', f.sort)}${opt('cap', 'Sort: capacity', f.sort)}${opt('new', 'Sort: newest added', f.sort)}</select>
       <span class="li-sub" id="venCount"></span>
     </div>
+    <div id="venStages"></div>
     <div id="venList"><div class="panel-state"><span class="spinner"></span> Loading…</div></div>`;
+  renderStageApprovals();
   $('venQ').addEventListener('input', () => { f.q = $('venQ').value; drawVenueList(); });
   for (const [id, k] of [['venCity', 'city'], ['venUse', 'use'], ['venSrc', 'src'], ['venSort', 'sort']])
     $(id).addEventListener('change', () => { f[k] = $(id).value; drawVenueList(); });
   await renderVenueList();
+}
+
+// Stages DJs added to a venue in the booking tool (310). Nothing reaches the venue, or any other DJ, until approved here.
+// One line per venue + stage however many DJs suggested it; decide_venue_room() makes the change.
+async function renderStageApprovals() {
+  const box = $('venStages'); if (!box) return;
+  const { data, error } = await sbAll(() => sb.from('venue_room_adds').select('id, venue_id, room, created_at, venue:venues(name, rooms), who:profiles!venue_room_adds_added_by_fkey(full_name)').eq('status', 'pending'), 'id');
+  if (error) { box.innerHTML = `<div class="panel-state err">Stages to approve did not load: ${escapeHtml(error.message)}</div>`; return; }
+  const by = new Map();
+  for (const a of data || []) {
+    const k = a.venue_id + '|' + venueKey(a.room), g = by.get(k) || { ...a, names: [] };
+    if (a.who?.full_name && !g.names.includes(a.who.full_name)) g.names.push(a.who.full_name); by.set(k, g);
+  }
+  const rows = venuesState.stages = [...by.values()].sort((a, b) => (a.venue?.name || '').localeCompare(b.venue?.name || '') || a.room.localeCompare(b.room));
+  box.innerHTML = !rows.length ? '' : `<div class="hub-sec-bar"><h3>Stages to approve (${rows.length})</h3></div>
+    <div class="li-sub" style="margin:-4px 0 8px;white-space:normal;font-size:.75rem;opacity:.75;">Added by DJs in the booking tool. Approve one and it is saved on the venue and offered to every DJ. Decline and it stays in that DJ’s own contacts only. You can fix the spelling first.</div>
+    <div class="hub-list" style="margin-bottom:18px;">${rows.map((a, i) => `<div class="hub-li" style="flex-wrap:wrap;gap:8px;"><div class="li-main" style="flex:1 1 220px;"><strong>${escapeHtml(a.venue?.name || 'Venue')}</strong>
+      <div class="li-sub" style="white-space:normal;">Added by ${escapeHtml(a.names.join(', ') || 'a DJ')} · ${escapeHtml(fmtDT(a.created_at))} · stages now: ${escapeHtml((a.venue?.rooms || []).join(', ') || 'none')}</div></div>
+      <div class="hub-li-actions" style="flex-wrap:nowrap;align-items:center;"><input class="modal-input" data-stage-name="${i}" value="${escapeHtml(a.room)}" maxlength="80" aria-label="Stage name" style="min-width:120px;max-width:190px;">
+        <button class="hub-mini" data-stage-ok="${i}">Approve</button><button class="hub-mini danger" data-stage-no="${i}">Decline</button></div></div>`).join('')}</div>`;
+}
+async function decideStage(i, ok) {
+  const a = venuesState.stages?.[i]; if (!a) return;
+  const name = $('venStages').querySelector(`[data-stage-name="${i}"]`).value.trim();
+  if (ok && !name) { toast('Give the stage a name first', 'err'); return; }
+  $('venStages').querySelectorAll('button').forEach(b => { b.disabled = true; });
+  const { error } = await sb.rpc('decide_venue_room', { p_venue: a.venue_id, p_room: a.room, p_approve: ok, p_name: ok ? name : null });
+  toast(error ? error.message : ok ? `${name} saved on ${a.venue?.name}` : `${a.room} declined`, error ? 'err' : 'ok');
+  await renderStageApprovals(); notifRefresh();
 }
 
 // Loads once per open, then search / filter / sort run in the browser (223 rows today; paged by PK, §18).
@@ -13335,6 +13366,7 @@ $('panel-venues').addEventListener('click', (e) => {
     openCompose(recips, { source: isVenue ? 'Venues' : 'Vendors', source_kind: recips.length === 1 ? (isVenue ? 'venue' : 'actor') : null, source_id: recips.length === 1 ? recips[0].venue_id || recips[0].actor_id : null });
     return;
   }
+  const stage = e.target.closest('[data-stage-ok], [data-stage-no]'); if (stage) { decideStage(+(stage.dataset.stageOk ?? stage.dataset.stageNo), stage.dataset.stageOk !== undefined); return; }
   const cdel = e.target.closest('[data-ven-cdel]'); if (cdel) { venContactRemove(cdel.dataset.venCdel); return; }
   const act = e.target.closest('[data-ven-action]'); if (act) {
     const id = act.dataset.id;
@@ -27110,7 +27142,7 @@ const CHAT_POLL_MS = 45000;
 // to jump to the thing; check it off when handled. This is the connective tissue
 // that lets Keith + Janelle work without meetings.
 const NOTIF = { list: [], open: false, sub: null, timer: null, pushOn: false };
-const NOTIF_ICON = { feedback_request: '👀', draft_request: '📝', assigned: '📌', mention: '💬', approved: '✅', fyi: '🔔', user_note: '🗒' };
+const NOTIF_ICON = { feedback_request: '👀', draft_request: '📝', assigned: '📌', mention: '💬', approved: '✅', fyi: '🔔', user_note: '🗒', stage_approval: '🎪' };
 // Web-push is OPT-IN and OFF by default. Public VAPID key (safe to expose).
 const NOTIF_VAPID = 'BDFHyz0Gw30sT2kouWe0vcqFKabkVpRUJCpMuSPTI2WcDulngS66vcr_FKl8J67n7Pfkm31bhV3n1Ze0njCadYQ';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -27208,6 +27240,7 @@ async function notifGoto(n) {
   else if (n.subject_type === 'station' && n.subject_id) { activateTab('ra-market'); }
   else if (n.subject_type === 'task' && n.subject_id) { openEditTask(n.subject_id, () => {}); }
   else if (n.subject_type === 'note' && n.subject_id) { activateTab('notes'); if (n.kind === 'user_note') openNoteReply(n.subject_id); }
+  else if (n.kind === 'stage_approval') { venuesState.view = 'list'; activateTab('venues'); }
 }
 document.addEventListener('click', async (e) => {
   if (e.target.closest('#notifBtn')) { notifToggle(); return; }

@@ -121,7 +121,8 @@ try {
   ok(await page.inputValue('#f_fee') === '100' && /\$66\.67 an hour/.test(await page.locator('#payLine').innerText()), 'pay per hour: 300 / 3 DJs / 1.5 h = $66.67', await page.locator('#payLine').innerText()); await shot('04-booking');
   await page.click('#mSave'); await page.locator('#modal').waitFor({ state: 'hidden' });
   C = await contacts(); B = await mine('*'); ok(by('Hand Made').venue_name === 'Elsewhere Patio Test' && by('Hand Made').promoter_name === 'Ari Test' && by('Hand Made').promoter_company === 'Elsewhere', 'saved with both names', by('Hand Made').venue_name); ok(C.find((c) => c.id === els[0].id).rooms.includes('Patio Test'), 'the new stage was added to Elsewhere');
-  const backEnd = async () => (await sql(`select rooms from public.venues where id = public.resolve_venue_name('Elsewhere')`))[0].rooms; ok((await backEnd()).includes('Patio Test'), 'and saved on the back end’s Elsewhere', await backEnd());
+  const backEnd = async () => (await sql(`select rooms from public.venues where id = public.resolve_venue_name('Elsewhere')`))[0].rooms; const asks = async () => (await sql(`select a.room, a.status, (select count(*)::int from public.notifications n where n.kind = 'stage_approval' and n.from_user_id = a.added_by and n.status = 'unread' and n.body ilike '%' || a.room || '%') bells from public.venue_room_adds a where a.added_by = '${uid}' and a.venue_id = public.resolve_venue_name('Elsewhere')`));
+  let ask = await asks(); ok(JSON.stringify(await backEnd()) === JSON.stringify(elsRooms) && ask.length === 1 && ask[0].room === 'Patio Test' && ask[0].status === 'pending' && ask[0].bells > 0, 'the back end’s Elsewhere is untouched: the stage waits for approval, with a bell', [await backEnd(), ask]);
 
   // ---- contact page: people + stages
   await tab('contacts'); if (await page.locator('[data-ctv="list"]').count()) await page.click('[data-ctv="list"]'); await shot('05-contacts');
@@ -129,7 +130,14 @@ try {
   const rooms = page.locator('#cRooms input'); for (let i = 0; i < await rooms.count(); i++) if (await rooms.nth(i).inputValue() === 'Patio Test') await rooms.nth(i).fill('Backyard Test');
   await page.fill('#cpName', 'Cal Test'); await page.selectOption('#cpFn', 'sound'); await page.click('#cpAdd'); await shot('06-company'); await page.click('#cSave'); await toast('Contact saved'); await page.locator('#cModal').waitFor({ state: 'hidden' });
   C = await contacts(); B = await mine('*'); ok(by('Hand Made').venue_name === 'Elsewhere Backyard Test', 'renaming a stage renames it on its gigs', by('Hand Made').venue_name);
-  const post = await backEnd(); ok(post.includes('Backyard Test') && !post.includes('Patio Test') && elsRooms.every((r) => post.includes(r)), 'the rename reaches the back end, and our own stages stay', post);
+  ask = await asks(); ok(ask.length === 1 && ask[0].room === 'Backyard Test' && ask[0].status === 'pending' && JSON.stringify(await backEnd()) === JSON.stringify(elsRooms), 'the rename changes what is waiting, still not our venue', ask);
+  // the decision itself, thrown away each time so the real Elsewhere never changes
+  const as = (who) => `select set_config('request.jwt.claims', json_build_object('sub', ${who}, 'role', 'authenticated')::text, true); set local role authenticated;`, owner = "(select id from public.profiles where is_owner)";
+  const decide = (yes, name) => sql(`begin; ${as(owner)} select public.decide_venue_room(public.resolve_venue_name('Elsewhere'), 'Backyard Test', ${yes}, ${name}); reset role; ${as(`'${uid}'`)} select v.rooms from public.dj_public_venues(p_names => array['Elsewhere']) v; rollback;`);
+  const yes = (await decide(true, "'The Backyard Test'"))[0].rooms, no = (await decide(false, 'null'))[0].rooms;
+  ok(yes.includes('The Backyard Test') && elsRooms.every((r) => yes.includes(r)) && JSON.stringify(no) === JSON.stringify(elsRooms), 'approved: every artist is offered it, spelling fixed; declined: nobody is', [yes, no]);
+  const refused = await sql(`begin; ${as(`'${uid}'`)} select public.decide_venue_room(public.resolve_venue_name('Elsewhere'), 'Backyard Test', true); rollback;`).then(() => '', (e) => e.message); ok(/Only the team/.test(refused), 'an artist cannot approve their own stage', refused);
+  const peek = await sql(`begin; ${as(`'${uid}'`)} select count(*)::int n from public.venue_room_adds; rollback;`); ok(peek[0].n === 0, 'nor read what is waiting', peek);
   const cal = C.find((c) => c.display_name === 'Cal Test'); ok(cal?.org_id === els[0].id && cal.contact_function === 'sound', 'second person at Elsewhere, doing sound', cal);
 
   // ---- 307: one person at several venues, role boxes, merge
@@ -192,8 +200,8 @@ try {
 finally {
   await browser?.close().catch(() => {}); server.close();
   if (actor) await sql(`delete from public.actors where id = '${actor}'`).catch((e) => console.log('CLEANUP actor: ' + e.message));
-  if (uid && elsRooms) { // take our test stages back off the real venues, by who added them
-    await sql(`update public.venues v set rooms = array(select x from unnest(v.rooms) with ordinality t(x, n) where not exists (select 1 from public.venue_room_adds a where a.venue_id = v.id and a.added_by = '${uid}' and a.room = x) order by n) where v.id in (select venue_id from public.venue_room_adds where added_by = '${uid}')`);
+  if (uid && elsRooms) { // our suggestions and their bells; the venues themselves were never changed
+    await sql(`delete from public.notifications where from_user_id = '${uid}'`);
     await sql(`delete from public.venue_room_adds where added_by = '${uid}'`);
     const now = (await sql(`select rooms from public.venues where id = public.resolve_venue_name('Elsewhere')`))[0].rooms; ok(JSON.stringify(now) === JSON.stringify(elsRooms), 'the real Elsewhere is exactly as it was', now);
   }
