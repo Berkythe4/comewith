@@ -13009,6 +13009,8 @@ $('panel-eventhub').addEventListener('input', (e) => {
 // ============================================================
 const venuesState = { mode: 'venues', view: 'list', ownerId: null, owner: null };
 const CONTACT_FUNCTIONS = ['booking', 'sound', 'day_of', 'gm', 'security', 'other'];
+// Same codes as the DJ tool (VENUE_TYPES in assets/dj-bookings.js) and the CHECK in 306. Rooms = the stages inside one venue.
+const VENUE_TYPES = [['club', 'Club'], ['bar', 'Bar'], ['diy', 'DIY'], ['restaurant', 'Restaurant / café'], ['festival', 'Festival'], ['outdoor', 'Outdoor / rooftop'], ['radio', 'Radio station'], ['private', 'Private space'], ['other', 'Other']];
 
 async function loadVenues() { venuesState.view = 'list'; venuesState.mode = 'venues'; venuesState.ownerId = null; await renderVenues(); }
 
@@ -13140,7 +13142,7 @@ async function renderOwnerDetail() {
       <div class="hub-title">${escapeHtml(v?.name || '')}</div>
       <div class="hub-facts">
         <div><span class="lbl">Location</span>${escapeHtml(loc) || muted}</div>
-        <div><span class="lbl">Capacity</span>${v?.capacity ?? muted}</div>
+        <div><span class="lbl">Capacity</span>${v?.capacity ?? muted}</div><div><span class="lbl">Type</span>${escapeHtml(VENUE_TYPES.find(([k]) => k === v?.venue_type)?.[1] || '') || muted}</div><div><span class="lbl">Stages</span>${escapeHtml((v?.rooms || []).join(', ')) || muted}</div>
         <div><span class="lbl">Events here</span>${(evs || []).length}</div>
         <div><span class="lbl">Last event here</span>${last}</div>
       </div>
@@ -13192,8 +13194,9 @@ function venueFormHTML(v) {
     </div>
     <div class="modal-form-row half-row">
       <div><label class="modal-label">Capacity</label><input class="modal-input" type="number" min="0" step="1" name="capacity" value="${v?.capacity ?? ''}"></div>
-      <div></div>
+      <div><label class="modal-label">Venue type</label><select class="modal-select" name="venue_type"><option value="">Not set</option>${VENUE_TYPES.map(([k, l]) => `<option value="${k}"${v?.venue_type === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     </div>
+    <div class="modal-form-row"><label class="modal-label">Stages / rooms (separate with commas)</label><input class="modal-input" name="rooms" value="${escapeHtml((v?.rooms || []).join(', '))}" placeholder="The Hall, Zone One, Loft"></div>
     <div class="modal-form-row"><label class="modal-label">Notes</label><textarea class="modal-textarea" name="notes" rows="2">${v ? escapeHtml(v.notes || '') : ''}</textarea></div>`;
 }
 function openAddVenue() { openKpi('Add venue', 'Saves to public.venues', venueFormHTML(null), () => submitVenue(null), 'Save venue'); }
@@ -13206,7 +13209,8 @@ async function submitVenue(id) {
   const name = kpiVal('name'); if (!name) throw new Error('Venue name is required');
   const cap = kpiVal('capacity');
   const row = { name, address: kpiVal('address') || null, city: kpiVal('city') || null, state: kpiVal('state') || null,
-                capacity: cap === '' ? null : Number(cap), notes: kpiVal('notes') || null };
+                capacity: cap === '' ? null : Number(cap), notes: kpiVal('notes') || null, venue_type: kpiVal('venue_type') || null,
+                rooms: [...new Set((kpiVal('rooms') || '').split(',').map(r => r.trim()).filter(Boolean))] };
   const op = id ? sb.from('venues').update(row).eq('id', id) : sb.from('venues').insert(row);
   const { error } = await op; if (error) throw error;
   closeKpi(); toast(id ? 'Venue updated' : 'Venue added', 'ok');

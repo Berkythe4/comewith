@@ -148,6 +148,19 @@
   .mrow{display:grid;grid-template-columns:minmax(0,1.1fr) 150px minmax(0,1.2fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .mrow>div{min-width:0;overflow-wrap:anywhere}
   @media(max-width:640px){.mrow{grid-template-columns:1fr;gap:5px}}
   .vsug .opt{padding:8px 11px;cursor:pointer;border:1px solid var(--line);border-radius:9px;margin-bottom:5px;color:var(--cream)} .vsug .opt:hover{border-color:var(--lime)} .vsug .s{font-size:.76rem;color:var(--dim)}
+  .stk{position:relative;display:flex;flex-direction:column-reverse;gap:2px;width:62%;max-width:26px}
+  .mchart .pair .stk i{width:100%;max-width:none;border-radius:0;min-height:2px} .mchart .pair .stk i:last-of-type{border-radius:4px 4px 0 0}
+  .stk .tn{position:absolute;top:-17px;left:-12px;right:-12px;text-align:center;font-family:'DM Mono';font-size:.7rem;color:var(--cream)}
+  .shows .mo.fut .stk{opacity:.5} .shows .mo.on .ml{color:var(--lime);font-weight:700} .shows .mo:focus-visible{outline:2px solid var(--lime);outline-offset:2px;border-radius:6px}
+  .shows .mo:focus-visible .mtip{display:block}
+  .rm{display:inline-flex;align-items:center;gap:4px;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:2px 9px} .rm input{width:104px;border:0;background:none;padding:3px 2px;font-size:.84rem} .rm .n{font-family:'DM Mono';font-size:.7rem;color:var(--dim2)}
+  .prow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)} .prow:last-child{border-bottom:0}
+  .payline{background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:8px 11px;margin:-2px 0 12px;font-size:.86rem}
+  .stale{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:90;background:var(--panel2);border:1px solid var(--lime);border-radius:12px;padding:10px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:92vw} .stale.hidden{display:none}
+  .trow{display:flex;gap:10px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line)} .trow:last-child{border-bottom:0} .trow .g{flex:1;min-width:0}
+  @media(max-width:640px){.prow{grid-template-columns:1fr 1fr} .seg{max-width:100%;overflow-x:auto} .seg button{flex:none} #ctList .item{flex-wrap:wrap} #ctList .item>div:nth-child(2){flex:1;min-width:0} #ctList .item .r{flex:1 0 calc(100% - 60px);text-align:left;margin-left:60px} .trow{flex-wrap:wrap}}
+  @media(max-width:640px){.mchart.mchart{gap:3px} .mchart .mo{min-width:0} .mchart.mchart .ml{font-size:.54rem;letter-spacing:0}}
+  .tiles.mtiles{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
   .cpick{position:relative} .cpick .sel{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
   .cpick .sel .nm{font-weight:700;color:var(--cream)} .cpick .sel .x{margin-left:auto}
   .cpick .dd{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;max-height:260px;overflow:auto;z-index:70;box-shadow:0 12px 30px rgba(0,0,0,.4)}
@@ -262,7 +275,7 @@
       <div class="stats" id="stats"></div>
       <div class="grid2">
         <div class="card"><h2>Your last 12 months <span class="count" id="chartSub"></span></h2><div class="chart" id="chart"></div>
-          <div class="legend"><span><i style="background:var(--lime)"></i>DJ sets</span><span><i style="background:var(--amber)"></i>Other work</span></div></div>
+          <div class="legend"><span><i style="background:#74a81c"></i>DJ sets</span><span><i style="background:#4f8ff0"></i>Radio shows</span><span><i style="background:#c98a1e"></i>Other work</span></div></div>
         <div class="card"><h2>Needs you <span class="count" id="needCount"></span></h2><div id="needs"></div></div>
       </div>
       <div class="grid2">
@@ -282,7 +295,14 @@
       <div class="toolbar">
         <div class="seg" id="bkSeg"></div>
         <input id="bkSearch" placeholder="Search event, venue, contact…" style="max-width:260px">
-        <select id="bkEng" style="width:auto"><option value="">All work</option></select>
+        <select id="bkEng" style="width:auto" title="Type of work"><option value="">All work</option></select>
+        <select id="bkVt" style="width:auto" title="Venue type"><option value="">Any venue type</option></select>
+        <select id="bkPay" style="width:auto" title="Payment type"><option value="">Any payment type</option></select>
+      </div>
+      <div class="card" id="bkShows" style="margin-bottom:16px">
+        <div class="row" style="margin-bottom:4px"><span id="bkLeg"></span><span style="flex:1"></span><select id="bkRange" style="width:auto;padding:5px 8px" title="Period"><option value="12m">Last 12 months</option><option value="year">This year</option><option value="lastyear">Last year</option><option value="all">All time</option></select><h2 style="margin:0">Shows by month</h2></div>
+        <div class="mchart shows" id="bkChart"></div>
+        <div class="small dim2" style="text-align:right;margin-top:6px" id="bkChartNote"></div>
       </div>
       <div id="bkList"></div>
     </section>
@@ -318,14 +338,16 @@
     </section>
 
     <section id="t-contacts" class="hidden">
-      <div class="toolbar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctKind" style="width:auto"><option value="">All contacts</option><option value="person">People</option><option value="company">Companies</option><option value="venue">Venues</option></select><select id="ctRole" style="width:auto"><option value="">Every role</option></select><select id="ctSort" style="width:auto" title="Sort"><option value="busy">Most booked</option><option value="name">Name A–Z</option><option value="paid">Most paid</option><option value="last">Last booked</option><option value="new">Recently added</option></select><span style="flex:1"></span><button class="btn pri sm" id="ctNew">+ New contact</button></div>
+      <div class="seg" id="ctSeg" style="margin:18px 0 0"></div>
+      <div id="ctTidy" class="hidden" style="margin-top:14px"></div>
+      <div class="toolbar" id="ctBar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctKind" style="width:auto"><option value="">All contacts</option><option value="person">People</option><option value="company">Companies &amp; collectives</option><option value="venue">Venues</option></select><select id="ctRole" style="width:auto"><option value="">Every role</option></select><select id="ctSort" style="width:auto" title="Sort"><option value="busy">Most booked</option><option value="name">Name A–Z</option><option value="paid">Most paid</option><option value="last">Last booked</option><option value="new">Recently added</option></select><span style="flex:1"></span><button class="btn pri sm" id="ctNew">+ New contact</button></div>
       <div id="ctList"></div>
     </section>
 
     <section id="t-import" class="hidden">
       <div class="card" style="margin-top:18px">
         <h2>Import your bookings</h2>
-        <p class="muted small" style="margin-bottom:12px">Upload a spreadsheet (CSV or Excel), or copy the rows in Google Sheets / Excel / Numbers and paste them below, header row included. Nothing is saved until you press Import. Rows whose date can't be read are held and listed, never guessed. Importing the same sheet twice skips what's already in.</p>
+        <p class="muted small" style="margin-bottom:12px">Upload a spreadsheet (CSV or Excel), or copy the rows in Google Sheets / Excel / Numbers and paste them below, header row included. Nothing is saved until you press Import. Rows whose date can't be read are held and listed, never guessed. Importing the same sheet twice never doubles a gig. If you add columns to it later (payment date, hours, stage…), import it again and it fills in what's blank on the gigs you already have.</p>
         <div class="row" style="margin-bottom:10px;padding:10px 12px;border:1px dashed rgba(255,255,255,.18);border-radius:10px"><span class="small">Starting from scratch? <b>Download the template</b>, fill in one row per gig, and upload it here.</span><span style="flex:1"></span><button class="btn sm" id="impTpl">⬇ Template (CSV)</button></div>
         <div class="row" style="margin-bottom:10px"><input type="file" id="impFile" accept=".csv,.tsv,.txt,.xlsx,.xls" style="width:auto"></div>
         <textarea id="impPaste" placeholder="…or paste here"></textarea>
@@ -427,7 +449,7 @@
         <div class="g2"><label class="f">New password<input id="aPw" type="password" autocomplete="new-password"></label><label class="f">Type it again<input id="aPw2" type="password" autocomplete="new-password"></label></div>
         <div class="row"><button class="btn" id="aPwSave">Change password</button><span style="flex:1"></span><button class="btn ghost sm" data-signout>Sign out</button></div>
         <div id="aMsg"></div>
-        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are private to you. Come With can't see them, except a bill you file with Come With and payments Come With makes to you. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
+        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With and payments Come With makes to you. If you report a problem, the person who runs this tool may look at the data behind it to fix it. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
       </div>
     </section>
     <div style="height:70px"></div>
@@ -448,6 +470,10 @@
     <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Venue<div class="cpick" id="bkVenue" style="margin-top:4px"></div></div>
     <label class="f">City<input id="f_city"></label>
   </div>
+  <div class="g2 hidden" id="rowStage">
+    <label class="f">Stage / room (optional)<input id="f_venue_room" list="roomList" maxlength="80" placeholder="Loft, Main room…" autocomplete="off"><datalist id="roomList"></datalist></label>
+    <label class="f">Venue type (saved on the venue)<select id="f_venue_type"></select></label>
+  </div>
   <div class="g2 hidden" id="rowSet">
     <label class="f">Set starts<input id="f_set_start" type="time"></label>
     <label class="f">Set ends<input id="f_set_end" type="time"></label>
@@ -457,13 +483,25 @@
     <label class="f">Show ends<input id="f_show_end" type="time"></label>
   </div>
   <div class="row small" id="timeAdds" style="gap:8px;margin:-4px 0 12px"><button type="button" class="btn ghost sm" data-addtime="rowSet">＋ Set times</button><button type="button" class="btn ghost sm" data-addtime="rowShow">＋ Show times</button></div>
-  <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:6px">Who booked you<div class="cpick" id="bkContact" style="margin-top:4px"></div></div>
+  <div class="f" style="font-size:.78rem;color:var(--dim);margin-bottom:6px">Who booked you (a company, collective, venue or person)<div class="cpick" id="bkContact" style="margin-top:4px"></div></div>
+  <div class="small hidden" id="bkVenueIs" style="margin:-2px 0 8px"></div>
+  <label class="f hidden" id="bkWhoRow" style="margin-bottom:10px">Who there (optional)<select id="bkWho"></select></label>
   <div class="row small" style="gap:14px;margin:0 0 8px;color:var(--dim)">Customer (who pays you):
     <label class="row" style="gap:5px"><input type="radio" name="custMode" value="same" checked style="width:auto"> same as who booked you</label>
     <label class="row" style="gap:5px"><input type="radio" name="custMode" value="other" style="width:auto"> someone else</label></div>
   <div class="f hidden" id="custRow" style="font-size:.78rem;color:var(--dim);margin-bottom:12px">Customer<div class="cpick" id="bkClient" style="margin-top:4px"></div></div>
   <div class="g3">
-    <label class="f">Fee ($) — blank = not agreed yet<input id="f_fee" inputmode="decimal"><span class="row small" style="gap:6px;margin-top:6px;color:var(--dim)"><input type="checkbox" id="f_no_fee" style="width:auto"> No fee, on purpose <span id="f_nf_why" class="dim2"></span></span></label>
+    <label class="f">Payment type<select id="f_pay_type"></select><span class="small" style="display:block;margin-top:6px;color:var(--dim)" id="f_nf_why"></span><input type="checkbox" id="f_no_fee" class="hidden"></label>
+    <label class="f" id="pctBox">Percent (%)<input id="f_pay_percent" inputmode="decimal" placeholder="10"></label>
+    <label class="f">Your fee ($): blank = not agreed yet<input id="f_fee" inputmode="decimal"></label>
+  </div>
+  <div class="g3">
+    <label class="f">Total for the set ($), all DJs<input id="f_set_total" inputmode="decimal" placeholder="optional"></label>
+    <label class="f">Number of DJs<input id="f_dj_count" inputmode="numeric" placeholder="1"></label>
+    <label class="f">Hours you played<input id="f_set_hours" inputmode="decimal"></label>
+  </div>
+  <div class="payline hidden" id="payLine"></div>
+  <div class="g2">
     <label class="f">Deposit ($)<input id="f_deposit_amount" inputmode="decimal"></label>
     <label class="f">Deposit due<input id="f_deposit_due" type="date"></label>
   </div>
@@ -521,13 +559,20 @@
     <label class="f">Name<input id="c_display_name" placeholder="Person, business or venue" autocomplete="off"></label>
     <label class="f">This is a<select id="c_kind"><option value="person">Person</option><option value="company">Company / collective</option><option value="venue">Venue</option></select></label>
     <div id="cVen" class="vsug hidden" style="grid-column:1/-1;margin:-4px 0 10px"></div>
-    <label class="f">Company<input id="c_company"></label>
+    <label class="f" id="cCoBox">Works at (company, collective or venue)<input id="c_company" list="orgList" autocomplete="off"><datalist id="orgList"></datalist><span class="small dim2" id="cCoHint" style="display:block;margin-top:4px"></span></label>
+    <label class="f" id="cFnBox">What they do there<select id="c_function"></select></label>
+    <label class="f" id="cVtBox">Venue type<select id="c_venue_type"></select></label>
     <label class="f">City<input id="c_city"></label>
     <label class="f">Email<input id="c_email" type="email"></label>
     <label class="f">Phone<input id="c_phone"></label>
     <label class="f">Instagram<input id="c_instagram" placeholder="@handle"></label>
     <label class="f">Website<input id="c_website"></label>
   </div>
+  <div class="sec hidden" id="cStages" style="margin-top:4px"><h2>Stages / rooms</h2><div class="chips" id="cRooms"></div>
+    <div class="row" style="margin-top:8px"><input id="cRoomNew" maxlength="80" placeholder="Add a stage: Loft, Hall, Patio…" style="max-width:260px"><button type="button" class="btn sm" id="cRoomAdd">+ Add stage</button></div></div>
+  <div class="sec hidden" id="cPeople" style="margin-top:4px"><h2>People there <span class="count" id="cPeopleN"></span></h2><div id="cPeopleRows"></div>
+    <div class="prow" style="border:0"><input id="cpName" placeholder="Name" list="peopleList" autocomplete="off"><datalist id="peopleList"></datalist><select id="cpFn"></select><input id="cpEmail" type="email" placeholder="Email (optional)"><button type="button" class="btn sm" id="cpAdd">+ Add</button></div>
+    <div class="small dim2" id="cpNote"></div></div>
   <label class="f">Address<input id="c_address" maxlength="300" placeholder="Street, city, zip"></label>
   <div class="small muted" style="margin-bottom:6px">Role</div><div class="chips" id="c_roles" style="margin-bottom:12px"></div>
   <label class="f">Notes<textarea id="c_notes" rows="3"></textarea></label>
@@ -645,6 +690,7 @@
   <div id="rMsg"></div>
 </div></div>
 
+<div class="stale hidden" id="stale"><span class="small"><b>There's a newer version of this page.</b> Save what you're doing, then refresh.</span><button class="btn pri sm" id="staleGo">Refresh</button></div>
 <div class="toast" id="toast"></div>
 
 <script type="module">
@@ -671,7 +717,7 @@ const igUrl = (h) => { h = String(h || '').trim(); if (!h) return ''; return /^h
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The agreed fee and what was invoiced should agree; say so when they don't (it's usually a typo or a changed deal).
 const feeMismatch = (b) => b.fee != null && b.billed != null && Math.abs(Number(b.fee) - Number(b.billed)) > 0.005 ? `Fee is ${D.fmtMoney(b.fee)} but you invoiced ${D.fmtMoney(b.billed)}` : '';
-const ROLES = ['promoter', 'customer', 'venue', 'agent', 'manager', 'artist', 'other'];
+const ROLES = ['promoter', 'customer', 'venue', 'agent', 'manager', 'artist', 'my collective', 'other'];
 const STATUS_LABEL = { inquiry: 'Inquiry', hold: 'Hold', confirmed: 'Confirmed', played: 'Played', declined: 'Declined', cancelled: 'Cancelled' };
 const STATUS_COLOR = { inquiry: 'var(--sky)', hold: 'var(--amber)', confirmed: 'var(--lime)', played: 'var(--hot)', declined: '#666', cancelled: '#666' };
 
@@ -680,6 +726,11 @@ const S = { me: null, prof: null, bookings: [], allBookings: [], payments: [], c
 $('f_status').innerHTML = D.STATUSES.map((s) => `<option value="${s}">${STATUS_LABEL[s]}</option>`).join('');
 $('f_engagement').innerHTML = D.ENGAGEMENTS.map((e) => `<option value="${e.key}">${e.label}</option>`).join('');
 $('bkEng').innerHTML += D.ENGAGEMENTS.map((e) => `<option value="${e.key}">${e.label}</option>`).join('');
+const optList = (list, blank) => (blank ? `<option value="">${blank}</option>` : '') + list.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+$('bkVt').innerHTML += optList(D.VENUE_TYPES); $('bkPay').innerHTML += optList([...D.PAY_TYPES, ['comp', 'Comp (free)']]);
+$('f_venue_type').innerHTML = optList(D.VENUE_TYPES, '— not set —'); $('c_venue_type').innerHTML = $('f_venue_type').innerHTML;
+$('f_pay_type').innerHTML = optList([...D.PAY_TYPES, ['comp', 'Comp (free)']], '— not set —');
+$('c_function').innerHTML = optList(D.CONTACT_FUNCTIONS, '— not set —'); $('cpFn').innerHTML = optList(D.CONTACT_FUNCTIONS, 'Their job');
 $('ctRole').innerHTML += ROLES.map((r) => `<option value="${r}">${r[0].toUpperCase() + r.slice(1)}s</option>`).join('');
 
 // ------------------------------------------------------------------ auth
@@ -828,7 +879,13 @@ function render() {
 }
 const title = (b) => b.event_name || b.venue_name || b.promoter_name || b.promoter_company || 'Untitled';
 const where = (b) => [b.event_name && b.venue_name ? b.venue_name : '', b.city].filter(Boolean).join(' · ');
-const who = (b) => { const c = contactOf(b.contact_id); return c ? c.display_name : (b.promoter_name || b.promoter_company || ''); };
+const who = (b) => { const c = contactOf(b.contact_id); return c ? c.display_name : (b.promoter_company || b.promoter_name || ''); };
+// "Elsewhere (Arianna)": the company that booked it, and the person there when known.
+const whoLine = (b) => { const w = who(b), p = contactOf(b.booker_person_id)?.display_name || (!b.contact_id && b.promoter_company ? b.promoter_name : ''); return p && p !== w ? `${w} (${p})` : w; };
+const venueTypeOf = (b) => contactOf(b.venue_contact_id)?.venue_type || '';
+const peopleAt = (id) => S.contacts.filter((c) => c.org_id === id).sort((a, b) => a.display_name.localeCompare(b.display_name));
+const KIND_ICON = { venue: '🏛', company: '🏢', person: '👤' };
+const perHour = (b) => { const r = D.payPerHour(b, S.payments); return r == null ? '' : D.fmtMoney(r) + '/hr'; };
 // Who owes the money: whoever the gig's live invoice is billed to (a bill to Come With is owed by Come With, whoever booked
 // the night), else the booking's contact.
 const payer = (b) => { const i = S.invoices.filter((x) => x.booking_id === b.id && ['sent', 'paid'].includes(x.status)).sort((x, y) => (y.issue_date || '').localeCompare(x.issue_date || ''))[0]; const cl = contactOf(b.client_contact_id); return i ? (i.to_come_with ? 'Come With' : i.bill_to_name || who(b)) : cl ? cl.display_name : who(b); };
@@ -836,7 +893,7 @@ function feeLine(b) {
   const p = paid(b), bal = D.balanceOf(b, p);
   const a = D.agreedOf(b), inv = b.fee == null && a != null ? ' invoiced' : '';
   if (a == null) return p ? `fee not set · ${D.fmtMoney(p)} received` : 'fee not set';
-  if (a === 0) return /own event/i.test(b.notes || '') ? 'own event · unpaid' : '$0';
+  if (a === 0) return b.no_fee ? 'comp' : /own event/i.test(b.notes || '') ? 'own event · unpaid' : '$0';
   if (b.status === 'played' && bal > 0) return `${D.fmtMoney(bal)} owed of ${D.fmtMoney(a)}${inv}`;
   return D.fmtMoney(a) + inv + (p && bal > 0 ? ` · ${D.fmtMoney(p)} in` : '');
 }
@@ -903,7 +960,7 @@ function renderHome() {
     const lbl = new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short' });
     return `<div class="m ${m.ym === curYm ? 'cur' : ''}" title="${esc(lbl)}: ${plural(m.gigs, 'gig')}${m.received ? ' · ' + D.fmtMoney(m.received) + ' received' : ''}">
       <div class="n">${m.gigs || ''}</div>
-      <div class="stack" style="height:${m.gigs ? (100 * m.gigs / max) * 0.82 : 1.5}%">${m.dj ? `<i style="flex:${m.dj};background:var(--lime)"></i>` : ''}${m.gigs - m.dj ? `<i style="flex:${m.gigs - m.dj};background:var(--amber)"></i>` : ''}</div>
+      <div class="stack" style="height:${m.gigs ? (100 * m.gigs / max) * 0.82 : 1.5}%">${[[m.dj, 0], [m.radio, 1], [m.gigs - m.dj - m.radio, 2]].filter((x) => x[0]).map(([n, k]) => `<i style="flex:${n};background:${D.SHOW_KINDS[k][2]}"></i>`).join('')}</div>
       <div class="lb">${esc(lbl)}</div></div>`;
   }).join('');
   const tot12 = h.months.reduce((t, m) => t + m.gigs, 0), rec12 = h.months.reduce((t, m) => t + m.received, 0);
@@ -914,6 +971,7 @@ function renderHome() {
   $('needCount').textContent = h.needs.length || '';
   $('needs').innerHTML = h.needs.length ? h.needs.slice(0, 7).map((n) => `<div class="need" data-open="${n.b.id}"><div class="ic ${n.kind}">${icon[n.kind] || '•'}</div><div><div style="font-weight:700;line-height:1.25">${esc(title(n.b))}</div><div class="small muted">${esc(n.text)}${n.b.event_date ? ' · ' + esc(fmtShort(n.b.event_date)) : ''}</div></div></div>`).join('') + (h.needs.length > 7 ? `<div class="small muted" style="padding-top:8px">+ ${h.needs.length - 7} more in <a data-go="bookings">Bookings</a></div>` : '')
     : `<div class="allgood"><span style="font-size:1.4rem">✨</span><span>You're all caught up. Nothing owed, nothing waiting.</span></div>`;
+  { const n = tidyCount(); if (n) $('needs').innerHTML += `<div class="small muted" style="padding-top:10px">🧹 <a data-tidygo>${plural(n, 'thing')} to tidy in your contacts and gigs</a></div>`; }
   $('upList').innerHTML = h.upcoming.length ? h.upcoming.slice(0, 5).map(itemHtml).join('') : `<div class="muted">Nothing on the calendar yet. <a data-go="bookings">Add a booking</a>.</div>`;
   const a = h.allTime;
   $('where').innerHTML = a.played ? `<p class="small muted" style="margin-bottom:10px">${plural(a.played, 'gig')} played across ${plural(a.venues, 'venue')}${a.since ? ' since ' + esc(fmtD(a.since, { month: 'long', year: 'numeric' })) : ''}.</p>
@@ -1006,7 +1064,29 @@ $('pSave').onclick = async () => {
 
 // ------------------------------------------------------------------ BOOKINGS list
 $('bkSearch').addEventListener('input', () => renderList());
-$('bkEng').onchange = () => renderList();
+for (const id of ['bkEng', 'bkVt', 'bkPay', 'bkRange']) $(id).onchange = () => { S.bkMonth = null; renderList(); };
+const monthPick = (e) => { const m = e.target.closest('[data-showym]'); if (!m) return; S.bkMonth = S.bkMonth === m.dataset.showym ? null : m.dataset.showym; renderList(); };
+$('bkChart').addEventListener('click', monthPick); $('bkChart').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); monthPick(e); } });
+$('bkChartNote').addEventListener('click', (e) => { if (e.target.closest('[data-showall]')) { S.bkMonth = null; renderList(); } });
+// Shows per month, stacked by kind, newest at the right edge. Follows every filter on this tab; a bar filters the list.
+function renderShows(list) {
+  const cm = ymOf(new Date()), days = list.filter((b) => ['played', 'confirmed'].includes(b.status) && b.event_date).map((b) => b.event_date.slice(0, 7)).sort();
+  const range = $('bkRange').value; let [from, to] = moneyPreset(range === 'all' ? '12m' : range);
+  if (range === 'all' && days.length) { from = days[0] < cm ? days[0] : cm; to = cm; }
+  const last = days[days.length - 1]; if (range === '12m' || range === 'all') to = last > cm ? last : cm; // booked months still to come
+  let ms = D.showsByMonth(list, from, to, todayISO()); if (range === 'year') ms = ms.filter((m) => m.ym <= cm || m.total);
+  $('bkShows').classList.toggle('hidden', !S.bookings.length);
+  $('bkLeg').innerHTML = D.SHOW_KINDS.map(([, l, c]) => `<span class="lg"><i style="background:${c}"></i>${l}</span>`).join('');
+  const max = Math.max(1, ...ms.map((m) => m.total)), n = ms.reduce((t, m) => t + m.total, 0), many = ms.length > 24, years = from.slice(0, 4) !== to.slice(0, 4);
+  $('bkChart').innerHTML = n ? ms.map((m, i) => { const mo = new Date(m.ym + '-01T00:00:00').toLocaleDateString('en-US', { month: 'short' }), jan = m.ym.endsWith('-01');
+    const lab = many ? (jan || !i ? '’' + m.ym.slice(2, 4) : '&nbsp;') : mo + (years && (jan || !i) ? ' ’' + m.ym.slice(2, 4) : '');
+    const parts = D.SHOW_KINDS.filter(([k]) => m[k]).map(([k, l]) => `${l}: ${m[k]}`);
+    return `<div class="mo ${m.ym > cm ? 'fut' : ''} ${S.bkMonth === m.ym ? 'on' : ''}" data-showym="${m.ym}" role="button" tabindex="0" aria-label="${esc(ymLabel(m.ym, true))}: ${plural(m.total, 'show')}"><div class="mtip"><b>${ymLabel(m.ym, true)}</b><br>${plural(m.total, 'show')}${parts.length ? '<br>' + parts.join('<br>') : ''}${m.up ? `<br>${m.up} still to come` : ''}</div>
+      <div class="pair">${m.total ? `<div class="stk" style="height:${(m.total / max) * 88}%"><span class="tn">${m.total}</span>${D.SHOW_KINDS.filter(([k]) => m[k]).map(([k, , c]) => `<i style="flex:${m[k]};background:${c}"></i>`).join('')}</div>` : ''}</div>
+      <div class="base"></div><div class="ml">${lab}</div></div>`; }).join('') : '<div class="muted small" style="align-self:center;margin:auto">No played or confirmed shows in this period.</div>';
+  $('bkChart').classList.toggle('dense', ms.length > 18);
+  $('bkChartNote').innerHTML = S.bkMonth ? `The list shows <b>${esc(ymLabel(S.bkMonth, true))}</b> only · <a data-showall>show every month</a>` : `${plural(n, 'show')}, played and confirmed${ms.some((m) => m.up) ? ' (lighter = months still to come)' : ''} · click a month to see its gigs`;
+}
 $('bkSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-g]'); if (!b) return;
   const k = b.dataset.g, G = S.bkGroups;
@@ -1014,10 +1094,13 @@ $('bkSeg').addEventListener('click', (e) => {
   renderList();
 });
 function renderList() {
-  const t = todayISO(), q = $('bkSearch').value.trim().toLowerCase(), eng = $('bkEng').value;
-  const list = S.bookings.filter((b) => (!eng || (b.engagement || 'dj_set') === eng) && (!q || [b.event_name, b.venue_name, b.city, who(b), b.promoter_company, b.notes].some((x) => (x || '').toLowerCase().includes(q))));
+  const t = todayISO(), q = $('bkSearch').value.trim().toLowerCase(), eng = $('bkEng').value, vt = $('bkVt').value, pay = $('bkPay').value;
+  const all0 = S.bookings.filter((b) => (!eng || (b.engagement || 'dj_set') === eng) && (!vt || venueTypeOf(b) === vt) && (!pay || (pay === 'comp' ? b.no_fee : b.pay_type === pay && !b.no_fee)) && (!q || [b.event_name, b.venue_name, b.city, whoLine(b), b.promoter_company, b.notes].some((x) => (x || '').toLowerCase().includes(q))));
+  const grp = new Map(all0.map((b) => [b.id, D.groupOf(b, paid(b), t)]));
+  renderShows(all0.filter((b) => !S.bkGroups.size || S.bkGroups.has(grp.get(b.id))));
+  const list = S.bkMonth ? all0.filter((b) => String(b.event_date || '').startsWith(S.bkMonth)) : all0;
   const by = Object.fromEntries(D.GROUPS.map((g) => [g.key, []]));
-  for (const b of list) by[D.groupOf(b, paid(b), t)].push(b);
+  for (const b of list) by[grp.get(b.id)].push(b);
   const asc = (a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999');
   by.reply.sort(asc); by.upcoming.sort(asc); by.settle.sort(asc); by.history.sort((a, b) => asc(b, a)); by.closed.sort((a, b) => asc(b, a));
   const segs = [['all', 'All', list.length], ...D.GROUPS.map((g) => [g.key, g.key === 'closed' ? 'Declined' : g.label, by[g.key].length])];
@@ -1044,16 +1127,16 @@ function renderList() {
   }).join('');
 }
 function rowHtml(b, yr) {
-  const p = paid(b), bal = D.balanceOf(b, p), w = who(b);
+  const p = paid(b), bal = D.balanceOf(b, p), w = whoLine(b), ph = perHour(b), pl = D.payLabel(b);
   const a = D.agreedOf(b);
-  const money = a == null ? `<div class="sub">fee not set${p ? ' · ' + D.fmtMoney(p) + ' in' : ''}</div>` : a === 0 ? `<div class="sub">${/own event/i.test(b.notes || '') ? 'own event' : '$0'}</div>`
-    : `<div class="big">${D.fmtMoney(a)}</div>${b.fee == null ? '<div class="sub">invoiced</div>' : ''}<div class="sub">${b.status === 'played' ? (bal > 0 ? `<span style="color:var(--hot)">${D.fmtMoney(bal)} owed</span>` : 'paid ✓') : p ? D.fmtMoney(p) + ' in' : ''}</div>`;
+  const money = a == null ? `<div class="sub">fee not set${p ? ' · ' + D.fmtMoney(p) + ' in' : ''}</div>` : a === 0 ? `<div class="sub">${b.no_fee ? 'comp' : /own event/i.test(b.notes || '') ? 'own event' : '$0'}</div>`
+    : `<div class="big">${D.fmtMoney(a)}</div>${b.fee == null ? '<div class="sub">invoiced</div>' : ''}<div class="sub">${b.status === 'played' ? (bal > 0 ? `<span style="color:var(--hot)">${D.fmtMoney(bal)} owed</span>` : 'paid ✓') : p ? D.fmtMoney(p) + ' in' : ''}${ph ? `${b.status === 'played' || p ? ' · ' : ''}${ph}` : ''}</div>`;
   const inv = S.invoices.filter((i) => i.booking_id === b.id && i.status !== 'void');
   const mm = feeMismatch(b);
   return `<div class="srow" data-open="${b.id}">${dateBox(b.event_date, yr)}
     <div><div class="t">${esc(title(b))}</div>
       <div class="s">${engPill(b)}${esc([where(b), w].filter(Boolean).join(' · '))}${b.set_start ? ' · ' + fmtT(b.set_start) : ''}
-      ${b.source === 'request' && b.status === 'inquiry' ? ' <span class="pill req">From your profile</span>' : ''}${b.is_public ? ' <span class="pill pub">On profile</span>' : ''}${mm ? ` <span class="pill eng" title="${esc(mm)}">fee ≠ invoiced</span>` : ''}${inv.length ? ` <span class="pill mint">${inv.length > 1 ? inv.length + ' invoices' : inv[0].status === 'paid' ? 'Invoice paid' : inv[0].status === 'draft' ? 'Invoice draft' : 'Invoiced'}</span>` : ''}</div></div>
+      ${b.source === 'request' && b.status === 'inquiry' ? ' <span class="pill req">From your profile</span>' : ''}${b.is_public ? ' <span class="pill pub">On profile</span>' : ''}${pl && !b.no_fee && b.pay_type !== 'flat' ? ` <span class="pill">${esc(pl)}</span>` : ''}${mm ? ` <span class="pill eng" title="${esc(mm)}">fee ≠ invoiced</span>` : ''}${inv.length ? ` <span class="pill mint">${inv.length > 1 ? inv.length + ' invoices' : inv[0].status === 'paid' ? 'Invoice paid' : inv[0].status === 'draft' ? 'Invoice draft' : 'Invoiced'}</span>` : ''}</div></div>
     <select data-status="${b.id}" title="Change status" style="border-left:3px solid ${STATUS_COLOR[b.status]}">${D.STATUSES.map((s) => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}</select>
     <div class="money">${money}</div></div>`;
 }
@@ -1254,11 +1337,11 @@ $('mfClear').onclick = () => { S.mf = null; renderMoney(); };
 // One gig, whole: what it is worth, received, still owed, its costs and profit. sub = indented under a month.
 function gigRow(g, sub) {
   const dash = '<span class="muted">—</span>', m = (v) => v ? D.fmtMoney(v) : dash;
-  if (!g.id) return `<tr class="${sub ? 'sub ' : ''}click" data-mtabgo="costs"><td colspan="2">${sub ? '<span class="dim2">↳</span> ' : ''}<span class="muted">Business costs (not tied to a gig)</span></td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:var(--hot)">${D.fmtMoney(g.profit)}</span></td></tr>`;
-  const b = g.b, tags = [b.status === 'confirmed' ? '<span class="pill">booked</span>' : '', g.pending ? `<span class="pill req">${D.fmtMoney(g.pending)} to confirm</span>` : '', g.noValue ? '<span class="pill">fee not set</span>' : '', b.no_fee ? `<span class="pill">no fee · ${esc(D.reasonLabel(b.no_fee_reason))}</span>` : ''].filter(Boolean).join(' ');
+  if (!g.id) return `<tr class="${sub ? 'sub ' : ''}click" data-mtabgo="costs"><td colspan="2">${sub ? '<span class="dim2">↳</span> ' : ''}<span class="muted">Business costs (not tied to a gig)</span></td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:var(--hot)">${D.fmtMoney(g.profit)}</span></td>${sub ? '' : `<td class="num">${dash}</td>`}</tr>`;
+  const b = g.b, tags = [b.status === 'confirmed' ? '<span class="pill">booked</span>' : '', g.pending ? `<span class="pill req">${D.fmtMoney(g.pending)} to confirm</span>` : '', g.noValue ? '<span class="pill">fee not set</span>' : '', b.no_fee ? `<span class="pill">comp · ${esc(D.reasonLabel(b.no_fee_reason))}</span>` : ''].filter(Boolean).join(' ');
   const first = sub ? `<td colspan="2"><span class="dim2">↳</span> ${engPill(b)}${esc(title(b))} <span class="dim2">· ${esc(fmtShort(b.event_date))}</span> ${tags} <span class="small" style="color:var(--lime)">open ↗</span></td>`
     : `<td>${esc(fmtShort(b.event_date))}</td><td>${engPill(b)}${esc(title(b))} ${tags}</td>`;
-  return `<tr class="${sub ? 'sub ' : ''}click" data-open="${b.id}">${first}<td class="num">${m(g.earned)}</td><td class="num">${m(g.received)}</td><td class="num">${g.owed ? `<span style="color:var(--hot)">${D.fmtMoney(g.owed)}</span>` : dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:${g.profit < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.profit)}</span></td></tr>`;
+  return `<tr class="${sub ? 'sub ' : ''}click" data-open="${b.id}">${first}<td class="num">${m(g.earned)}</td><td class="num">${m(g.received)}</td><td class="num">${g.owed ? `<span style="color:var(--hot)">${D.fmtMoney(g.owed)}</span>` : dash}</td><td class="num">${m(g.costs)}</td><td class="num"><span style="color:${g.profit < 0 ? 'var(--hot)' : 'inherit'}">${D.fmtMoney(g.profit)}</span></td>${sub ? '' : `<td class="num">${perHour(b) || dash}</td>`}</tr>`;
 }
 function renderMoney() {
   const f = mf(); drawMoneyFilters();
@@ -1273,7 +1356,9 @@ function renderMoney() {
     tile('Earned', D.fmtMoney(r.earned), `${D.fmtMoney(r.received)} received${r.owed ? ` · ${D.fmtMoney(r.owed)} still owed` : ''}${r.pending ? ` · ${D.fmtMoney(r.pending)} to confirm` : ''}`) +
     tile('Owed to you (today)', D.fmtMoney(owedSum), owedSum ? `${plural(owed.length, 'played gig')} not fully paid` : 'all paid up', owedSum ? 'var(--hot)' : '') +
     tile('Costs', D.fmtMoney(r.costs), r.businessCosts ? `${D.fmtMoney(r.businessCosts)} not tied to a gig` : gids ? 'costs on these gigs' : 'gig and business costs') +
-    tile('Profit', D.fmtMoney(r.profit), 'earned minus costs', r.profit < 0 ? 'var(--hot)' : r.profit > 0 ? 'var(--mint)' : '');
+    tile('Profit', D.fmtMoney(r.profit), 'earned minus costs', r.profit < 0 ? 'var(--hot)' : r.profit > 0 ? 'var(--mint)' : '') +
+    (() => { const s = D.payStats(S.bookings.filter((b) => mfIn(b.event_date) && inG(b.id)), S.payments);
+      return tile('Pay per hour', s.rate == null ? '—' : D.fmtMoney(s.rate), !s.paidGigs ? 'no paid gigs in this period' : s.counted ? `over ${s.counted} of ${plural(s.paidGigs, 'paid gig')}${s.counted < s.paidGigs ? ': the rest have no hours or set times' : ''}` : 'add hours or set times to your gigs'); })();
   // Chart: in vs costs per month across the range, newest on the right; a range running into the future stops at this month.
   const cm = ymOf(new Date()), shown = r.months.filter((m) => m.ym <= cm || m.earned || m.costs);
   const multiYear = f.from.slice(0, 4) !== f.to.slice(0, 4), max = Math.max(1, ...shown.map((m) => Math.max(m.earned, m.costs)));
@@ -1304,7 +1389,7 @@ function renderMoney() {
       : '<div class="muted">No payments in this period.</div>',
     costs: () => cs.length ? `<table><thead><tr><th>Date</th><th>Category</th><th>What</th><th></th><th class="num">Amount</th></tr></thead><tbody>${cs.map((c) => costRow(c, true)).join('')}</tbody></table>`
       : '<div class="muted small">No costs in this period. Add travel, gear, music you bought for gigs, software — whatever running your DJ business costs.</div>',
-    gigs: () => r.byGig.length ? `<table><thead><tr><th>Date</th><th>Gig</th><th class="num">Worth</th><th class="num">Received</th><th class="num">Owed</th><th class="num">Costs</th><th class="num">Profit</th></tr></thead><tbody>${r.byGig.map((g) => gigRow(g, false)).join('')}</tbody></table>`
+    gigs: () => r.byGig.length ? `<table><thead><tr><th>Date</th><th>Gig</th><th class="num">Worth</th><th class="num">Received</th><th class="num">Owed</th><th class="num">Costs</th><th class="num">Profit</th><th class="num">Per hour</th></tr></thead><tbody>${r.byGig.map((g) => gigRow(g, false)).join('')}</tbody></table>`
       : '<div class="muted">No gigs with money in this period.</div>',
     // A month row opens to show the gigs behind its numbers; each gig opens its booking.
     months: () => { const act = r.months.filter((m) => m.gigs.length);
@@ -1338,9 +1423,10 @@ const contactName = (id) => S.contacts.find((c) => c.id === id)?.display_name ||
 // [key, header, on by default, value(row)]
 const XCOLS = {
   gigs: { label: 'Gigs', rows: () => S.bookings.filter((b) => !b.deleted_at && mfIn(b.event_date) && (!S.mView.gids || S.mView.gids.has(b.id))).sort((a, b) => a.event_date.localeCompare(b.event_date)),
-    cols: [['date', 'Date', 1, (b) => b.event_date], ['event', 'Event', 1, (b) => b.event_name], ['venue', 'Venue', 1, (b) => b.venue_name], ['city', 'City', 1, (b) => b.city],
-      ['type', 'Type of work', 1, (b) => D.engagementLabel(b.engagement || 'dj_set')], ['no_fee', 'No fee (why)', 1, (b) => b.no_fee ? D.reasonLabel(b.no_fee_reason) + (b.no_fee_note ? ' — ' + b.no_fee_note : '') : ''], ['status', 'Status', 1, (b) => b.status], ['reason', 'Status reason', 1, (b) => b.status_reason ? D.reasonLabel(b.status_reason) + (b.status_note ? ' — ' + b.status_note : '') : ''],
-      ['booked_by', 'Booked by', 1, (b) => b.promoter_company || b.promoter_name], ['customer', 'Who pays', 1, (b) => payer(b)], ['fee', 'Fee', 1, (b) => b.fee],
+    cols: [['date', 'Date', 1, (b) => b.event_date], ['event', 'Event', 1, (b) => b.event_name], ['venue', 'Venue', 1, (b) => b.venue_name], ['stage', 'Stage', 0, (b) => b.venue_room], ['venue_type', 'Venue type', 1, (b) => D.venueTypeLabel(venueTypeOf(b))], ['city', 'City', 1, (b) => b.city],
+      ['type', 'Type of work', 1, (b) => D.engagementLabel(b.engagement || 'dj_set')], ['pay_type', 'Payment type', 1, (b) => D.payLabel(b)], ['pay_percent', 'Percent', 0, (b) => b.pay_percent], ['set_total', 'Total for the set', 0, (b) => b.set_total], ['djs', 'DJs', 0, (b) => b.dj_count], ['hours', 'Hours', 1, (b) => D.hoursOf(b)], ['per_hour', 'Pay per hour', 1, (b) => D.payPerHour(b, S.payments)],
+      ['no_fee', 'Comp (why)', 1, (b) => b.no_fee ? D.reasonLabel(b.no_fee_reason) + (b.no_fee_note ? ' — ' + b.no_fee_note : '') : ''], ['status', 'Status', 1, (b) => b.status], ['reason', 'Status reason', 1, (b) => b.status_reason ? D.reasonLabel(b.status_reason) + (b.status_note ? ' — ' + b.status_note : '') : ''],
+      ['booked_by', 'Booked by', 1, (b) => who(b)], ['booked_person', 'Person who booked', 1, (b) => b.promoter_name || ''], ['customer', 'Who pays', 1, (b) => payer(b)], ['fee', 'Fee', 1, (b) => b.fee],
       ['invoiced', 'Invoiced', 1, (b) => b.billed || ''], ['worth', 'Worth', 1, (b) => D.gigMoney(b, S.payments, S.costs).earned], ['received', 'Received', 1, (b) => D.gigMoney(b, S.payments, S.costs).received],
       ['pending', 'To confirm', 0, (b) => D.gigMoney(b, S.payments, S.costs).pending || ''], ['owed', 'Owed', 1, (b) => D.gigMoney(b, S.payments, S.costs).owed || ''], ['costs', 'Costs', 1, (b) => D.gigMoney(b, S.payments, S.costs).costs],
       ['net', 'Profit', 1, (b) => D.gigMoney(b, S.payments, S.costs).profit],
@@ -1438,7 +1524,7 @@ function contactPicker(el, { value, onPick, placeholder, venue }) {
   const draw = () => {
     const c = contactOf(st.id);
     if (c) {
-      el.innerHTML = `<div class="sel"><span>${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</span><div><div class="nm">${esc(c.display_name)}</div><div class="small muted">${esc([c.company, venue ? c.city : '', c.email, c.phone].filter(Boolean).join(' · ') || 'no contact details yet')}</div></div>
+      el.innerHTML = `<div class="sel"><span>${KIND_ICON[c.kind] || '👤'}</span><div><div class="nm">${esc(c.display_name)}</div><div class="small muted">${esc([c.company, venue ? c.city : '', c.email, c.phone].filter(Boolean).join(' · ') || 'no contact details yet')}</div></div>
         <button type="button" class="btn ghost sm x" data-cp="edit">Edit</button><button type="button" class="btn ghost sm" data-cp="clear">Change</button></div>`;
     } else {
       el.innerHTML = `<input placeholder="${esc(placeholder || (venue ? 'Search venues, or type a new one' : 'Search your contacts, or type a new name'))}" autocomplete="off"><div class="dd hidden"></div>`;
@@ -1451,7 +1537,7 @@ function contactPicker(el, { value, onPick, placeholder, venue }) {
         m = m.slice(0, 8);
         const mine = cwIds();
         const cwRows = cwFor === q ? cw.filter((r) => !mine.has(r.id)) : [];
-        dd.innerHTML = (m.length ? `<div class="opt-h">Your contacts</div>` : '') + m.map((c) => `<div class="opt" data-pick="${c.id}"><div>${venue && c.kind === 'venue' ? '🏛 ' : ''}${esc(c.display_name)}</div><div class="s">${esc([c.company, venue ? c.city : '', c.email, (c.roles || []).join(', ')].filter(Boolean).join(' · '))}</div></div>`).join('')
+        dd.innerHTML = (m.length ? `<div class="opt-h">Your contacts</div>` : '') + m.map((c) => `<div class="opt" data-pick="${c.id}"><div>${KIND_ICON[c.kind] || '👤'} ${esc(c.display_name)}</div><div class="s">${esc([c.company, venue ? c.city : '', c.email, (c.roles || []).join(', ')].filter(Boolean).join(' · '))}</div></div>`).join('')
           + (cwRows.length ? `<div class="opt-h">${venue ? 'Venue list' : 'From Come With'}</div>` + cwRows.map((r, k) => `<div class="opt" data-cw="${k}"><div>${esc(r.display_name)} <span class="pill">${cwPill(r)}</span></div><div class="s">${esc(cwLine(r) || 'no contact details')} · adds to your contacts</div></div>`).join('') : '')
           + `<div class="opt add" data-new>＋ ${q ? `Add “${esc(q)}” as a new ${venue ? 'venue' : 'contact'}` : venue ? 'New venue' : 'New contact'}</div>`;
         dd.classList.remove('hidden');
@@ -1481,7 +1567,7 @@ function contactPicker(el, { value, onPick, placeholder, venue }) {
     if (b.dataset.cp === 'edit') openContact(contactOf(st.id), null, (c) => { draw(); onPick(c); });
   };
   draw();
-  return { get id() { return st.id; }, get cleared() { return st.touched && !st.id; } };
+  return { get id() { return st.id; }, get cleared() { return st.touched && !st.id; }, set(id) { st.id = id || null; draw(); } };
 }
 
 // Copy a person from Come With's lists into the artist's own contacts (admins only; the RPC enforces it).
@@ -1511,7 +1597,59 @@ async function importCwVenue(r) {
 // ------------------------------------------------------------------ booking modal
 const FIELDS = ['status', 'engagement', 'event_date', 'city', 'event_name', 'set_start', 'set_end', 'show_start', 'show_end', 'fee', 'deposit_amount', 'deposit_due', 'notes'];
 const TIME_F = /_(start|end)$/;
-let bkPick = null, venPick = null, clPick;
+let bkPick = null, venPick = null, clPick, bkPerson = null;
+// Stage + venue type: only a venue has them. A stage typed here is added to the venue when the booking is saved.
+function syncVenue(c, keep) {
+  const v = c && c.kind === 'venue' ? c : null;
+  $('rowStage').classList.toggle('hidden', !v);
+  if (!keep) $('f_venue_room').value = '';
+  $('roomList').innerHTML = (v?.rooms || []).map((r) => `<option value="${esc(r)}">`).join('');
+  $('f_venue_room').placeholder = v?.rooms?.length ? v.rooms.slice(0, 4).join(', ') : 'Loft, Main room…';
+  $('f_venue_type').value = v?.venue_type || ''; syncVenueIs();
+}
+// "Elsewhere booked me": the venue is often who booked the night, so offer it in one tap.
+function syncVenueIs() {
+  const v = contactOf(venPick?.id), on = !!v && !bkPick?.id;
+  $('bkVenueIs').classList.toggle('hidden', !on); if (on) $('bkVenueIs').innerHTML = `<a data-venueis>${esc(v.display_name)} booked you directly?</a>`;
+}
+$('bkVenueIs').onclick = (e) => { if (e.target.closest('[data-venueis]')) { bkPick.set(venPick.id); syncBooker(contactOf(venPick.id)); } };
+// Who booked you is the company, collective or venue; the person there is the second box. Picking a person who works
+// somewhere fills in both.
+function syncBooker(c, keep) {
+  if (c && c.kind === 'person' && contactOf(c.org_id)) { bkPerson = c.id; c = contactOf(c.org_id); bkPick.set(c.id); }
+  else if (!keep) bkPerson = null;
+  const on = !!c && c.kind !== 'person'; $('bkWhoRow').classList.toggle('hidden', !on);
+  if (on) {
+    const ppl = peopleAt(c.id), cur = contactOf(bkPerson); if (cur && !ppl.includes(cur)) ppl.push(cur);
+    $('bkWho').innerHTML = '<option value="">— not set —</option>' + ppl.map((p) => `<option value="${p.id}">${esc(p.display_name)}${p.contact_function ? ' · ' + esc(D.functionLabel(p.contact_function)) : ''}</option>`).join('') + `<option value="+">＋ Add a person at ${esc(c.display_name)}</option>`;
+    $('bkWho').value = cur ? cur.id : '';
+  }
+  syncVenueIs();
+}
+$('bkWho').onchange = () => {
+  if ($('bkWho').value !== '+') { bkPerson = $('bkWho').value || null; return; }
+  const o = contactOf(bkPick?.id); $('bkWho').value = bkPerson || '';
+  openContact(null, { kind: 'person', company: o.display_name, org_id: o.id, roles: ['promoter'] }, (p) => { bkPerson = p.id; syncBooker(o, true); });
+};
+// Pay per hour, worked out while you type. The fee is always YOUR share.
+const PAY_IN = ['f_set_total', 'f_dj_count', 'f_set_hours', 'f_fee', 'f_set_start', 'f_set_end'];
+let autoFee = null;
+function payUi(e) {
+  const comp = $('f_no_fee').checked, t = $('f_pay_type').value;
+  $('pctBox').classList.toggle('hidden', !D.payHasPercent(t));
+  const total = D.parseMoney($('f_set_total').value), djs = Number($('f_dj_count').value) || null, share = D.shareOf(total, djs || 1), fee = () => D.parseMoney($('f_fee').value);
+  if (!comp && share != null && e && ['f_set_total', 'f_dj_count'].includes(e.target?.id) && ($('f_fee').value.trim() === '' || $('f_fee').value === autoFee)) { autoFee = String(share); $('f_fee').value = autoFee; }
+  const b = { id: S.editing?.id, status: 'played', no_fee: comp, fee: comp ? 0 : fee(), billed: S.editing?.billed, set_hours: D.parseHours($('f_set_hours').value), set_start: $('f_set_start').value || null, set_end: $('f_set_end').value || null };
+  const clock = D.clockHours(b), hrs = D.hoursOf(b), rate = D.payPerHour(b, S.payments), bits = [];
+  $('f_set_hours').placeholder = clock && clock <= 12 ? `${clock} from your set times` : 'e.g. 2 or 1:30';
+  if (!comp && share != null && fee() != null && Math.abs(fee() - share) > 0.01) bits.push(`${D.fmtMoney(total)} split ${djs || 1} ${djs > 1 ? 'ways' : 'way'} is ${D.fmtMoney(share)}, not ${D.fmtMoney(fee())}. <a data-useshare="${share}">Use ${D.fmtMoney(share)}</a>`);
+  if (clock > 12 && !b.set_hours) bits.push(`<span style="color:var(--amber)">Your set times add up to ${clock} hours. Check them (12:00 AM is midnight), or type the hours.</span>`);
+  if (rate != null) bits.push(`<b style="color:var(--lime)">${D.fmtMoney(rate)} an hour</b> <span class="muted">for ${plural(hrs, 'hour')}</span>`);
+  $('payLine').innerHTML = bits.join('<br>'); $('payLine').classList.toggle('hidden', !bits.length);
+}
+for (const id of PAY_IN) $(id).addEventListener('input', payUi);
+$('payLine').onclick = (e) => { const u = e.target.closest('[data-useshare]'); if (u) { $('f_fee').value = u.dataset.useshare; payUi(); } };
+$('f_pay_type').onchange = () => { $('f_no_fee').checked = $('f_pay_type').value === 'comp'; noFeeUi(); payUi(); };
 // Times are an add-on: a row shows only when it holds a value or its "+" was pressed.
 function syncTimeRows(open) {
   for (const [row, a, b] of [['rowSet', 'f_set_start', 'f_set_end'], ['rowShow', 'f_show_start', 'f_show_end']]) {
@@ -1526,7 +1664,8 @@ function openModal(b, preset) {
   S.editing = b || null; msg('mMsg', '');
   $('mTitle').textContent = b ? title(b) : 'New booking';
   for (const f of FIELDS) $('f_' + f).value = b && b[f] != null ? (TIME_F.test(f) ? String(b[f]).slice(0, 5) : b[f]) : '';
-  $('f_no_fee').checked = !!b?.no_fee; noFeeUi();
+  for (const f of ['set_total', 'dj_count', 'set_hours', 'pay_percent', 'venue_room']) $('f_' + f).value = b?.[f] ?? '';
+  $('f_no_fee').checked = !!b?.no_fee; $('f_pay_type').value = b?.no_fee ? 'comp' : b?.pay_type || ''; autoFee = null; noFeeUi();
   syncTimeRows(null);
   if (!b) { $('f_status').value = 'confirmed'; $('f_engagement').value = 'dj_set'; }
   $('f_is_public').checked = !!(b && b.is_public);
@@ -1539,10 +1678,12 @@ function openModal(b, preset) {
   // Venue: the linked venue contact, else an own venue contact with the same name as the stored snapshot.
   const vnm = (b?.venue_name || '').trim().toLowerCase();
   const vid = b?.venue_contact_id || preset?.venue_contact_id || (vnm && S.contacts.find((c) => c.kind === 'venue' && (c.display_name || '').trim().toLowerCase() === vnm)?.id) || null;
-  venPick = contactPicker($('bkVenue'), { venue: true, value: vid, onPick: (c) => { if (c && c.city && !$('f_city').value.trim()) $('f_city').value = c.city; },
+  let venWas = vid;
+  venPick = contactPicker($('bkVenue'), { venue: true, value: vid, onPick: (c) => { if (c && c.city && !$('f_city').value.trim()) $('f_city').value = c.city; syncVenue(c, !!c && c.id === venWas); venWas = c?.id || null; },
     placeholder: b && !vid && b.venue_name ? `${b.venue_name} (not in your contacts yet — search or add)` : null });
-  bkPick = contactPicker($('bkContact'), { value: cid, onPick: () => {}, placeholder: b && !cid && (b.promoter_name || b.promoter_company) ? `${b.promoter_name || b.promoter_company} (not in your contacts yet — search or add)` : null });
+  bkPick = contactPicker($('bkContact'), { value: cid, onPick: (c) => syncBooker(c, !!c && c.id === contactOf(bkPerson)?.org_id), placeholder: b && !cid && (b.promoter_name || b.promoter_company) ? `${whoLine(b)} (not in your contacts yet — search or add)` : null });
   clPick = contactPicker($('bkClient'), { value: b?.client_contact_id || null, onPick: () => {}, placeholder: 'Who pays you — search contacts or add one' });
+  bkPerson = b?.booker_person_id || null; syncVenue(contactOf(vid), true); syncBooker(contactOf(cid), !!bkPerson); payUi();
   document.querySelector(`input[name=custMode][value=${b?.client_contact_id ? 'other' : 'same'}]`).checked = true; $('custRow').classList.toggle('hidden', !b?.client_contact_id);
   $('mHist').innerHTML = ''; $('mHistN').textContent = ''; if (b) loadHistory('booking', b.id, 'mHist', 'mHistN');
   $('mDel').classList.toggle('hidden', !b); $('mMore').classList.toggle('hidden', !b);
@@ -1577,10 +1718,11 @@ function renderFiles() {
 $('newBk').onclick = () => openModal(null);
 // ------------------------------------------------------------------ reasons + history (284)
 // A defined reason is required for declined / cancelled bookings, voided invoices and payments not received.
-function askReason(kind, heading) {
+function askReason(kind, heading, start) {
   return new Promise((done) => {
     $('rTitle').textContent = heading; msg('rMsg', ''); $('r_note').value = '';
     $('r_code').innerHTML = '<option value="">— pick a reason —</option>' + D.REASONS[kind].map(([c, l]) => `<option value="${c}">${esc(l)}</option>`).join('');
+    $('r_code').value = start || '';
     const close = (v) => { $('rModal').classList.add('hidden'); $('rOk').onclick = $('rCancel').onclick = null; done(v); };
     $('rOk').onclick = () => {
       const code = $('r_code').value, note = $('r_note').value.trim() || null;
@@ -1611,8 +1753,8 @@ const kindOf = (k) => LINK_KINDS.find((x) => x[0] === k) || LINK_KINDS[6];
 const PEOPLE_ROLES = [['promoter', 'Promoter'], ['artist', 'Artist on the bill'], ['crew', 'Crew'], ['photographer', 'Photo / video'], ['venue_staff', 'Venue staff'], ['guest', 'Guest / audience'], ['other', 'Other']];
 const roleLabel = (r) => (PEOPLE_ROLES.find((x) => x[0] === r) || PEOPLE_ROLES[6])[1];
 // Every booking a contact is part of: who booked, venue, customer, or tagged on it.
-const bookingsOf = (cid) => { const tagged = new Set(S.people.filter((p) => p.contact_id === cid).map((p) => p.booking_id));
-  return S.bookings.filter((b) => b.contact_id === cid || b.venue_contact_id === cid || b.client_contact_id === cid || tagged.has(b.id)); };
+const bookingsOf = (cid) => { const ids = new Set([cid, ...S.contacts.filter((c) => c.org_id === cid).map((c) => c.id)]), tagged = new Set(S.people.filter((p) => p.contact_id === cid).map((p) => p.booking_id));
+  return S.bookings.filter((b) => ids.has(b.contact_id) || ids.has(b.booker_person_id) || b.venue_contact_id === cid || b.client_contact_id === cid || tagged.has(b.id)); };
 const igHandleUrl = (h) => 'https://instagram.com/' + String(h).replace(/^@/, '');
 function renderLinks() {
   const b = S.editing, rows = S.links.filter((l) => l.booking_id === b.id).sort((x, y) => LINK_KINDS.findIndex((k) => k[0] === x.kind) - LINK_KINDS.findIndex((k) => k[0] === y.kind) || String(x.created_at).localeCompare(String(y.created_at)));
@@ -1732,8 +1874,9 @@ document.addEventListener('click', (e) => { const c = e.target.closest('[data-co
 function noFeeUi() {
   const on = $('f_no_fee').checked, b = S.editing;
   $('f_fee').disabled = $('f_deposit_amount').disabled = $('f_deposit_due').disabled = on;
-  if (on) { $('f_fee').value = ''; $('f_fee').placeholder = '$0 — no fee'; } else $('f_fee').placeholder = '';
-  $('f_nf_why').innerHTML = on && b?.no_fee && b.no_fee_reason ? `· <span class="pill">${esc(D.reasonLabel(b.no_fee_reason))}</span>${b.no_fee_note ? ' “' + esc(b.no_fee_note) + '”' : ''} <a data-nfwhy>change</a>` : on ? '· you’ll pick why when you save' : '';
+  if (on) { $('f_fee').value = ''; $('f_fee').placeholder = '$0: comp'; } else $('f_fee').placeholder = '';
+  for (const id of ['f_set_total', 'f_pay_percent']) { $(id).disabled = on; if (on) $(id).value = ''; }
+  $('f_nf_why').innerHTML = on && b?.no_fee && b.no_fee_reason ? `<span class="pill">${esc(D.reasonLabel(b.no_fee_reason))}</span>${b.no_fee_note ? ' “' + esc(b.no_fee_note) + '”' : ''} <a data-nfwhy>change</a>` : on ? 'You’ll pick why when you save.' : '';
 }
 $('f_no_fee').addEventListener('change', noFeeUi);
 document.addEventListener('click', async (e) => {
@@ -1743,6 +1886,17 @@ document.addEventListener('click', async (e) => {
   if (error) return toast(error.message, true);
   S.editing.no_fee_reason = r.code; S.editing.no_fee_note = r.note; noFeeUi(); toast('Reason updated'); load();
 });
+const isMine = (c) => (c?.roles || []).includes('my collective');
+// Keep a venue's own list of stages (and its type) up to date from wherever one is entered. Never removes a stage.
+async function fileOnVenue(v, { rooms = [], type = null, setType = false }) {
+  if (!v || v.kind !== 'venue') return;
+  const list = [...(v.rooms || [])]; for (const r of rooms) if (r && !D.knownRoom(list, r)) list.push(String(r).slice(0, 80));
+  const patch = {}; if (list.length !== (v.rooms || []).length) patch.rooms = list.slice(0, 40);
+  if (setType ? (v.venue_type || null) !== type : type && !v.venue_type) patch.venue_type = type;
+  if (!Object.keys(patch).length) return;
+  const { error } = await sb.from('dj_contacts').update(patch).eq('id', v.id);
+  if (error) toast(`${v.display_name} was not updated: ${error.message}`, true); else Object.assign(v, patch);
+}
 function readForm() {
   const row = {};
   for (const f of FIELDS) {
@@ -1754,20 +1908,29 @@ function readForm() {
   }
   row.status = row.status || 'inquiry'; row.engagement = row.engagement || 'dj_set';
   row.no_fee = $('f_no_fee').checked; if (row.no_fee) { row.fee = 0; row.deposit_amount = null; row.deposit_due = null; }
+  const numIn = (id, what, parse) => { const v = $(id).value.trim(); if (!v) return null; const n = parse(v); if (n == null) throw new Error(what); return n; };
+  row.pay_type = row.no_fee ? null : $('f_pay_type').value || null;
+  row.pay_percent = D.payHasPercent(row.pay_type) ? numIn('f_pay_percent', 'Percent must be a number from 1 to 100.', (v) => D.parsePercent(v + '%')) : null;
+  row.set_total = row.no_fee ? null : numIn('f_set_total', 'Total for the set must be a number.', (v) => { const n = D.parseMoney(v); return n >= 0 ? n : null; });
+  row.dj_count = numIn('f_dj_count', 'Number of DJs must be a whole number from 1 to 50.', (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 50 ? n : null; });
+  row.set_hours = numIn('f_set_hours', 'Hours must look like 2, 1.5 or 1:30.', D.parseHours);
   row.is_public = $('f_is_public').checked;
   // The venue keeps a name snapshot too (public gigs, calendar feed and invoices print venue_name).
   const vc = contactOf(venPick?.id);
   row.venue_contact_id = vc ? vc.id : null;
-  row.venue_name = vc ? vc.display_name : venPick?.cleared ? null : (S.editing?.venue_name || null);
+  row.venue_room = vc ? (vc.kind === 'venue' ? D.knownRoom(vc.rooms, $('f_venue_room').value) || $('f_venue_room').value.trim() || null : null) : venPick?.cleared ? null : (S.editing?.venue_room || null);
+  row.venue_name = vc ? D.venueLabel(vc.display_name, row.venue_room) : venPick?.cleared ? null : (S.editing?.venue_name || null);
   const c = contactOf(bkPick?.id);
   row.contact_id = c ? c.id : null;
   // The booking keeps a snapshot of who booked it (prints on the calendar feed and older views).
-  if (c) Object.assign(row, { promoter_name: c.kind === 'person' ? c.display_name : null, promoter_company: c.kind === 'person' ? c.company : c.display_name, promoter_email: c.email, promoter_phone: c.phone });
+  const bp = c && c.kind !== 'person' ? contactOf(bkPerson) : null; row.booker_person_id = bp ? bp.id : null;
+  if (c) Object.assign(row, D.bookerSnapshot(c, bp));
+  else if (bkPick?.cleared) Object.assign(row, { promoter_name: null, promoter_company: null, promoter_email: null, promoter_phone: null });
   // Customer: null = the same as who booked you; otherwise a separate contact who pays.
   const other = document.querySelector('input[name=custMode]:checked')?.value === 'other';
   row.client_contact_id = other ? (contactOf(clPick?.id)?.id || null) : null;
   if (other && !row.client_contact_id) throw new Error('Pick the customer who pays you, or choose “same as who booked you”.');
-  if (!row.event_name && !row.venue_name && !c && !(S.editing && (S.editing.promoter_name || S.editing.promoter_company))) throw new Error('Add an event, a venue or who booked you, so you can find it again.');
+  if (!row.event_name && !row.venue_name && !c && !(S.editing && !bkPick?.cleared && (S.editing.promoter_name || S.editing.promoter_company))) throw new Error('Add an event, a venue or who booked you, so you can find it again.');
   return row;
 }
 $('mSave').onclick = async () => {
@@ -1782,8 +1945,8 @@ $('mSave').onclick = async () => {
   // No fee is a decision, so it carries a reason (293). Kept while it stays ticked; asked again only if it is new.
   if (row.no_fee) {
     if (!S.editing?.no_fee || !S.editing.no_fee_reason) {
-      const r = await askReason('nofee', `No fee: ${row.event_name || row.venue_name || 'this booking'}`);
-      if (!r) return msg('mMsg', 'Pick why there is no fee, or untick “No fee”.');
+      const r = await askReason('nofee', `Comp: ${row.event_name || row.venue_name || 'this booking'}`, isMine(contactOf(row.contact_id)) ? 'own_event' : '');
+      if (!r) return msg('mMsg', 'Pick why it’s a comp, or choose another payment type.');
       Object.assign(row, { no_fee_reason: r.code, no_fee_note: r.note });
     }
   } else Object.assign(row, { no_fee_reason: null, no_fee_note: null });
@@ -1791,6 +1954,7 @@ $('mSave').onclick = async () => {
   const { error } = S.editing ? await sb.from('dj_bookings').update(row).eq('id', S.editing.id) : await sb.from('dj_bookings').insert(row);
   $('mSave').disabled = false;
   if (error) return msg('mMsg', 'Could not save: ' + error.message);
+  await fileOnVenue(contactOf(row.venue_contact_id), { rooms: [row.venue_room], type: $('f_venue_type').value || null, setType: true });
   const wasPublic = S.editing?.is_public;
   $('modal').classList.add('hidden'); toast(S.editing ? 'Saved' : 'Booking added'); await load();
   if (row.is_public || wasPublic) loadFan();
@@ -1868,7 +2032,11 @@ function openContact(c, preset, done) {
   const v = c || { kind: 'person', roles: ['promoter'], ...(preset || {}) };
   $('cTitle').textContent = c ? c.display_name : 'New contact';
   for (const k of CT_FIELDS) $('c_' + k).value = v[k] || '';
-  $('c_kind').value = v.kind || 'person'; ctVenue = v.cw_venue_id || null; $('cVen').classList.add('hidden');
+  S.ctOrg = v.org_id || null; S.ctBack = null; S.ctP = { add: [], unlink: new Set(), rooms: (v.rooms || []).map((r) => ({ was: c ? r : null, now: r })) };
+  $('c_function').value = v.contact_function || ''; $('c_venue_type').value = v.venue_type || ''; $('cpName').value = $('cpEmail').value = $('cpFn').value = $('cRoomNew').value = '';
+  $('orgList').innerHTML = S.contacts.filter((x) => x.kind !== 'person').map((x) => `<option value="${esc(x.display_name)}">`).join('');
+  $('peopleList').innerHTML = S.contacts.filter((x) => x.kind === 'person' && !x.org_id).map((x) => `<option value="${esc(x.display_name)}">`).join('');
+  $('c_kind').value = v.kind || 'person'; ctKindUi(); ctVenue = v.cw_venue_id || null; $('cVen').classList.add('hidden');
   $('c_roles').querySelectorAll('input').forEach((i) => i.checked = (v.roles || []).includes(i.value));
   $('cDel').classList.toggle('hidden', !c); $('cBook').classList.toggle('hidden', !c || !!done);
   const bk = c ? bookingsOf(c.id).sort((a, b) => (b.event_date || '').localeCompare(a.event_date || '')) : [];
@@ -1878,6 +2046,50 @@ function openContact(c, preset, done) {
   $('cModal').classList.remove('hidden'); setTimeout(() => $('c_display_name').focus(), 50);
   if (!c && preset?.display_name) { dupCheck(); venueSuggest(); }
 }
+// A person works somewhere; a company, collective or venue has people; a venue also has stages. One form, three shapes.
+function ctKindUi() {
+  const k = $('c_kind').value, person = k === 'person';
+  $('cCoBox').classList.toggle('hidden', !person); $('cFnBox').classList.toggle('hidden', !person || !$('c_company').value.trim());
+  $('cVtBox').classList.toggle('hidden', k !== 'venue'); $('cStages').classList.toggle('hidden', k !== 'venue'); $('cPeople').classList.toggle('hidden', person);
+  if (person) { const nm = $('c_company').value.trim(), o = orgNamed(nm); $('cCoHint').textContent = !nm ? '' : o ? `Linked to ${o.display_name} in your contacts` : `Saving also adds “${nm}” to your contacts as a company`; }
+  else drawCtPeople();
+  if (k === 'venue') drawRooms();
+}
+const orgNamed = (nm) => { if (!nm) return null; const n = D.normName(nm), cur = contactOf(S.ctOrg); if (cur && D.normName(cur.display_name) === n) return cur; const l = S.contacts.filter((x) => x.kind !== 'person' && D.normName(x.display_name) === n); return l.find((x) => x.kind === 'venue') || l[0] || null; };
+$('c_kind').onchange = ctKindUi; $('c_company').addEventListener('input', ctKindUi);
+function drawRooms() {
+  const n = (r) => S.ct && r.was ? S.bookings.filter((b) => b.venue_contact_id === S.ct.id && b.venue_room === r.was).length : 0;
+  $('cRooms').innerHTML = S.ctP.rooms.map((r, i) => `<span class="rm"><input data-room="${i}" value="${esc(r.now)}" maxlength="80" aria-label="Stage name">${n(r) ? `<span class="n" title="${plural(n(r), 'gig')} there">×${n(r)}</span>` : ''}<a data-rmroom="${i}" title="Remove">✕</a></span>`).join('') || '<span class="small muted">None yet. Add the ones you play, then pick one on each booking: it reads “Elsewhere Loft” with one contact for the venue.</span>';
+}
+$('cRooms').addEventListener('input', (e) => { const i = e.target.dataset.room; if (i != null) S.ctP.rooms[+i].now = e.target.value; });
+$('cRooms').addEventListener('click', (e) => { const x = e.target.closest('[data-rmroom]'); if (x) { S.ctP.rooms.splice(+x.dataset.rmroom, 1); drawRooms(); } });
+function addRoom() { const v = $('cRoomNew').value.trim(); if (!v) return; if (!D.knownRoom(S.ctP.rooms.map((r) => r.now), v)) S.ctP.rooms.push({ was: null, now: v }); $('cRoomNew').value = ''; drawRooms(); }
+$('cRoomAdd').onclick = addRoom; $('cRoomNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addRoom(); } });
+function drawCtPeople() {
+  const P = S.ctP, now = S.ct ? peopleAt(S.ct.id).filter((p) => !P.unlink.has(p.id)) : [], old = $('c_company').value.trim();
+  $('cPeopleN').textContent = now.length + P.add.length ? '· ' + (now.length + P.add.length) : '';
+  $('cPeopleRows').innerHTML = now.map((p) => { const n = S.bookings.filter((b) => b.booker_person_id === p.id || b.contact_id === p.id).length;
+      return `<div class="prow"><a data-cperson="${p.id}">👤 ${esc(p.display_name)}</a><span class="small muted">${esc([D.functionLabel(p.contact_function), n ? `booked you ×${n}` : ''].filter(Boolean).join(' · '))}</span><span class="small muted" style="overflow:hidden;text-overflow:ellipsis">${esc([p.email, p.phone].filter(Boolean).join(' · '))}</span><button type="button" class="btn ghost sm" data-cpunlink="${p.id}" title="They don't work here any more. The contact stays.">✕</button></div>`; }).join('')
+    + P.add.map((p, i) => `<div class="prow"><span>👤 ${esc(p.name)}</span><span class="small muted">${esc(D.functionLabel(p.fn))}</span><span class="small" style="color:var(--lime)">${p.id ? 'links your contact' : 'new'} when you save</span><button type="button" class="btn ghost sm" data-cpundo="${i}">✕</button></div>`).join('')
+    + (old ? `<div class="small" style="padding:6px 0;color:var(--amber)">“${esc(old)}” is typed as this contact’s company. <a data-cpold>Add ${esc(old)} as a person here</a> · <a data-cpdrop>remove it</a></div>` : '');
+}
+function addCtPerson() {
+  const name = $('cpName').value.trim(); if (!name) return;
+  const same = S.contacts.filter((x) => x.kind === 'person' && D.normName(x.display_name) === D.normName(name)), one = same.length === 1 && !same[0].org_id ? same[0] : null;
+  S.ctP.add.push({ id: one?.id || null, name: one ? one.display_name : name, fn: $('cpFn').value || null, email: $('cpEmail').value.trim().toLowerCase() || null });
+  $('cpName').value = $('cpEmail').value = $('cpFn').value = ''; $('cpNote').textContent = ''; drawCtPeople();
+}
+$('cpAdd').onclick = addCtPerson;
+for (const id of ['cpName', 'cpEmail']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCtPerson(); } });
+$('cPeopleRows').addEventListener('click', (e) => {
+  const g = (k) => e.target.closest(`[data-${k}]`)?.dataset[k];
+  if (g('cperson')) { const back = S.ct?.id; openContact(contactOf(g('cperson')), null, null); S.ctBack = back; return; }
+  if (g('cpunlink')) S.ctP.unlink.add(g('cpunlink'));
+  else if (g('cpundo') != null) S.ctP.add.splice(+g('cpundo'), 1);
+  else if (g('cpold') != null) { $('cpName').value = $('c_company').value; $('c_company').value = ''; addCtPerson(); return; }
+  else if (g('cpdrop') != null) $('c_company').value = ''; else return;
+  drawCtPeople();
+});
 // Venue autofill (296): type a venue's name and its public details - address, phone, website, capacity - are one tap
 // away. A person called "Refuge" is not a venue, so nothing fills in until it is picked. Editing fills blanks only.
 let venT = null, venRows = [];
@@ -1903,6 +2115,9 @@ $('cVen').onclick = (e) => {
   ctVenue = v.cw_venue_id; $('c_kind').value = 'venue'; $('c_display_name').value = v.display_name;
   for (const k of ['address', 'city', 'phone', 'website', 'instagram', 'notes']) if (v[k] && !$('c_' + k).value.trim()) $('c_' + k).value = v[k];
   if (!S.ct) $('c_roles').querySelectorAll('input').forEach((i) => i.checked = i.value === 'venue');
+  if (!$('c_venue_type').value) $('c_venue_type').value = v.venue_type || '';
+  for (const r of v.rooms || []) if (!D.knownRoom(S.ctP.rooms.map((x) => x.now), r)) S.ctP.rooms.push({ was: null, now: r });
+  ctKindUi();
   $('cVen').classList.add('hidden'); dupCheck(); toast('Details filled in — check them, then save');
 };
 $('c_display_name').addEventListener('input', venueSuggest);
@@ -1918,25 +2133,51 @@ $('cSave').onclick = async () => {
   if (!row.display_name) return msg('cMsg', 'Add a name.');
   row.cw_venue_id = row.kind === 'venue' ? ctVenue : null;
   if (row.email) row.email = row.email.toLowerCase();
-  const editing = !!S.ct;
+  const editing = !!S.ct, P = S.ctP;
+  if (row.kind === 'person') {
+    let o = orgNamed(row.company);
+    if (row.company && !o) { // "Works at" someone new: the company becomes a contact too
+      const { data: made, error: oe } = await sb.from('dj_contacts').insert({ kind: 'company', display_name: row.company, roles: ['promoter'] }).select().single();
+      if (oe) return msg('cMsg', oe.message); S.contacts.push(made); o = made;
+    }
+    row.org_id = o ? o.id : null; row.contact_function = o ? $('c_function').value || null : null;
+  } else {
+    row.org_id = null; row.contact_function = null; if ($('cpName').value.trim()) addCtPerson();
+    if (row.kind === 'venue') { addRoom(); const seen = []; for (const r of P.rooms) { r.now = r.now.trim(); if (r.now && !D.knownRoom(seen, r.now)) seen.push(r.now); } row.rooms = seen.slice(0, 40); row.venue_type = $('c_venue_type').value || null; }
+  }
   const { data, error } = editing ? await sb.from('dj_contacts').update(row).eq('id', S.ct.id).select().single() : await sb.from('dj_contacts').insert(row).select().single();
   if (error) return msg('cMsg', error.message);
   const i = S.contacts.findIndex((c) => c.id === data.id); if (i >= 0) S.contacts[i] = data; else S.contacts.push(data);
-  $('cModal').classList.add('hidden'); toast(editing ? 'Contact saved' : 'Contact added');
-  if (ctDone) ctDone(data); else render();
+  if (data.kind !== 'person') try {
+    for (const p of P.add) { const q = p.id ? sb.from('dj_contacts').update({ org_id: data.id, contact_function: p.fn }).eq('id', p.id) : sb.from('dj_contacts').insert({ kind: 'person', display_name: p.name, email: p.email, org_id: data.id, contact_function: p.fn, roles: ['promoter'] });
+      const { data: d2, error: e2 } = await q.select().single(); if (e2) throw e2; const k = S.contacts.findIndex((x) => x.id === d2.id); if (k >= 0) S.contacts[k] = d2; else S.contacts.push(d2); }
+    P.add = [];
+    for (const id of P.unlink) { const { error: e3 } = await sb.from('dj_contacts').update({ org_id: null, company: null }).eq('id', id); if (e3) throw e3; const x = contactOf(id); if (x) Object.assign(x, { org_id: null, company: null, contact_function: null }); }
+    // a stage that was renamed is renamed on the gigs played there
+    for (const r of P.rooms) if (r.was && r.now && r.was !== r.now) { const { error: e4 } = await sb.from('dj_bookings').update({ venue_room: r.now, venue_name: D.venueLabel(data.display_name, r.now) }).eq('venue_contact_id', data.id).eq('venue_room', r.was); if (e4) throw e4; }
+  } catch (e) { S.ct = data; return msg('cMsg', 'Saved, but not everything under it: ' + e.message); }
+  const back = contactOf(S.ctBack); $('cModal').classList.add('hidden'); toast(editing ? 'Contact saved' : 'Contact added');
+  if (ctDone) ctDone(data); else { await load(); if (back) openContact(contactOf(back.id)); }
 };
 $('cDel').onclick = async () => {
   if (!S.ct || !confirm(`Delete ${S.ct.display_name}? Their bookings stay; they're just unlinked.`)) return;
   const id = S.ct.id;
   const { error } = await sb.from('dj_contacts').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) return msg('cMsg', error.message);
-  await sb.from('dj_bookings').update({ contact_id: null }).eq('contact_id', id);
+  // The gigs stay. If a company goes, the person who booked you there takes its place; its people stay as contacts.
+  for (const b of S.bookings.filter((x) => x.contact_id === id && x.booker_person_id)) await sb.from('dj_bookings').update({ contact_id: b.booker_person_id, booker_person_id: null }).eq('id', b.id);
+  for (const k of ['contact_id', 'booker_person_id', 'venue_contact_id', 'client_contact_id']) await sb.from('dj_bookings').update({ [k]: null }).eq(k, id);
+  await sb.from('dj_contacts').update({ org_id: null }).eq('org_id', id);
   $('cModal').classList.add('hidden'); await load();
 };
-$('cBook').onclick = () => { const c = S.ct; $('cModal').classList.add('hidden'); openModal(null, c.kind === 'venue' ? { venue_contact_id: c.id } : { contact_id: c.id }); };
+$('cBook').onclick = () => { const c = S.ct; $('cModal').classList.add('hidden'); openModal(null, c.kind === 'venue' ? { venue_contact_id: c.id, contact_id: c.id } : { contact_id: c.id }); };
 $('ctNew').onclick = () => openContact(null);
 $('ctSearch').addEventListener('input', () => renderContacts()); $('ctRole').onchange = () => renderContacts(); $('ctKind').onchange = () => renderContacts(); $('ctSort').onchange = () => renderContacts();
 function renderContacts() {
+  const n = tidyCount(); if (!n && !S.tidy?.busy) S.ctView = 'list';
+  $('ctSeg').innerHTML = `<button data-ctv="list" class="${S.ctView !== 'tidy' ? 'on' : ''}">Contacts<span class="c">${S.contacts.length}</span></button>${n ? `<button data-ctv="tidy" class="${S.ctView === 'tidy' ? 'on' : ''}">🧹 To tidy<span class="c">${n}</span></button>` : ''}`;
+  const tidy = S.ctView === 'tidy'; $('ctTidy').classList.toggle('hidden', !tidy); $('ctBar').classList.toggle('hidden', tidy); $('ctList').classList.toggle('hidden', tidy);
+  if (tidy) return renderTidy();
   const role = $('ctRole').value, kind = $('ctKind').value;
   const list = D.searchContacts(S.contacts, $('ctSearch').value).filter((c) => (!role || (c.roles || []).includes(role)) && (!kind || c.kind === kind));
   // Default: who you're busiest with - open bookings first, then all bookings, then most recent.
@@ -1954,12 +2195,89 @@ function renderContacts() {
   $('ctList').innerHTML = `<div class="list">${list.map((c) => {
     const bk = bookingsOf(c.id), got = bk.reduce((t, b) => t + paid(b), 0), open = st[c.id]?.open || 0;
     const last = bk.map((b) => b.event_date).filter(Boolean).sort().pop();
-    return `<div class="item" data-contact="${c.id}"><div class="datebox" style="font-size:1.3rem">${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</div>
+    return `<div class="item" data-contact="${c.id}"><div class="datebox" style="font-size:1.3rem">${KIND_ICON[c.kind] || '👤'}</div>
       <div><div class="t">${esc(c.display_name)}${c.company && c.kind === 'person' ? `<span class="muted" style="font-weight:400"> · ${esc(c.company)}</span>` : ''}</div>
-      <div class="s">${(c.roles || []).map((r) => `<span class="pill">${esc(r)}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id || c.cw_venue_id ? ' <span class="pill mint">from Come With</span>' : ''} ${esc([c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div></div>
+      <div class="s">${(c.roles || []).map((r) => `<span class="pill">${esc(r)}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id || c.cw_venue_id ? ' <span class="pill mint">from Come With</span>' : ''} ${c.venue_type ? `<span class="pill">${esc(D.venueTypeLabel(c.venue_type))}</span> ` : ''}${esc([D.functionLabel(c.contact_function), c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div>
+      ${c.kind !== 'person' && (peopleAt(c.id).length || c.rooms?.length) ? `<div class="s">${esc([peopleAt(c.id).length ? 'People: ' + peopleAt(c.id).map((p) => p.display_name).join(', ') : '', c.rooms?.length ? 'Stages: ' + c.rooms.join(', ') : ''].filter(Boolean).join(' · '))}</div>` : ''}</div>
       <div class="r">${open ? `<span class="pill req">${open} open</span> ` : ''}${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) : ''}${last ? `<br>last ${esc(fmtShort(last))}` : ''}</div></div>`;
   }).join('') || '<div class="muted" style="padding:12px">Nobody matches.</div>'}</div>`;
 }
+
+// ---- "To tidy": gigs whose venue or booker is only text, and what else needs the artist's eye. Nothing changes until a
+// button is pressed; names link by the import's rules (same email / phone / exact name / a known stage), the rest are asked.
+const tidyKeep = { get: () => { try { return new Set(JSON.parse(localStorage.getItem('dj-tidy-text') || '[]')); } catch { return new Set(); } }, add: (ks) => localStorage.setItem('dj-tidy-text', JSON.stringify([...tidyKeep.get(), ...ks])) };
+function tidyData() {
+  S.tidy ||= { pick: {}, dir: {}, rest: { people: 'new', orgs: 'new', venues: 'new' }, zero: new Set(), clear: true };
+  const t = D.tidyLists(S.bookings, S.contacts);
+  const rows = t.unlinked.sort((a, b) => String(a.event_date).localeCompare(String(b.event_date)) || a.id.localeCompare(b.id)).map((b) => ({ id: b.id, booking: { event_name: b.event_name, city: b.city, venue_name: b.venue_contact_id ? null : b.venue_name, venue_room: b.venue_room,
+    ...(b.contact_id ? {} : { promoter_name: b.promoter_name, promoter_company: b.promoter_company, promoter_email: b.promoter_email, promoter_phone: b.promoter_phone }) } }));
+  const links = matchImport(rows, S.tidy), keep = tidyKeep.get();
+  for (const k of ['venues', 'orgs', 'people']) links[k] = links[k].filter((x) => !keep.has(x.mk));
+  return { t, rows, links };
+}
+function tidyCount() { const { t, links } = tidyData(); return links.venues.length + links.orgs.length + links.people.length + t.freeNoReason.length + t.longSets.length + t.personInCompany.length + t.loosePeople.length; }
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-tidygo]')) { S.ctView = 'tidy'; go('contacts'); return; }
+  const v = e.target.closest('[data-ctv]'); if (v) { S.ctView = v.dataset.ctv; renderContacts(); }
+});
+function renderTidy() {
+  const { t, rows, links } = tidyData(), z = S.tidy.zero; S.tidyNow = { t, rows, links };
+  const live = [...links.venues, ...links.orgs, ...links.people], gigs = new Set(live.filter((x) => x.choice !== 'none').flatMap((x) => x.rows)).size, textOnly = live.filter((x) => x.choice === 'none' && x.picked).length;
+  let h = '';
+  if (live.length) h += `<div class="card" style="margin-bottom:14px"><h2>Link your gigs to your contacts</h2><p class="small muted" style="margin:-4px 0 6px">These gigs only have a typed name. Linking them gives you one contact per venue and company, with every gig under it. Sure matches are already picked; anything marked <b style="color:var(--amber)">check</b> is left alone until you choose.</p>
+    ${matchHtml(links, S.tidy)}<div class="row" style="margin-top:12px"><button class="btn pri" id="tdLink" ${gigs || textOnly ? '' : 'disabled'}>${gigs ? `Link ${plural(gigs, 'gig')}` : textOnly ? 'Leave those as text' : 'Pick something first'}</button><span id="tdMsg"></span></div></div>`;
+  const zs = t.freeNoReason.slice().sort((a, b) => who(a).localeCompare(who(b)) || String(b.event_date).localeCompare(String(a.event_date))); for (const id of [...z]) if (!zs.some((b) => b.id === id)) z.delete(id);
+  if (zs.length) h += `<div class="card" style="margin-bottom:14px"><h2>Played for $0: free, or is the pay missing?</h2><p class="small muted" style="margin:-4px 0 6px">Tick the gigs that go together, then say which. Comps never count against your pay per hour.</p>
+    <label class="trow small"><input type="checkbox" data-zall ${z.size === zs.length ? 'checked' : ''} style="width:auto"> <b>All ${zs.length}</b></label><div style="max-height:340px;overflow:auto">${zs.map((b) => `<label class="trow" style="cursor:pointer"><input type="checkbox" data-z="${b.id}" ${z.has(b.id) ? 'checked' : ''} style="width:auto"><span class="g">${esc(title(b))} <span class="small muted">· ${esc([fmtShort(b.event_date), whoLine(b)].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn pri sm" data-zgo="comp" ${z.size ? '' : 'disabled'}>Mark ${z.size || ''} as comp</button><button class="btn sm" data-zgo="missing" ${z.size ? '' : 'disabled'}>Pay is missing: clear the $0</button></div></div>`;
+  if (t.longSets.length) h += `<div class="card" style="margin-bottom:14px"><h2>Are these set times right?</h2>${t.longSets.map((b) => `<div class="trow"><span class="g">${esc(title(b))} <span class="small muted">· ${esc(fmtShort(b.event_date))} · ${fmtT(b.set_start)} to ${fmtT(b.set_end)} is ${D.clockHours(b)} hours</span></span><button class="btn sm" data-open2="${b.id}">Fix the times</button><button class="btn ghost sm" data-hoursok="${b.id}">That's right</button></div>`).join('')}</div>`;
+  if (t.personInCompany.length || t.loosePeople.length) h += `<div class="card" style="margin-bottom:14px"><h2>People and where they work</h2>${t.personInCompany.map((c) => `<div class="trow"><span class="g">${KIND_ICON[c.kind]} <b>${esc(c.display_name)}</b> <span class="small muted">has “${esc(c.company)}” typed as its company</span></span><button class="btn sm" data-asperson="${c.id}">Add ${esc(c.company)} as a person there</button><button class="btn ghost sm" data-contact="${c.id}">Open</button></div>`).join('')}
+    ${t.loosePeople.map((c) => { S.ctOrg = null; const o = orgNamed(c.company); return `<div class="trow"><span class="g">👤 <b>${esc(c.display_name)}</b> <span class="small muted">works at “${esc(c.company)}”</span></span><button class="btn sm" data-toorg="${c.id}">${o ? `Link to ${esc(o.display_name)}` : `Add ${esc(c.company)} as a company`}</button></div>`; }).join('')}</div>`;
+  $('ctTidy').innerHTML = h;
+  bindMatch($('ctTidy'), S.tidy, renderContacts); lookupVenues(links.venues, S.tidy, () => { if (S.tab === 'contacts') renderContacts(); });
+  if ($('tdLink')) $('tdLink').onclick = tidyLink;
+}
+async function tidyLink() {
+  const { rows, links } = S.tidyNow; $('tdLink').disabled = true; S.tidy.busy = true; let n = 0;
+  try {
+    const { by, made } = await resolveImportContacts(links, S.tidy);
+    const todo = rows.map((r, i) => {
+      const l = by[i], b = S.bookings.find((x) => x.id === r.id); if (!l || !b) return null; const p = {};
+      const full = D.linkBooking(b, l.person, l.venue, { org: l.org, room: l.venue ? l.room : undefined });
+      if (l.venue && !b.venue_contact_id) for (const k of ['venue_contact_id', 'venue_room', 'venue_name', 'city']) p[k] = full[k];
+      else if (l.clear && !b.venue_contact_id) p.venue_name = null;
+      if ((l.org || l.person) && !b.contact_id) for (const k of ['contact_id', 'booker_person_id', 'promoter_name', 'promoter_company', 'promoter_email', 'promoter_phone']) p[k] = full[k];
+      return Object.keys(p).length ? [b.id, p] : null;
+    }).filter(Boolean);
+    for (let i = 0; i < todo.length; i += 8) for (const { error } of await Promise.all(todo.slice(i, i + 8).map(([id, p]) => sb.from('dj_bookings').update(p).eq('id', id)))) { if (error) throw error; n++; }
+    tidyKeep.add([...links.venues, ...links.orgs, ...links.people].filter((x) => x.choice === 'none' && x.picked).map((x) => x.mk));
+    S.tidy.pick = {}; toast(`Linked ${plural(n, 'gig')}${made ? ` and added ${plural(made, 'contact')}` : ''}`);
+  } catch (e) { toast(`Stopped after ${n}: ${e.message}. Press it again to carry on.`, true); }
+  S.tidy.busy = false; await load();
+}
+$('ctTidy').addEventListener('change', (e) => {
+  const z = S.tidy.zero, d = e.target.dataset; if (d.z) e.target.checked ? z.add(d.z) : z.delete(d.z); else if (d.zall != null) { z.clear(); if (e.target.checked) S.tidyNow.t.freeNoReason.forEach((b) => z.add(b.id)); } else return;
+  const y = document.querySelector('#ctTidy [style*="overflow:auto"]')?.scrollTop, w = window.scrollY; renderContacts(); const box = document.querySelector('#ctTidy [style*="overflow:auto"]'); if (box) box.scrollTop = y; window.scrollTo(0, w);
+});
+$('ctTidy').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button'); if (!btn) return; const d = btn.dataset; let q;
+  if (d.open2) return openModal(S.bookings.find((b) => b.id === d.open2));
+  if (d.zgo) {
+    const ids = [...S.tidy.zero]; let p = { fee: null };
+    if (d.zgo === 'comp') { const mine = ids.every((id) => isMine(contactOf(S.bookings.find((b) => b.id === id)?.contact_id))), r = await askReason('nofee', `Comp: ${plural(ids.length, 'gig')}`, mine ? 'own_event' : ''); if (!r) return; p = { no_fee: true, fee: 0, no_fee_reason: r.code, no_fee_note: r.note, pay_type: null, pay_percent: null }; }
+    q = sb.from('dj_bookings').update(p).in('id', ids);
+  } else if (d.hoursok) q = sb.from('dj_bookings').update({ set_hours: D.clockHours(S.bookings.find((b) => b.id === d.hoursok)) }).eq('id', d.hoursok);
+  else if (d.asperson) {
+    const c = contactOf(d.asperson); const { error } = await sb.from('dj_contacts').insert({ kind: 'person', display_name: c.company, org_id: c.id, roles: ['promoter'] }); if (error) return toast(error.message, true);
+    q = sb.from('dj_contacts').update({ company: null }).eq('id', c.id);
+  } else if (d.toorg) {
+    const c = contactOf(d.toorg); S.ctOrg = null; let o = orgNamed(c.company);
+    if (!o) { const { data, error } = await sb.from('dj_contacts').insert({ kind: 'company', display_name: c.company, roles: ['promoter'] }).select().single(); if (error) return toast(error.message, true); o = data; S.contacts.push(o); }
+    q = sb.from('dj_contacts').update({ org_id: o.id }).eq('id', c.id);
+  } else return;
+  btn.disabled = true; const { error } = await q; if (error) { btn.disabled = false; return toast(error.message, true); }
+  toast('Done'); await load();
+});
 
 // ------------------------------------------------------------------ invoice editor
 let invPick = null;
@@ -1970,7 +2288,7 @@ function openInvoice(inv, booking) {
   const desc = b ? `${D.engagementLabel(b.engagement || 'dj_set')} — ${[b.event_name, b.venue_name].filter(Boolean).join(' @ ')}` : '';
   S.inv = inv ? { ...inv, lines: (inv.lines || []).map((l) => ({ ...l })) } : {
     status: 'draft', issue_date: today, due_date: addDaysISO(today, days), booking_id: b?.id || null, contact_id: c?.id || null,
-    bill_to_name: c ? (c.kind === 'person' && c.company ? c.company : c.display_name) : (b?.promoter_company || b?.promoter_name || ''), bill_to_email: c?.email || b?.promoter_email || '',
+    bill_to_name: c ? (c.kind === 'person' && c.company ? c.company : c.display_name) : (b?.promoter_company || b?.promoter_name || ''), bill_to_email: c?.email || (c && c.id !== b?.contact_id ? '' : b?.promoter_email) || '',
     event_name: b?.event_name || b?.venue_name || '', event_date: b?.event_date || null,
     lines: [{ description: desc || 'DJ set', detail: b?.set_start ? `${fmtT(b.set_start)}${b.set_end ? '–' + fmtT(b.set_end) : ''}` : '', qty: 1, unit_price: b?.fee != null ? Number(b.fee) : '' }],
   };
@@ -2270,7 +2588,7 @@ $('impFile').onchange = async () => {
 $('impRead').onclick = () => startImport(D.parseDelimited($('impPaste').value), 'pasted rows');
 function startImport(rows, src) {
   if (rows.length < 2) { $('impSrc').textContent = 'Need a header row and at least one booking.'; $('impMapWrap').classList.add('hidden'); return; }
-  S.imp = { rows, map: D.guessMapping(rows[0]), pick: {}, dir: {}, rest: { people: 'new', venues: 'new' } };
+  S.imp = { rows, map: D.guessMapping(rows[0]), pick: {}, dir: {}, rest: { people: 'new', orgs: 'new', venues: 'new' }, upd: true };
   $('impSrc').textContent = `${src}: ${plural(rows.length - 1, 'row')}`;
   const opts = (sel) => `<option value="-1">— not in my sheet —</option>` + rows[0].map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('');
   $('impMap').innerHTML = D.FIELDS.map((f) => `<label class="f">${f.label}<select data-map="${f.key}">${opts(S.imp.map[f.key])}</select></label>`).join('');
@@ -2279,109 +2597,183 @@ function startImport(rows, src) {
 }
 function preview() {
   const refs = new Set((S.allBookings || []).map((b) => b.external_ref).filter(Boolean));
-  const r = D.buildImport(S.imp.rows, S.imp.map, { today: todayISO(), existingRefs: refs });
+  const r = D.buildImport(S.imp.rows, S.imp.map, { today: todayISO(), existingRefs: refs, existing: S.allBookings || [], payments: S.payments });
   S.imp.result = r;
   const pays = r.ready.filter((x) => x.paidAmount).length;
-  const links = matchImport(r.ready);
+  // a venue's type is only news when that venue has none
+  for (const x of r.duplicates) if (x.fill?.venueType && contactOf(x.stored.venue_contact_id)?.venue_type) { delete x.fill.venueType; if (!Object.keys(x.fill).length) delete x.fill; }
+  const links = S.imp.links = matchImport(r.ready, S.imp), fills = S.imp.fills = r.duplicates.filter((x) => x.fill), upd = S.imp.upd ? fills.length : 0;
   let h = `<p><b>${r.ready.length}</b> ready to import${pays ? ` (${pays} with a payment)` : ''} · <b>${r.held.length}</b> held · <b>${r.duplicates.length}</b> already in / repeated</p>`;
   if (S.imp.map.event_date < 0) h += '<p class="err">Pick which column holds the date.</p>';
   if (r.ready.length) h += `<div style="max-height:320px;overflow:auto;margin:8px 0">${table(r.ready.slice(0, 200).map((x, i) => ({ ...x.booking, id: 'p' + i })), true).replace(/class="click" data-open="[^"]*"/g, '')}</div>${r.ready.length > 200 ? `<p class="muted small">…and ${r.ready.length - 200} more</p>` : ''}`;
   if (r.held.length) h += `<details style="margin:8px 0"><summary class="small" style="color:var(--amber);cursor:pointer">${r.held.length} held — not imported (fix in your sheet and re-import, or add by hand)</summary><table><tbody>${r.held.map((x) => `<tr><td class="muted">row ${x.line}</td><td>${esc(x.reason)}</td><td class="muted small">${esc(x.values.join(' · ').slice(0, 120))}</td></tr>`).join('')}</tbody></table></details>`;
-  h += matchHtml(links);
-  h += `<div class="row" style="margin-top:14px"><button class="btn pri" id="impGo" ${r.ready.length && S.imp.map.event_date >= 0 ? '' : 'disabled'}>Import ${plural(r.ready.length, 'booking')}</button><span id="impMsg"></span></div>`;
+  if (fills.length) h += `<div class="sec"><label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="impUpd" ${S.imp.upd ? 'checked' : ''} style="width:auto"> <b>Fill in ${plural(fills.length, 'gig')} you already have</b></label><p class="small muted" style="margin:4px 0 6px">Your sheet knows things these gigs are missing. Only blanks are filled: nothing you've typed is changed.</p>
+    <div style="max-height:240px;overflow:auto">${fills.slice(0, 200).map((x) => `<div class="trow"><span class="g"><b>${esc(title(x.stored))}</b> <span class="small muted">· ${esc(fmtShort(x.stored.event_date))}</span><div class="small muted">${esc(fillText(x))}</div></span></div>`).join('')}</div></div>`;
+  h += r.ready.length ? matchHtml(links, S.imp) : '';
+  h += `<div class="row" style="margin-top:14px"><button class="btn pri" id="impGo" ${(r.ready.length || upd) && S.imp.map.event_date >= 0 ? '' : 'disabled'}>${r.ready.length || !upd ? `Import ${plural(r.ready.length, 'booking')}${upd ? ` and fill in ${upd}` : ''}` : `Fill in ${plural(upd, 'gig')}`}</button><span id="impMsg"></span></div>`;
   $('impPreview').innerHTML = h; $('impGo').onclick = runImport;
-  $('impPreview').querySelectorAll('[data-mk]').forEach((el) => el.onchange = () => { S.imp.pick[el.dataset.mk] = el.value; preview(); });
-  $('impPreview').querySelectorAll('[data-rest]').forEach((el) => el.onchange = () => { S.imp.rest[el.dataset.rest] = el.value; preview(); });
-  $('impPreview').querySelectorAll('details[data-md]').forEach((el) => el.ontoggle = () => { S.imp.open = { ...S.imp.open, [el.dataset.md]: el.open }; });
-  lookupVenues(links.venues);
+  if ($('impUpd')) $('impUpd').onchange = () => { S.imp.upd = $('impUpd').checked; preview(); };
+  bindMatch($('impPreview'), S.imp, preview); const imp = S.imp;
+  lookupVenues(links.venues, imp, () => { if (S.imp === imp && !imp.busy) preview(); });
 }
+function bindMatch(el, cx, redraw) {
+  el.querySelectorAll('[data-mk]').forEach((s) => s.onchange = () => { cx.pick[s.dataset.mk] = s.value; redraw(); });
+  el.querySelectorAll('[data-rest]').forEach((s) => s.onchange = () => { cx.rest[s.dataset.rest] = s.value; redraw(); });
+  el.querySelectorAll('details[data-md]').forEach((d) => d.ontoggle = () => { cx.open = { ...cx.open, [d.dataset.md]: d.open }; });
+}
+// What filling in a gig would add, in the history's own words.
+const fillText = (x) => [D.describeActivity({ entity: 'booking', action: 'updated', changes: Object.fromEntries(Object.entries(x.fill.booking || {}).map(([k, v]) => [k, [x.stored[k] ?? null, v]])) }).replace(/^Booking: ?/, ''),
+  x.fill.payment && `payment date: ${fmtShort(x.stored.event_date)} → ${fmtShort(x.fill.payment.paid_on)}`, x.fill.newPayment && `payment: ${D.fmtMoney(x.fill.newPayment.amount)} on ${fmtShort(x.fill.newPayment.paid_on)}`, x.fill.venueType && `venue type: ${D.venueTypeLabel(x.fill.venueType)}`].filter((s) => s && s !== 'updated').join('; ');
 // Who and where, matched to the artist's contacts. The rules are D.matchPerson / D.matchVenue: only the same email,
 // phone or exact name links by itself; a similar name waits for a pick. A pick (S.imp.pick) always beats the rules.
-// choice: 'c:<contact id>' | 'dir' (add from the venue list) | 'new' | 'none' (leave as text)
-function matchImport(ready) {
-  const g = D.importParties(ready), out = { people: [], venues: [] };
-  for (const kind of ['people', 'venues']) for (const x of g[kind]) {
+// choice: 'c:<contact id>' | 'dir' (add from the venue list) | 'new' | 's:<mk>' (same as another line here) | 'none' (leave as
+// text) | 'clear' (To tidy only: it was never a venue). cx = S.imp or S.tidy: { pick, dir, rest, open }.
+const chosenName = (x) => x.choice.startsWith('c:') ? contactOf(x.choice.slice(2))?.display_name : x.choice === 'dir' ? x.dir?.display_name : x.name;
+function matchImport(rows, cx) {
+  const g = D.importParties(rows), out = { venues: [], orgs: [], people: [] }, N = D.normName;
+  for (const kind of ['venues', 'orgs', 'people']) for (const x of g[kind]) {
     const mk = kind + '|' + x.key;
-    const m = kind === 'people' ? D.matchPerson(x, S.contacts) : D.matchVenue(x, S.contacts, S.imp.dir[x.name] || null);
-    const auto = m.id ? 'c:' + m.id : m.dir ? 'dir' : m.suggest.length || m.dirMaybe ? 'none' : S.imp.rest[kind];
-    let choice = S.imp.pick[mk] || auto;
+    const m = kind === 'people' ? D.matchPerson(x, S.contacts) : kind === 'orgs' ? D.matchOrg(x, S.contacts) : D.matchVenue(x, S.contacts, cx.dir[x.name] || null, cx.dir);
+    let twin = null, near = null, asEvent = false;
+    if (!m.id && !m.dir && kind !== 'people') {
+      // The venue you played booked you: one contact, not a company and a venue with the same name.
+      if (kind === 'orgs') twin = out.venues.find((v) => !['none', 'clear'].includes(v.choice) && N(chosenName(v)) === N(x.name)) || null;
+      // Two spellings, or a stage and its venue, in the same sheet: asked, never assumed.
+      near = g[kind].find((y) => y !== x && N(y.name) !== N(x.name) && ((kind === 'venues' && D.roomIn(x.name, y.name)) || (D.similarity(x.name, y.name) >= 0.85 && (y.rows.length > x.rows.length || (y.rows.length === x.rows.length && g[kind].indexOf(y) < g[kind].indexOf(x)))))) || null;
+      asEvent = kind === 'venues' && x.rows.every((i) => N(rows[i].booking.event_name) === N(x.name));
+    }
+    const ask = !m.id && !m.dir && !twin && !!(m.suggest.length || m.dirMaybe || near || asEvent);
+    const auto = m.id ? 'c:' + m.id : m.dir ? 'dir' : twin ? 's:' + twin.mk : ask ? 'none' : cx.rest[kind];
+    let choice = cx.pick[mk] || auto;
     if (choice.startsWith('c:') && !contactOf(choice.slice(2))) choice = auto;
-    out[kind].push({ ...x, mk, m, dir: m.dir || m.dirMaybe || null, choice, picked: !!S.imp.pick[mk], check: !S.imp.pick[mk] && !m.id && !m.dir && !!(m.suggest.length || m.dirMaybe) });
+    if (choice === 'dir' && !(m.dir || m.dirMaybe)) choice = auto;
+    out[kind].push({ ...x, mk, m, auto, dir: m.dir || m.dirMaybe || null, choice, picked: !!cx.pick[mk], check: !cx.pick[mk] && ask, twin: twin?.mk || null, near: near ? kind + '|' + near.key : null, asEvent, canClear: !!cx.clear && kind === 'venues' && x.rows.every((i) => rows[i].booking.event_name) });
   }
-  S.imp.links = out; return out;
+  return out;
 }
-// One call for every venue name in the sheet (exact name or a known alias; never a guess). Failure = no list, said once.
-async function lookupVenues(venues) {
-  const imp = S.imp, ask = [...new Set(venues.map((v) => v.name))].filter((n) => !(n in imp.dir)); if (!ask.length) return;
-  ask.forEach((n) => { imp.dir[n] = null; });
+// The stage this line means, given what it is linked to. The spelling already on the venue wins ("Zone 1" -> "Zone One").
+function roomFor(x, base, rooms) {
+  const r = (x.choice === x.auto && x.m.room) || x.room || (base ? D.roomIn(x.name, base) : null);
+  return r ? D.knownRoom(rooms, r) || r : null;
+}
+// One call for every venue name in the sheet, and for what is left of it without a trailing stage (exact name or a known
+// alias; never a guess). Failure = no list, said once.
+async function lookupVenues(venues, cx, redraw) {
+  const ask = [...new Set(venues.flatMap((v) => D.venueAsks(v.name)))].filter((n) => !(n in cx.dir)); if (!ask.length) return;
+  ask.forEach((n) => { cx.dir[n] = null; });
   for (let i = 0; i < ask.length; i += 500) {
     const { data, error } = await sb.rpc('dj_public_venues', { p_names: ask.slice(i, i + 500) });
     if (error) { toast('Could not check the venue list: ' + error.message, true); break; }
-    for (const r of data || []) imp.dir[r.asked] = r;
+    for (const r of data || []) cx.dir[r.asked] = r;
   }
-  if (S.imp === imp && !imp.busy && ask.some((n) => imp.dir[n])) preview();
+  if (!cx.busy && ask.some((n) => cx.dir[n])) redraw();
 }
-function matchHtml(links) {
+function matchHtml(links, cx) {
+  const lineOf = (mk) => [...links.venues, ...links.orgs].find((y) => y.mk === mk);
   const sec = (kind, label, one) => {
     const L = links[kind]; if (!L.length) return '';
-    const n = (f) => L.filter(f).length, linked = n((x) => x.choice.startsWith('c:')), dir = n((x) => x.choice === 'dir'), fresh = n((x) => x.choice === 'new'), chk = n((x) => x.check), text = n((x) => x.choice === 'none') - chk;
-    const sum = [linked && `${linked} matched to your contacts`, dir && `${dir} added from the venue list`, fresh && `${fresh} new`, chk && `<b style="color:var(--amber)">${chk} to check</b>`, text && `${text} left as text`].filter(Boolean).join(' · ');
+    const n = (f) => L.filter(f).length, linked = n((x) => x.choice.startsWith('c:')), dir = n((x) => x.choice === 'dir'), fresh = n((x) => x.choice === 'new'), same = n((x) => x.choice.startsWith('s:')), chk = n((x) => x.check), text = n((x) => x.choice === 'none') - chk, gone = n((x) => x.choice === 'clear');
+    const sum = [linked && `${linked} matched to your contacts`, dir && `${dir} added from the venue list`, fresh && `${fresh} new`, same && `${same} same as another`, chk && `<b style="color:var(--amber)">${chk} to check</b>`, text && `${text} left as text`, gone && `${gone} cleared`].filter(Boolean).join(' · ');
+    const fits = (c) => kind === 'venues' ? c.kind === 'venue' : kind === 'orgs' ? c.kind !== 'person' : c.kind === 'person';
     const rows = L.slice().sort((a, b) => b.check - a.check).map((x) => {
-      const others = S.contacts.filter((c) => !x.m.suggest?.includes(c.id) && c.id !== x.m.id && (kind === 'venues') === (c.kind === 'venue')).sort((a, b) => a.display_name.localeCompare(b.display_name));
+      const others = S.contacts.filter((c) => !x.m.suggest?.includes(c.id) && c.id !== x.m.id && fits(c)).sort((a, b) => a.display_name.localeCompare(b.display_name));
       const o = (v, t) => `<option value="${esc(v)}" ${x.choice === v ? 'selected' : ''}>${esc(t)}</option>`;
       const co = (c) => o('c:' + c.id, [c.display_name, c.kind === 'person' ? c.company : c.city, c.email].filter(Boolean).join(' · '));
-      const sug = [x.m.id, ...(x.m.suggest || [])].filter(Boolean).map(contactOf).filter(Boolean);
-      const pill = x.check ? '<span class="pill eng">similar: pick one</span>' : x.picked ? '<span class="pill">you picked</span>' : x.m.id ? `<span class="pill pub">✓ ${esc(x.m.how)}</span>` : x.choice === 'dir' ? '<span class="pill mint">✓ venue list</span>' : x.choice === 'new' ? '<span class="pill req">new</span>' : '<span class="pill">text only</span>';
-      const line = kind === 'people' ? [x.name && x.company, x.email, x.phone].filter(Boolean).join(' · ') : x.city;
+      const sug = [x.m.id, ...(x.m.suggest || [])].filter(Boolean).map(contactOf).filter(Boolean), sames = [...new Set([x.twin, x.near])].filter(Boolean).map(lineOf).filter(Boolean);
+      const pill = x.check ? `<span class="pill eng">${sug.length || x.dir || sames.length ? 'check: similar' : 'check: a venue?'}</span>` : x.picked ? '<span class="pill">you picked</span>' : x.m.id ? `<span class="pill pub">✓ ${esc(x.m.how)}</span>` : x.choice === 'dir' ? '<span class="pill mint">✓ venue list</span>' : x.choice.startsWith('s:') ? '<span class="pill pub">✓ your venue</span>' : x.choice === 'new' ? '<span class="pill req">new</span>' : '<span class="pill">text only</span>';
+      const tgt = x.choice.startsWith('s:') ? lineOf(x.choice.slice(2)) : null, tc = x.choice.startsWith('c:') ? contactOf(x.choice.slice(2)) : null;
+      const room = kind === 'venues' && !['none', 'clear'].includes(x.choice) ? roomFor(x, tgt ? chosenName(tgt) : chosenName(x), tc?.rooms || x.dir?.rooms) : null;
+      const line = [kind === 'people' ? [x.name && x.company, x.email, x.phone].filter(Boolean).join(' · ') : x.city, room && `stage: ${room}`].filter(Boolean).join(' · ');
       return `<div class="mrow"><div><b>${esc(x.name || x.company || x.email || x.phone)}</b> <span class="muted small">${plural(x.rows.length, 'gig')}</span><div class="small muted">${esc(line || '')}</div></div><div>${pill}</div>
-        <div><select data-mk="${esc(x.mk)}" aria-label="Match ${esc(x.name || x.company || '')}">${sug.length ? `<optgroup label="${x.m.id ? 'Matched' : 'Similar'}">${sug.map(co).join('')}</optgroup>` : ''}${x.dir ? o('dir', `＋ Add from the venue list: ${[x.dir.display_name, x.dir.address || x.dir.city].filter(Boolean).join(', ')}`) : ''}${o('new', `＋ Add as a new ${one}`)}${o('none', 'Leave as text, no link')}${others.length ? `<optgroup label="Your ${kind === 'venues' ? 'venues' : 'contacts'}">${others.map(co).join('')}</optgroup>` : ''}</select></div></div>`;
+        <div><select data-mk="${esc(x.mk)}" aria-label="Match ${esc(x.name || x.company || '')}">${sug.length ? `<optgroup label="${x.m.id ? 'Matched' : 'Similar'}">${sug.map(co).join('')}</optgroup>` : ''}${sames.map((y) => o('s:' + y.mk, `Same as “${chosenName(y)}” above`)).join('')}${x.dir ? o('dir', `＋ Add from the venue list: ${[x.dir.display_name, x.dir.address || x.dir.city].filter(Boolean).join(', ')}`) : ''}${o('new', `＋ Add as a new ${one}`)}${o('none', 'Leave as text, no link')}${x.canClear ? o('clear', 'Not a venue: clear it from these gigs') : ''}${others.length ? `<optgroup label="Your ${kind === 'venues' ? 'venues' : kind === 'orgs' ? 'companies and venues' : 'people'}">${others.map(co).join('')}</optgroup>` : ''}</select></div></div>`;
     }).join('');
-    const open = S.imp.open?.[kind] ?? (chk > 0 || L.length <= 8);
+    const open = cx.open?.[kind] ?? (chk > 0 || L.length <= 8);
     return `<details data-md="${kind}" ${open ? 'open' : ''} style="margin:12px 0"><summary style="cursor:pointer"><b>${label}</b> <span class="small muted">${sum}</span></summary>
-      <div class="row small muted" style="margin:8px 0 2px">No match at all: <select data-rest="${kind}" style="width:auto"><option value="new" ${S.imp.rest[kind] === 'new' ? 'selected' : ''}>add as a new ${one}</option><option value="none" ${S.imp.rest[kind] === 'none' ? 'selected' : ''}>leave as text</option></select></div>${rows}</details>`;
+      <div class="row small muted" style="margin:8px 0 2px">No match at all: <select data-rest="${kind}" style="width:auto"><option value="new" ${cx.rest[kind] === 'new' ? 'selected' : ''}>add as a new ${one}</option><option value="none" ${cx.rest[kind] === 'none' ? 'selected' : ''}>leave as text</option></select></div>${rows}</details>`;
   };
-  const h = sec('people', 'Who booked you', 'contact') + sec('venues', 'Venues', 'venue');
-  return h ? `<div class="sec"><h2>Match to your contacts</h2>${h}</div>` : '';
+  const h = sec('venues', 'Venues', 'venue') + sec('orgs', 'Companies, collectives and venues that booked you', 'company / collective') + sec('people', 'People who booked you', 'person');
+  return !h ? '' : cx === S.tidy ? h : `<div class="sec"><h2>Match to your contacts</h2>${h}</div>`;
 }
-// Creates the new contacts, then returns row index -> { person, venue }. Each group is pinned to its contact as soon
-// as it exists, so a re-run after a failure links to it instead of adding it twice.
-async function resolveImportContacts(links) {
+// Creates the new contacts, then returns row index -> { venue, room, org, person, clear }. Venues first, then companies
+// (which may BE one of those venues), then people (who work at them). Each line is pinned to its contact as soon as it
+// exists, so a re-run after a failure links to it instead of adding it twice; one place in the sheet makes one contact.
+async function resolveImportContacts(links, cx) {
   const by = {}; let made = 0;
-  for (const kind of ['people', 'venues']) {
-    const add = links[kind].filter((x) => x.choice === 'new' || x.choice === 'dir');
-    for (let i = 0; i < add.length; i += 100) {
-      const part = add.slice(i, i + 100).map((x) => ({ x, id: crypto.randomUUID() }));
-      const { data, error } = await sb.from('dj_contacts').insert(part.map(({ x, id }) => ({ id, email: null, phone: null, company: null, address: null, city: null, website: null, instagram: null, notes: null, cw_venue_id: null,
-        ...(x.choice === 'dir' ? D.venueContact(x.dir) : kind === 'people' ? D.personContact(x) : { kind: 'venue', display_name: x.name, city: x.city || null, roles: ['venue'] }) }))).select();
+  const hit = (x, d = 0) => !x || d > 5 ? null : x.choice.startsWith('c:') ? contactOf(x.choice.slice(2)) : x.choice.startsWith('s:') ? hit([...links.venues, ...links.orgs].find((y) => y.mk === x.choice.slice(2)), d + 1) : null;
+  const pin = (x, id) => { x.choice = cx.pick[x.mk] = 'c:' + id; };
+  for (const kind of ['venues', 'orgs', 'people']) {
+    const groups = [];
+    for (const x of links[kind].filter((y) => y.choice === 'new' || y.choice === 'dir')) {
+      const g = groups.find(({ x: y }) => x.choice === y.choice && (x.choice === 'dir' ? x.dir.id === y.dir.id : kind !== 'people' && D.normName(x.name) === D.normName(y.name) && D.cityOk(x.city, y.city)));
+      if (g) g.all.push(x); else groups.push({ x, all: [x], id: crypto.randomUUID() });
+    }
+    for (let i = 0; i < groups.length; i += 100) {
+      const part = groups.slice(i, i + 100);
+      const { data, error } = await sb.from('dj_contacts').insert(part.map(({ x, id, all }) => {
+        const org = kind === 'people' ? x.rows.map((r) => by[r]?.org).find(Boolean) : null, room = [];
+        if (kind === 'venues') for (const y of all) { const r = roomFor(y, chosenName(y), x.choice === 'dir' ? x.dir.rooms : room); if (r && !D.knownRoom(room, r)) room.push(r.slice(0, 80)); }
+        const v = x.choice === 'dir' ? D.venueContact(x.dir) : kind === 'people' ? { ...D.personContact(x), company: org ? null : x.company || null } : kind === 'orgs' ? D.orgContact(x) : { kind: 'venue', display_name: x.name, city: x.city || null, roles: ['venue'] };
+        return { id, email: null, phone: null, company: null, address: null, city: null, website: null, instagram: null, notes: null, cw_venue_id: null, ...v, org_id: org ? org.id : null,
+          venue_type: kind === 'venues' ? v.venue_type || all.map((y) => y.type).find(Boolean) || null : null, rooms: kind === 'venues' ? [...(v.rooms || []), ...room.filter((r) => !D.knownRoom(v.rooms, r))].slice(0, 40) : [] };
+      })).select();
       if (error) throw error;
       const got = new Map(data.map((c) => [c.id, c]));
-      for (const { x, id } of part) { S.contacts.push(got.get(id)); x.choice = S.imp.pick[x.mk] = 'c:' + id; made++; }
+      for (const g of part) { S.contacts.push(got.get(g.id)); made++; }
+      for (const g of part) for (const x of g.all) { const r = kind === 'venues' ? roomFor(x, chosenName(x), got.get(g.id).rooms) : null; pin(x, g.id); x.room = r; }
     }
-    for (const x of links[kind]) if (x.choice.startsWith('c:')) for (const i of x.rows) (by[i] ||= {})[kind === 'people' ? 'person' : 'venue'] = contactOf(x.choice.slice(2));
+    for (const x of links[kind]) {
+      if (x.choice === 'clear') { for (const i of x.rows) (by[i] ||= {}).clear = true; continue; }
+      const c = hit(x); if (!c) continue;
+      const room = kind === 'venues' ? roomFor(x, c.display_name, c.rooms) : null;
+      if (kind === 'venues') await fileOnVenue(c, { rooms: [room], type: x.type });
+      for (const i of x.rows) Object.assign(by[i] ||= {}, kind === 'venues' ? { venue: c, room } : kind === 'orgs' ? { org: c } : { person: c });
+    }
   }
+  for (const l of Object.values(by)) if (!l.org && l.person?.org_id) l.org = contactOf(l.person.org_id) || undefined;
   return { by, made };
 }
 async function runImport() {
+  if (await newerVersion()) return msg('impMsg', 'This page is out of date. Refresh it first, so your import uses the current version, then load the file again.');
   const r = S.imp.result; $('impGo').disabled = true;
-  let made = 0, payMade = 0, ctMade = 0; S.imp.busy = true;
+  let made = 0, payMade = 0, ctMade = 0, filled = 0; S.imp.busy = true;
   try {
-    const res = await resolveImportContacts(S.imp.links); ctMade = res.made;
-    r.ready.forEach((x, i) => { x.booking = D.linkBooking(x.booking, res.by[i]?.person, res.by[i]?.venue); });
+    const res = await resolveImportContacts(S.imp.links, S.imp); ctMade = res.made;
+    r.ready.forEach((x, i) => { const l = res.by[i] || {}; x.booking = D.linkBooking({ ...x.booking, venue_room: x.booking.venue_room?.slice(0, 80) || null }, l.person, l.venue, { org: l.org, room: l.venue ? l.room : undefined }); });
     for (let i = 0; i < r.ready.length; i += 100) {
       const chunk = r.ready.slice(i, i + 100);
-      const { data, error } = await sb.from('dj_bookings').insert(chunk.map((x) => ({ contact_id: null, venue_contact_id: null, set_start: null, set_end: null, ...x.booking }))).select('id, external_ref');
+      const { data, error } = await sb.from('dj_bookings').insert(chunk.map((x) => ({ contact_id: null, booker_person_id: null, venue_contact_id: null, set_start: null, set_end: null, ...x.booking }))).select('id, external_ref');
       if (error) throw error;
       made += data.length;
       const idOf = Object.fromEntries(data.map((d) => [d.external_ref, d.id]));
-      const payRows = chunk.filter((x) => x.paidAmount).map((x) => ({ booking_id: idOf[x.booking.external_ref], amount: x.paidAmount, paid_on: x.booking.event_date < todayISO() ? x.booking.event_date : todayISO(), kind: 'other', method: 'from import' }));
+      const payRows = chunk.filter((x) => x.paidAmount && !x.booking.no_fee).map((x) => ({ booking_id: idOf[x.booking.external_ref], amount: x.paidAmount, paid_on: x.paidOn || (x.booking.event_date < todayISO() ? x.booking.event_date : todayISO()), kind: 'other', method: 'from import' }));
       if (payRows.length) { const { error: pe } = await sb.from('dj_booking_payments').insert(payRows); if (pe) throw pe; payMade += payRows.length; }
     }
-    msg('impMsg', `Imported ${plural(made, 'booking')}${payMade ? ` and ${plural(payMade, 'payment')}` : ''}${ctMade ? `, and added ${plural(ctMade, 'contact')}` : ''}.`, true); toast('Import done');
+    if (S.imp.upd) for (const x of S.imp.fills) {
+      const f = x.fill, ok = async (q) => { const { error } = await q; if (error) throw error; };
+      if (f.booking) await ok(sb.from('dj_bookings').update(f.booking).eq('id', x.stored.id));
+      if (f.payment) await ok(sb.from('dj_booking_payments').update({ paid_on: f.payment.paid_on }).eq('id', f.payment.id));
+      if (f.newPayment) { await ok(sb.from('dj_booking_payments').insert({ booking_id: x.stored.id, ...f.newPayment, kind: 'other', method: 'from import' })); payMade++; }
+      if (f.venueType) await fileOnVenue(contactOf(x.stored.venue_contact_id), { type: f.venueType });
+      filled++;
+    }
+    msg('impMsg', `Imported ${plural(made, 'booking')}${payMade ? ` and ${plural(payMade, 'payment')}` : ''}${ctMade ? `, and added ${plural(ctMade, 'contact')}` : ''}${filled ? `. Filled in ${plural(filled, 'gig')} you already had` : ''}.`, true); toast('Import done');
   } catch (e) { msg('impMsg', `Stopped after ${made}: ${e.message}. Re-run the import; what's already in is skipped.`); }
   S.imp.busy = false;
   const said = $('impMsg').textContent, ok = $('impMsg').className === 'ok';
   await load(); preview(); msg('impMsg', said, ok);
 }
+
+// ------------------------------------------------------------------ an old tab says so
+// A tab left open keeps running the version it loaded (that is how an import once ran without contact matching). The
+// page and its rules file are asked for their fingerprint; a different one shows the refresh bar.
+const VER_FILES = [location.pathname, new URL('./assets/dj-bookings.js', location.href).pathname]; let verAt0 = null;
+async function pageVersion() {
+  try { const t = await Promise.all(VER_FILES.map(async (u) => { const r = await fetch(u, { method: 'HEAD', cache: 'no-store' }); return r.ok ? (r.headers.get('etag') || '').replace(/^W[/]/, '').replace(/-(ssl|df|gzip|br)(?=")/g, '') : ''; })); return t.every(Boolean) ? t.join('|') : null; } catch { return null; }
+}
+async function newerVersion() { const v = await pageVersion(); if (!v) return false; verAt0 ||= v; const old = v !== verAt0; $('stale').classList.toggle('hidden', !old); return old; }
+$('staleGo').onclick = () => location.reload();
+newerVersion(); setInterval(() => { if (!document.hidden) newerVersion(); }, 10 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) newerVersion(); });
 
 // ------------------------------------------------------------------ notes to Come With (295)
 // The dashboard's Notes, from the artist's side: same types, same table. A note can be edited or deleted until the

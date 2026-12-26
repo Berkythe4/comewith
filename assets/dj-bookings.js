@@ -111,17 +111,25 @@ export const FIELDS = [
   { key: 'event_date', label: 'Date', re: /^(date|day|gig date|event date|show date|when)$/ },
   { key: 'event_name', label: 'Event', re: /^(event|event name|party|show|gig|name|title)$/ },
   { key: 'venue_name', label: 'Venue', re: /^(venue|club|location|place|room)$/ },
+  { key: 'venue_room', label: 'Stage / room', re: /^(stage|stage ?\/ ?room|room ?\/ ?stage|venue stage|venue room|stage name)$/ },
+  { key: 'venue_type', label: 'Venue type (club, bar, DIY…)', re: /^(venue type|type of venue|venue kind)$/ },
   { key: 'city', label: 'City', re: /^(city|town|market)$/ },
-  { key: 'promoter_name', label: 'Promoter / contact', re: /^(promoter|contact|booker|booked by|client|host|promoter name|contact name)$/ },
-  { key: 'promoter_company', label: 'Company', re: /^(company|org|organisation|organization|collective|agency)$/ },
+  { key: 'promoter_name', label: 'Person who booked you', re: /^(promoter|contact|booker|booked by|client|host|promoter name|contact name)$/ },
+  { key: 'promoter_company', label: 'Company / collective / venue that booked you', re: /^(company|org|organisation|organization|collective|agency)$/ },
   { key: 'promoter_email', label: 'Email', re: /^(email|e-mail|contact email|promoter email)$/ },
   { key: 'promoter_phone', label: 'Phone', re: /^(phone|tel|mobile|cell|number)$/ },
-  { key: 'fee', label: 'Fee', re: /^(fee|rate|pay|price|amount|guarantee|fee \(\$\)|total)$/ },
+  { key: 'fee', label: 'Fee (your share)', re: /^(fee|rate|pay|price|amount|guarantee|fee \(\$\)|total)$/ },
   { key: 'paid', label: 'Paid (amount or yes/no)', re: /^(paid|received|amount paid|paid\?|payment)$/ },
-  { key: 'status', label: 'Status', re: /^(status|stage|state|confirmed\?)$/ },
+  { key: 'paid_on', label: 'Payment date', re: /^(paid on|payment date|date paid|paid date|pay date|date of payment)$/ },
+  { key: 'pay_type', label: 'Payment type (flat, % of bar, comp…)', re: /^(payment type|pay type|type of payment|deal|deal type)$/ },
+  { key: 'pay_percent', label: 'Percent', re: /^(percent|percentage|%|pay %|% of bar|% of door)$/ },
+  { key: 'set_total', label: 'Total for the set (all DJs)', re: /^(set total|total for the set|total for set|total payment|total pay)$/ },
+  { key: 'dj_count', label: 'Number of DJs', re: /^(djs|dj count|# of djs|number of djs|no\. of djs|# djs)$/ },
+  { key: 'set_hours', label: 'Hours played', re: /^(hours|hrs|set length|hours played|number of hours|# of hours|set hours)$/ },
+  { key: 'status', label: 'Status', re: /^(status|state|confirmed\?)$/ },
   { key: 'set_time', label: 'Set time', re: /^(set|set time|time|slot|set times)$/ },
   { key: 'notes', label: 'Notes', re: /^(notes|note|comments|details|info)$/ },
-  { key: 'engagement', label: 'Type (DJ set, hosting…)', re: /^(type|kind|engagement|work|gig type)$/ },
+  { key: 'engagement', label: 'Type (DJ set, radio show…)', re: /^(type|kind|engagement|work|gig type)$/ },
 ];
 
 // Header index for each field, or -1. Each column is used at most once.
@@ -200,9 +208,13 @@ function parseSetTime(v) {
 //   ready[i] = { booking, paidAmount }   (paidAmount null = no payment row to create)
 //   held[i]  = { line, values, reason }
 // existingRefs: Set of external_ref already stored (incl. deleted) - those count as duplicates.
-export function buildImport(rows, mapping, { today, existingRefs = new Set() } = {}) {
+// existing / payments: the artist's stored rows. A row that is already in comes back as a duplicate with `stored` and, when
+// the sheet knows something the booking doesn't, `fill` (see fillBlanks) - that is how a sheet with new columns catches
+// old gigs up without importing them twice.
+export function buildImport(rows, mapping, { today, existingRefs = new Set(), existing = [], payments = [] } = {}) {
   const ready = [], held = [], duplicates = [];
-  const seen = new Set();
+  const seen = new Set(), claimed = new Set();
+  const byRef = new Map(existing.filter((b) => b.external_ref).map((b) => [b.external_ref, b]));
   const get = (r, k) => (mapping[k] >= 0 ? r[mapping[k]] : undefined);
   const str = (v) => { const s = v == null ? '' : String(v).trim(); return s || null; };
   for (let i = 1; i < rows.length; i++) {
@@ -216,11 +228,25 @@ export function buildImport(rows, mapping, { today, existingRefs = new Set() } =
       promoter_name: str(get(r, 'promoter_name')), promoter_company: str(get(r, 'promoter_company')),
       promoter_email: str(get(r, 'promoter_email'))?.toLowerCase() || null, promoter_phone: str(get(r, 'promoter_phone')),
       notes: str(get(r, 'notes')), source: 'import', engagement: normEngagement(get(r, 'engagement')) || 'dj_set',
-      ...parseSetTime(get(r, 'set_time')),
+      set_start: null, set_end: null, ...parseSetTime(get(r, 'set_time')),
+      venue_room: str(get(r, 'venue_room')), pay_type: null, pay_percent: null, set_total: parseMoney(get(r, 'set_total')),
+      dj_count: null, set_hours: parseHours(get(r, 'set_hours')), no_fee: false, no_fee_reason: null, no_fee_note: null,
     };
+    const typed = !!normEngagement(get(r, 'engagement')), venueType = normVenueType(get(r, 'venue_type'));
+    const djs = Math.round(Number(String(get(r, 'dj_count') ?? '').replace(/[^0-9.]/g, ''))); if (djs >= 1 && djs <= 50) b.dj_count = djs;
+    if (b.set_total != null && b.set_total < 0) b.set_total = null;
     if (!b.event_name && !b.venue_name) { held.push({ line, values: r, reason: 'no event or venue name' }); continue; }
     const rawFee = get(r, 'fee');
     b.fee = parseMoney(rawFee);
+    const payRaw = get(r, 'pay_type'), deal = normPayType(payRaw);
+    if (deal === 'comp' || (b.fee == null && normPayType(rawFee) === 'comp')) {
+      // Comp in the sheet = no fee on purpose (293). The sheet rarely says why, so the reason is "Other", said plainly.
+      Object.assign(b, { fee: 0, no_fee: true, no_fee_reason: 'other', no_fee_note: 'Comp in your sheet' });
+    } else {
+      b.pay_type = deal;
+      b.pay_percent = parsePercent(get(r, 'pay_percent')) ?? (/%/.test(String(payRaw || '')) ? parsePercent(payRaw) : null);
+      if (b.fee == null && !str(rawFee) && b.set_total != null && b.dj_count) b.fee = shareOf(b.set_total, b.dj_count);
+    }
     if (b.fee == null && str(rawFee) && !/^(tbd|tba|\?|-|n\/a)$/i.test(String(rawFee).trim())) {
       b.notes = [b.notes, `Fee in sheet: ${String(rawFee).trim()}`].filter(Boolean).join('\n');
     }
@@ -235,10 +261,24 @@ export function buildImport(rows, mapping, { today, existingRefs = new Set() } =
       else b.notes = [b.notes, 'Marked paid in sheet, amount unknown'].filter(Boolean).join('\n');
     }
     if (paidAmount != null && b.status !== 'played' && today && event_date < today) b.status = 'played';
+    const rawOn = get(r, 'paid_on'), paidOn = parseDate(rawOn);
+    if (str(rawOn) && !paidOn) b.notes = [b.notes, `Payment date in sheet: ${String(rawOn).trim()}`].filter(Boolean).join('\n');
     b.external_ref = importRef(b);
-    if (existingRefs.has(b.external_ref) || seen.has(b.external_ref)) { duplicates.push({ line, booking: b }); continue; }
+    const row = { booking: b, paidAmount, paidOn, typed, venueType };
+    // Already in: the same row, or the same event on the same day (its venue may have been tidied since).
+    let stored = byRef.get(b.external_ref);
+    if (!stored && !existingRefs.has(b.external_ref) && b.event_name) {
+      const same = existing.filter((x) => !x.deleted_at && !claimed.has(x.id) && x.event_date === b.event_date && keyPart(x.event_name) === keyPart(b.event_name));
+      if (same.length === 1) stored = same[0];
+    }
+    if (stored && claimed.has(stored.id)) stored = null;
+    if (stored || existingRefs.has(b.external_ref) || seen.has(b.external_ref)) {
+      if (stored) claimed.add(stored.id);
+      const fill = stored && !stored.deleted_at ? fillBlanks(stored, row, payments) : null;
+      duplicates.push({ line, booking: b, ...(stored ? { stored } : {}), ...(fill ? { fill } : {}) }); continue;
+    }
     seen.add(b.external_ref);
-    ready.push({ booking: b, paidAmount });
+    ready.push(row);
   }
   return { ready, held, duplicates };
 }
@@ -253,6 +293,7 @@ export function fmtMoney(v) {
 
 export const ENGAGEMENTS = [
   { key: 'dj_set', label: 'DJ set' },
+  { key: 'radio', label: 'Radio show' },
   { key: 'live', label: 'Live / performance' },
   { key: 'hosting', label: 'Hosting' },
   { key: 'production', label: 'Production' },
@@ -262,6 +303,7 @@ export const engagementLabel = (k) => (ENGAGEMENTS.find((e) => e.key === k) || E
 export function normEngagement(v) {
   const s = String(v || '').trim().toLowerCase();
   if (!s) return null;
+  if (/radio|broadcast/.test(s)) return 'radio';   // before the DJ rule: "Radio set" is a radio show
   if (/dj|set|b2b|mix/.test(s)) return 'dj_set';
   if (/live|perform|pa\b/.test(s)) return 'live';
   if (/host|mc/.test(s)) return 'hosting';
@@ -288,9 +330,9 @@ export function homeStats(bookings, payments, today) {
 
   // Rolling 12 months ending this month, newest at the right.
   const endYm = ymOf(today), months = [];
-  for (let i = 11; i >= 0; i--) months.push({ ym: addMonths(endYm, -i), gigs: 0, dj: 0, received: 0 });
+  for (let i = 11; i >= 0; i--) months.push({ ym: addMonths(endYm, -i), gigs: 0, dj: 0, radio: 0, received: 0 });
   const idx = Object.fromEntries(months.map((m, i) => [m.ym, i]));
-  for (const b of played) { const i = idx[ymOf(b.event_date || '')]; if (i != null) { months[i].gigs++; if ((b.engagement || 'dj_set') === 'dj_set') months[i].dj++; } }
+  for (const b of played) { const i = idx[ymOf(b.event_date || '')]; if (i != null) { months[i].gigs++; if ((b.engagement || 'dj_set') === 'dj_set') months[i].dj++; else if (b.engagement === 'radio') months[i].radio++; } }
   const liveIds = new Set(live.map((b) => b.id));
   const gigDate = Object.fromEntries(live.map((b) => [b.id, b.event_date || '']));
   for (const p of payments || []) { if (!liveIds.has(p.booking_id) || !isConfirmed(p)) continue; const i = idx[ymOf(gigDate[p.booking_id])]; if (i != null) months[i].received = Math.round((months[i].received + Number(p.amount)) * 100) / 100; }
@@ -318,7 +360,7 @@ export function homeStats(bookings, payments, today) {
   // Where they've played (all time, played only), by venue then city.
   const venues = {}, cities = {};
   for (const b of played) {
-    if (b.venue_name) venues[b.venue_name] = (venues[b.venue_name] || 0) + 1;
+    const vn = baseVenue(b); if (vn) venues[vn] = (venues[vn] || 0) + 1;   // Elsewhere Loft + Elsewhere Chatroom = Elsewhere x2
     if (b.city) cities[b.city] = (cities[b.city] || 0) + 1;
   }
   const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => ({ name, n }));
@@ -398,7 +440,7 @@ export function searchContacts(contacts, q) {
   if (!s) return live.slice().sort((a, b) => a.display_name.localeCompare(b.display_name));
   const scored = [];
   for (const c of live) {
-    const hay = [c.display_name, c.company, c.email, c.phone, c.instagram].map((x) => String(x || '').toLowerCase());
+    const hay = [c.display_name, c.company, c.email, c.phone, c.instagram, ...(c.rooms || [])].map((x) => String(x || '').toLowerCase());
     if (!hay.some((h) => h.includes(s))) continue;
     scored.push({ c, k: hay[0].startsWith(s) ? 0 : hay.some((h) => h.startsWith(s)) ? 1 : 2 });
   }
@@ -466,23 +508,26 @@ const FIELD = { status: 'status', fee: 'fee', event_date: 'date', event_name: 'e
   promoter_phone: 'phone', deposit_amount: 'deposit', deposit_due: 'deposit due', notes: 'notes', is_public: 'on profile', engagement: 'type of work',
   amount: 'amount', paid_on: 'date', method: 'how', confirmed_at: 'confirmed', disputed_at: 'not received', sent_at: 'sent', viewed_at: 'viewed',
   category: 'category', cost_date: 'date', description: 'what', due_date: 'due', bill_to_name: 'bill to', bill_to_email: 'bill-to email', lines: 'lines',
-  client_contact_id: 'customer', no_fee: 'no fee', no_fee_reason: 'no-fee reason', no_fee_note: 'no-fee note', contact_id: 'who booked you', venue_contact_id: 'venue', display_name: 'name', email: 'email', phone: 'phone' };
-const HIDE = new Set(['status_reason', 'status_note', 'void_reason', 'void_note', 'dispute_reason', 'dispute_note', 'cw_expense_id', 'invoice_id', 'deleted_at', 'come_with_event_id', 'external_ref', 'source', 'request_message', 'reference', 'to_come_with', 'contact_id', 'venue_contact_id', 'client_contact_id', 'paid_at']);
-const show = (k, v) => v == null || v === '' ? '—' : k === 'no_fee' ? (v ? 'yes' : 'no') : k === 'no_fee_reason' ? reasonLabel(v) : /fee|amount|deposit_amount/.test(k) ? fmtMoney(v) : k === 'is_public' ? (v ? 'yes' : 'no') : /_at$/.test(k) ? String(v).slice(0, 10) : k === 'lines' ? 'edited' : String(v);
+  client_contact_id: 'customer', no_fee: 'no fee', no_fee_reason: 'no-fee reason', no_fee_note: 'no-fee note', contact_id: 'who booked you', venue_contact_id: 'venue', display_name: 'name', email: 'email', phone: 'phone',
+  venue_room: 'stage', booker_person_id: 'person who booked you', pay_type: 'payment type', pay_percent: 'percent', set_total: 'set total', dj_count: 'DJs', set_hours: 'hours',
+  org_id: 'works at', contact_function: 'what they do', venue_type: 'venue type', rooms: 'stages' };
+const HIDE = new Set(['status_reason', 'status_note', 'void_reason', 'void_note', 'dispute_reason', 'dispute_note', 'cw_expense_id', 'invoice_id', 'deleted_at', 'come_with_event_id', 'external_ref', 'source', 'request_message', 'reference', 'to_come_with', 'contact_id', 'venue_contact_id', 'client_contact_id', 'booker_person_id', 'org_id', 'paid_at']);
+const show = (k, v) => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? v.join(', ') : k === 'pay_type' ? payTypeLabel(v) : k === 'venue_type' ? venueTypeLabel(v) : k === 'contact_function' ? functionLabel(v) : k === 'engagement' ? engagementLabel(v) : k === 'set_total' ? fmtMoney(v) : k === 'no_fee' ? (v ? 'yes' : 'no') : k === 'no_fee_reason' ? reasonLabel(v) : /fee|amount|deposit_amount/.test(k) ? fmtMoney(v) : k === 'is_public' ? (v ? 'yes' : 'no') : /_at$/.test(k) ? String(v).slice(0, 10) : k === 'lines' ? 'edited' : String(v);
 export function describeActivity(a) {
   const what = { booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact', link: 'Social link', person: 'Person tagged' }[a.entity] || a.entity;
   if (a.action !== 'updated') return `${what} ${a.action}`;
   const parts = Object.entries(a.changes || {}).filter(([k]) => !HIDE.has(k)).map(([k, [o, n]]) => k === 'lines' ? 'lines edited' : `${FIELD[k] || k.replace(/_/g, ' ')}: ${show(k, o)} → ${show(k, n)}`);
-  const ids = Object.keys(a.changes || {}).filter((k) => ['contact_id', 'venue_contact_id', 'client_contact_id'].includes(k)).map((k) => `${FIELD[k]} changed`);
+  const ids = Object.keys(a.changes || {}).filter((k) => ['contact_id', 'venue_contact_id', 'client_contact_id', 'booker_person_id', 'org_id'].includes(k)).map((k) => `${FIELD[k]} changed`);
   return `${what}: ${[...parts, ...ids].join('; ') || 'updated'}`;
 }
 
 // ---------------------------------------------------------------- import template
 // Every header here is one guessMapping() recognises, so a filled-in template maps with no fixing (tested).
 export const IMPORT_TEMPLATE = [
-  ['Date', 'Event', 'Venue', 'City', 'Promoter', 'Company', 'Email', 'Phone', 'Fee', 'Paid', 'Status', 'Set time', 'Type', 'Notes'],
-  ['2026-03-14', 'Spring Thing', 'Elsewhere', 'Brooklyn', 'Sam Lee', 'Night Owls', 'sam@example.com', '555-0100', '400', '400', 'Played', '11pm-1am', 'DJ set', 'Paid by Venmo'],
-  ['2026-04-02', 'Warehouse Party', 'Knockdown Center', 'Queens', 'Alex Kim', '', 'alex@example.com', '', '600', '200', 'Confirmed', '1am-3am', 'DJ set', 'Deposit received'],
+  ['Date', 'Event', 'Type', 'Venue', 'Stage', 'Venue type', 'City', 'Company', 'Promoter', 'Email', 'Phone', 'Fee', 'Payment type', 'Percent', 'Set total', 'DJs', 'Hours', 'Paid', 'Paid on', 'Status', 'Set time', 'Notes'],
+  ['2026-03-14', 'Spring Thing', 'DJ set', 'Elsewhere', 'Loft', 'Club', 'Brooklyn', 'Night Owls', 'Sam Lee', 'sam@example.com', '555-0100', '200', 'Flat fee', '', '400', '2', '2', '200', '2026-03-20', 'Played', '11pm-1am', 'Paid by Venmo'],
+  ['2026-04-02', 'Happy hour', 'DJ set', 'Corner Bar', '', 'Bar', 'Queens', 'Corner Bar', 'Alex Kim', 'alex@example.com', '', '150', '% of bar', '10', '', '', '3', '', '', 'Confirmed', '6pm-9pm', ''],
+  ['2026-04-09', 'Morning Show', 'Radio show', 'Some Radio', '', 'Radio station', 'Brooklyn', 'Some Radio', '', '', '', '', 'Comp', '', '', '', '1', '', '', 'Played', '10am-11am', ''],
 ];
 
 // ---------------------------------------------------------------- money filters (range + gigs) - 2026-12-21
@@ -541,7 +586,7 @@ const phoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d
 const lc = (s) => String(s || '').trim().toLowerCase();
 const NYC = new Set(['new york', 'new york city', 'nyc', 'ny', 'new york ny', 'manhattan', 'brooklyn', 'brooklyn ny', 'bk', 'queens', 'queens ny', 'bronx', 'the bronx', 'staten island', 'ridgewood', 'bushwick', 'williamsburg', 'long island city']);
 const cityKey = (c) => { const n = normName(c); return NYC.has(n) ? 'nyc' : n; };
-const cityOk = (a, b) => !cityKey(a) || !cityKey(b) || cityKey(a) === cityKey(b);
+export const cityOk = (a, b) => !cityKey(a) || !cityKey(b) || cityKey(a) === cityKey(b);
 // 0..1: shared letter pairs, or 0.8 when one name's words are all inside the other's ("Sam" / "Sam Lee").
 export function similarity(a, b) {
   a = normName(a); b = normName(b); if (!a || !b) return 0; if (a === b) return 1;
@@ -555,9 +600,9 @@ export function similarity(a, b) {
 const top = (list, score, min) => list.map((c) => ({ c, s: score(c) })).filter((x) => x.s >= min).sort((a, b) => b.s - a.s).slice(0, 4).map((x) => x.c.id);
 const only = (list) => (list.length === 1 ? list[0] : null);
 
-// p = { name, company, email, phone } -> { id, how } (auto) or { suggest: [ids] }
+// p = { name, company, email, phone } -> { id, how } (auto) or { suggest: [ids] }. A company with no person is matchOrg's job.
 export function matchPerson(p, contacts) {
-  const live = (contacts || []).filter((c) => !c.deleted_at && c.kind !== 'venue');
+  const live = (contacts || []).filter((c) => !c.deleted_at && c.kind !== 'venue' && (p.name ? c.kind === 'person' || !c.kind : true));
   const label = p.name || p.company, n = normName(label);
   const pick = (list) => only(list) || only(list.filter((c) => n && normName(c.display_name) === n));
   const e = lc(p.email), ph = phoneKey(p.phone);
@@ -572,51 +617,241 @@ export function matchPerson(p, contacts) {
   const hit = named.length === 1 ? only(ok) : only(ok.filter((c) => co && normName(c.company) === co));
   if (hit) return { id: hit.id, how: 'same name' };
   const first = [...new Set([...byE, ...byP, ...named].map((c) => c.id))];
-  const like = top(live, (c) => Math.max(similarity(label, c.display_name), co && p.name ? 0.95 * similarity(p.company, c.display_name) : 0, co && c.company ? 0.9 * similarity(p.company, c.company) : 0), 0.6);
+  const like = top(live, (c) => Math.max(similarity(label, c.display_name), co && c.company ? 0.9 * similarity(p.company, c.company) : 0), 0.6);
   return { suggest: [...new Set([...first, ...like])].slice(0, 5) };
 }
+// Who booked you, as a company: a company OR a venue contact ("Elsewhere" booked you at Elsewhere). o = { name, email }.
+export function matchOrg(o, contacts) {
+  const live = (contacts || []).filter((c) => !c.deleted_at && (c.kind === 'company' || c.kind === 'venue')), n = normName(o.name);
+  const named = live.filter((c) => normName(c.display_name) === n);
+  const hit = only(named) || only(named.filter((c) => c.kind === 'venue')) || only(named.filter((c) => o.email && lc(c.email) === lc(o.email)));
+  if (hit) return { id: hit.id, how: 'same name' };
+  return { suggest: [...new Set([...named.map((c) => c.id), ...top(live, (c) => similarity(o.name, c.display_name), 0.6)])].slice(0, 5) };
+}
 
-// v = { name, city }; dir = this name's row from Come With's public venue list, or null.
-export function matchVenue(v, contacts, dir) {
+// A stage inside a venue: "Elsewhere Loft" at Elsewhere = "Loft"; "Chatroom at Elsewhere" = "Chatroom". Words only, never
+// spelling guesses. A city after the name ("Elsewhere, Brooklyn") is not a stage.
+export function roomIn(full, base) {
+  const F = String(full || '').trim().split(/\s+/), n = normName(base); if (!n) return null;
+  const clean = (t) => { const x = t.join(' ').replace(/^[\s\-–—·:,(@\/|]+|[\s\-–—·:,)(@\/|]+$/g, ''); return normName(x) && !NYC.has(normName(x)) ? x : null; };
+  for (let k = 1; k < F.length; k++) {
+    if (normName(F.slice(0, k).join(' ')) === n && normName(F.slice(k).join(' '))) return clean(F.slice(k));
+    if (/^(at|@)$/i.test(F[k]) && normName(F.slice(k + 1).join(' ')) === n) return clean(F.slice(0, k));
+  }
+  return null;
+}
+const NUM = { one: '1', two: '2', three: '3', four: '4', five: '5' };
+export const roomKey = (r) => normName(r).split(' ').filter((w) => w !== 'the').map((w) => NUM[w] || w).join(' ');
+// The spelling already on file for a stage ("Zone 1" -> "Zone One"), or null.
+export const knownRoom = (rooms, r) => (rooms || []).find((x) => roomKey(x) === roomKey(r)) || null;
+// Names worth asking the public venue list about: the name itself, and what is left when trailing words are a stage.
+export function venueAsks(name) {
+  const w = String(name || '').trim().split(/\s+/), out = [String(name || '').trim()];
+  for (let k = w.length - 1; k >= 1 && k >= w.length - 3; k--) { const x = w.slice(0, k).join(' ').replace(/[\s\-–—·:,(@\/|]+$/, ''); if (normName(x).length >= 4) out.push(x); }
+  return [...new Set(out)];
+}
+
+// v = { name, city, room }; dir = this name's row from Come With's public venue list, or null; dirs = every row asked for.
+// -> { id | dir, how, room } (auto) or { suggest, dirMaybe }. A stage links by itself only when that venue is already
+// known to have it; otherwise the venue is suggested and picking it files the stage.
+export function matchVenue(v, contacts, dir, dirs = {}) {
   const live = (contacts || []).filter((c) => !c.deleted_at), venues = live.filter((c) => c.kind === 'venue'), n = normName(v.name);
+  const withRoom = (o, base) => { const r = v.room || roomIn(v.name, base); return r ? { ...o, room: r } : o; };
   const named = venues.filter((c) => normName(c.display_name) === n && cityOk(v.city, c.city));
-  if (only(named)) return { id: named[0].id, how: 'same name' };
-  if (dir) { const have = only(venues.filter((c) => c.cw_venue_id === dir.id)); if (have && cityOk(v.city, dir.city)) return { id: have.id, how: 'same venue' }; }
-  const suggest = [...new Set([...named.map((c) => c.id), ...live.filter((c) => normName(c.display_name) === n).map((c) => c.id), ...top(venues, (c) => similarity(v.name, c.display_name), 0.6)])].slice(0, 5);
-  if (dir && !named.length && cityOk(v.city, dir.city)) return { dir, how: 'venue list', suggest };
+  if (only(named)) return withRoom({ id: named[0].id, how: 'same name' }, named[0].display_name);
+  if (dir) { const have = only(venues.filter((c) => c.cw_venue_id === dir.id)); if (have && cityOk(v.city, dir.city)) return withRoom({ id: have.id, how: 'same venue' }, dir.display_name); }
+  const inside = venues.map((c) => ({ c, r: roomIn(v.name, c.display_name) })).filter((x) => x.r && cityOk(v.city, x.c.city));
+  const sure = only(inside.filter((x) => knownRoom(x.c.rooms, x.r)));
+  if (sure) return { id: sure.c.id, how: `stage at ${sure.c.display_name}`, room: knownRoom(sure.c.rooms, sure.r) };
+  const suggest = [...new Set([...inside.map((x) => x.c.id), ...named.map((c) => c.id), ...live.filter((c) => normName(c.display_name) === n && c.kind !== 'person').map((c) => c.id), ...top(venues, (c) => similarity(v.name, c.display_name), 0.6)])].slice(0, 5);
+  if (dir && !named.length && cityOk(v.city, dir.city)) return withRoom({ dir, how: 'venue list', suggest }, dir.display_name);
+  if (!dir) for (const ask of venueAsks(v.name).slice(1)) {
+    const d = dirs[ask]; if (!d || !cityOk(v.city, d.city)) continue;
+    const r = roomIn(v.name, d.display_name); if (!r) continue;
+    const have = only(venues.filter((c) => c.cw_venue_id === d.id)), k = knownRoom(d.rooms, r);
+    if (k) return have ? { id: have.id, how: `stage at ${d.display_name}`, room: k } : { dir: d, how: `stage at ${d.display_name}`, room: k, suggest };
+    return { suggest, dirMaybe: have ? undefined : d };
+  }
   return { suggest, dirMaybe: dir || undefined };
 }
 
 // The distinct people and venues in the rows about to be imported. rows = indexes into ready[].
 // Rows are one person when they share an email, or (no email) a phone, or a name + company; a row with only a name
 // joins the one group that has that name, so "Sam Lee" with and without his email is one contact, not two.
+// orgs = the companies, collectives and venues that did the booking, one per name; a row with a company and no person is
+// only an org. Two venue rows are one venue when name, stage and city agree.
 export function importParties(ready) {
-  const people = new Map(), venues = new Map(), loose = [];
+  const people = new Map(), venues = new Map(), orgs = new Map(), loose = [];
   const add = (map, key, base, i) => { const g = map.get(key) || map.set(key, { key, ...base, rows: [] }).get(key); g.rows.push(i); for (const k of Object.keys(base)) if (!g[k] && base[k]) g[k] = base[k]; return g; };
-  ready.forEach(({ booking: b }, i) => {
+  const nameless = [];
+  ready.forEach(({ booking: b, venueType }, i) => {
     const p = { name: b.promoter_name, company: b.promoter_company, email: b.promoter_email, phone: b.promoter_phone };
-    if (p.email) add(people, 'e:' + lc(p.email), p, i);
+    if (p.company && normName(p.company)) add(orgs, 'o:' + normName(p.company), p.name ? { name: p.company } : { name: p.company, email: p.email, phone: p.phone }, i);
+    if (!p.name && p.company) { if (p.email) nameless.push([p, i]); }
+    else if (p.email) add(people, 'e:' + lc(p.email), p, i);
     else if (phoneKey(p.phone)) add(people, 'p:' + phoneKey(p.phone), p, i);
-    else if (p.name || p.company) loose.push([p, i]);
-    if (b.venue_name) add(venues, 'v:' + normName(b.venue_name) + '|' + cityKey(b.city), { name: b.venue_name, city: b.city }, i);
+    else if (p.name) loose.push([p, i]);
+    if (b.venue_name) add(venues, 'v:' + normName(b.venue_name) + '|' + roomKey(b.venue_room) + '|' + cityKey(b.city), { name: b.venue_name, room: b.venue_room || null, city: b.city, type: venueType || null }, i);
   });
+  for (const [p, i] of nameless) if (people.has('e:' + lc(p.email))) add(people, 'e:' + lc(p.email), {}, i);
   for (const [p, i] of loose) {
-    const n = normName(p.name || p.company), co = normName(p.company);
+    const n = normName(p.name), co = normName(p.company);
     const same = [...people.values()].filter((g) => !g.key.startsWith('n:') && normName(g.name || g.company) === n && (!co || !g.company || normName(g.company) === co));
-    if (same.length === 1) add(people, same[0].key, p, i); else add(people, 'n:' + n + '|' + (p.name ? co : ''), p, i);
+    if (same.length === 1) add(people, same[0].key, p, i); else add(people, 'n:' + n + '|' + co, p, i);
   }
-  return { people: [...people.values()], venues: [...venues.values()] };
+  return { venues: [...venues.values()], orgs: [...orgs.values()], people: [...people.values()] };
 }
-export const personContact = (g) => ({ kind: g.name || !g.company ? 'person' : 'company', display_name: g.name || g.company || g.email || g.phone, company: g.name ? g.company || null : null, email: g.email ? lc(g.email) : null, phone: g.phone || null, roles: ['promoter'] });
+export const personContact = (g) => ({ kind: 'person', display_name: g.name || g.email || g.phone, email: g.email ? lc(g.email) : null, phone: g.phone || null, roles: ['promoter'] });
+export const orgContact = (g) => ({ kind: 'company', display_name: g.name, email: g.email ? lc(g.email) : null, phone: g.phone || null, roles: ['promoter'] });
 // A venue from the public list -> a contact row (what "autofill" writes, in the form, the pickers and the import).
 export const venueContact = (r) => ({ kind: 'venue', display_name: r.display_name, address: r.address || null, city: r.city || null, phone: r.phone || null, website: r.website || null, instagram: r.instagram || null, roles: ['venue'],
+  venue_type: r.venue_type || null, rooms: r.rooms || [],
   notes: [r.capacity ? `Capacity ${Number(r.capacity).toLocaleString('en-US')}` : '', r.ra_url || ''].filter(Boolean).join(' · ') || null, cw_venue_id: r.id });
-// The booking's link + the name snapshot it prints. The sheet's own value stays wherever the contact has a blank.
-export function linkBooking(b, person, venue) {
-  const o = { ...b };
-  if (person) Object.assign(o, { contact_id: person.id, promoter_name: person.kind === 'person' ? person.display_name : b.promoter_name, promoter_company: (person.kind === 'person' ? person.company : person.display_name) || b.promoter_company, promoter_email: person.email || b.promoter_email, promoter_phone: person.phone || b.promoter_phone });
-  if (venue) Object.assign(o, { venue_contact_id: venue.id, venue_name: venue.display_name, city: b.city || venue.city || null });
+// Who booked it, as the booking prints it. contact = a person, company or venue; person = the person there, when contact
+// is a company or venue. Mirrors dj_contact_snapshots() (306) - change both.
+export function bookerSnapshot(contact, person) {
+  if (!contact) return {};
+  const solo = contact.kind === 'person';
+  return { promoter_name: solo ? contact.display_name : person?.display_name || null, promoter_company: solo ? contact.company || null : contact.display_name,
+    promoter_email: person?.email || contact.email || null, promoter_phone: person?.phone || contact.phone || null };
+}
+// The booking's links + the name snapshots it prints. The sheet's own value stays wherever the contact has a blank.
+export function linkBooking(b, person, venue, { org, room } = {}) {
+  const o = { ...b }, booker = org || person;
+  if (booker) {
+    const snap = bookerSnapshot(booker, org ? person : null);
+    Object.assign(o, { contact_id: booker.id, booker_person_id: org && person ? person.id : null });
+    for (const k of Object.keys(snap)) o[k] = snap[k] || b[k];
+  }
+  const rm = room !== undefined ? room : b.venue_room;
+  if (venue) Object.assign(o, { venue_contact_id: venue.id, venue_room: rm || null, venue_name: venueLabel(venue.display_name, rm), city: b.city || venue.city || null });
+  else if (rm) o.venue_name = venueLabel(b.venue_name, rm);
   return o;
+}
+
+// ---------------------------------------------------------------- stages, venue types, pay (306, 2026-12-26)
+// Same codes as the DB CHECKs, and the same lists the back end uses (venues.venue_type, venue_contacts.function).
+export const VENUE_TYPES = [['club', 'Club'], ['bar', 'Bar'], ['diy', 'DIY'], ['restaurant', 'Restaurant / café'], ['festival', 'Festival'],
+  ['outdoor', 'Outdoor / rooftop'], ['radio', 'Radio station'], ['private', 'Private space'], ['other', 'Other']];
+export const CONTACT_FUNCTIONS = [['booking', 'Booking'], ['sound', 'Sound'], ['day_of', 'Day of show'], ['gm', 'General manager'], ['security', 'Security'], ['other', 'Other']];
+export const PAY_TYPES = [['flat', 'Flat fee'], ['percent_bar', '% of bar'], ['percent_door', '% of door'], ['guarantee_plus', 'Guarantee + %'], ['hourly', 'Hourly'], ['other', 'Other']];
+const labelIn = (list) => (k) => (list.find((x) => x[0] === k) || [])[1] || '';
+export const venueTypeLabel = labelIn(VENUE_TYPES), functionLabel = labelIn(CONTACT_FUNCTIONS), payTypeLabel = labelIn(PAY_TYPES);
+export const payHasPercent = (k) => k === 'percent_bar' || k === 'percent_door' || k === 'guarantee_plus';
+// "10% of bar", "Comp" - how a gig paid, in words. Comp is no_fee (293), never a pay_type.
+export const payLabel = (b) => b.no_fee ? 'Comp' : !b.pay_type ? '' : payHasPercent(b.pay_type) && b.pay_percent ? (b.pay_type === 'guarantee_plus' ? `Guarantee + ${Number(b.pay_percent)}%` : `${Number(b.pay_percent)}${payTypeLabel(b.pay_type)}`) : payTypeLabel(b.pay_type);
+export function normVenueType(v) {
+  const s = String(v || '').trim().toLowerCase(); if (!s) return null;
+  if (/radio/.test(s)) return 'radio'; if (/diy|warehouse|loft party/.test(s)) return 'diy'; if (/club/.test(s)) return 'club';
+  if (/festival/.test(s)) return 'festival'; if (/restaurant|caf|wine/.test(s)) return 'restaurant'; if (/bar|pub|tavern|lounge/.test(s)) return 'bar';
+  if (/outdoor|roof|park/.test(s)) return 'outdoor'; if (/private|house|home/.test(s)) return 'private';
+  return 'other';
+}
+export function normPayType(v) {
+  const s = String(v || '').trim().toLowerCase(); if (!s) return null;
+  if (/^(comp|comped|free|no fee|unpaid|for free)$/.test(s)) return 'comp';
+  if (/guarantee|\bvs\b|versus|\bplus\b|\+/.test(s)) return 'guarantee_plus';
+  if (/bar/.test(s)) return 'percent_bar'; if (/door|gate|ticket/.test(s)) return 'percent_door';
+  if (/hour|\bhr/.test(s)) return 'hourly'; if (/flat|fixed|set fee/.test(s)) return 'flat';
+  return 'other';
+}
+// A spreadsheet stores 15% as 0.15.
+export function parsePercent(v) {
+  const m = String(v ?? '').match(/\d+(\.\d+)?/); if (!m) return null;
+  let n = Number(m[0]); if (n > 0 && n < 1 && !/%/.test(String(v))) n *= 100;
+  return n > 0 && n <= 100 ? r2(n) : null;
+}
+export function parseHours(v) {
+  const s = String(v ?? '').trim().toLowerCase(); if (!s) return null;
+  let m, n = null;
+  if ((m = s.match(/^(\d+):(\d{2})$/))) n = +m[1] + +m[2] / 60;
+  else if ((m = s.match(/^(\d+(?:\.\d+)?)\s*(m|min|mins|minutes)$/))) n = +m[1] / 60;
+  else if ((m = s.match(/^(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours)?$/))) n = +m[1];
+  return n > 0 && n <= 24 ? r2(n) : null;
+}
+export const shareOf = (total, djs) => (total == null || !(Number(djs) > 0) ? null : r2(Number(total) / Number(djs)));
+// Mirrors dj_venue_label() (306) - change both.
+export function venueLabel(name, room) {
+  const n = String(name || '').trim(), r = String(room || '').trim();
+  return !r ? name : r.toLowerCase().startsWith(n.toLowerCase()) ? r : `${n} ${r}`;
+}
+export function baseVenue(b) {
+  const n = b.venue_name || '', r = String(b.venue_room || '').trim();
+  return r && n.toLowerCase().endsWith(' ' + r.toLowerCase()) ? n.slice(0, -r.length - 1) : n;
+}
+// Clock length of the set, across midnight. null = no times.
+export function clockHours(b) {
+  if (!b.set_start || !b.set_end) return null;
+  const m = (t) => { const [h, x] = String(t).split(':').map(Number); return h * 60 + (x || 0); };
+  let d = m(b.set_end) - m(b.set_start); if (d <= 0) d += 1440;
+  return r2(d / 60);
+}
+// Hours typed in win; else the set times. Over 12 hours of clock is a typo ("12-1" read as noon), not a set: no number.
+export function hoursOf(b) {
+  const h = num(b.set_hours); if (h != null && h > 0) return h;
+  const c = clockHours(b); return c != null && c <= 12 ? c : null;
+}
+// What the artist made per hour. null = can't be said (no hours, no pay, or a comp) - never $0.
+export function payPerHour(b, payments) {
+  const h = hoursOf(b), pay = Math.max(agreedOf(b) || 0, paidOf(b.id, payments || []));
+  return h && pay > 0 ? r2(pay / h) : null;
+}
+// Across gigs: total pay / total hours, over the gigs that have both, and how many paid gigs that covers.
+export function payStats(bookings, payments) {
+  let pay = 0, hours = 0, counted = 0, paidGigs = 0;
+  for (const b of bookings || []) {
+    if (b.deleted_at || !EARNING.includes(b.status)) continue;
+    const p = Math.max(agreedOf(b) || 0, paidOf(b.id, payments || [])); if (!(p > 0)) continue;
+    paidGigs++; const h = hoursOf(b); if (!h) continue;
+    counted++; pay += p; hours += h;
+  }
+  return { rate: hours ? r2(pay / hours) : null, hours: r2(hours), counted, paidGigs };
+}
+// Shows per month, oldest first (newest at the right edge). Played + confirmed only; `up` = still to come.
+export const SHOW_KINDS = [['dj', 'DJ sets', '#74a81c'], ['radio', 'Radio shows', '#4f8ff0'], ['other', 'Other work', '#c98a1e']];
+export function showsByMonth(bookings, from, to, today) {
+  const ms = monthsBetween(from, to).map((ym) => ({ ym, dj: 0, radio: 0, other: 0, total: 0, up: 0 })), idx = Object.fromEntries(ms.map((m, i) => [m.ym, i]));
+  for (const b of bookings || []) {
+    if (b.deleted_at || !EARNING.includes(b.status)) continue;
+    const m = ms[idx[String(b.event_date || '').slice(0, 7)]]; if (!m) continue;
+    const e = b.engagement || 'dj_set'; m[e === 'dj_set' ? 'dj' : e === 'radio' ? 'radio' : 'other']++; m.total++;
+    if (b.event_date > today) m.up++;
+  }
+  return ms;
+}
+
+// What a sheet knows that a stored booking doesn't. BLANKS ONLY: nothing already filled in is changed, with two named
+// exceptions that were never a decision - the default "DJ set" when the sheet says otherwise, and an imported payment
+// dated on the gig because the old sheet had no payment date. -> { booking, payment, newPayment, venueType } or null.
+export function fillBlanks(st, row, payments) {
+  const b = row.booking, p = {};
+  for (const k of ['city', 'set_start', 'set_end', 'set_total', 'dj_count', 'set_hours']) if (st[k] == null && b[k] != null) p[k] = b[k];
+  if (!st.no_fee) {
+    if (b.no_fee && !(Number(st.fee) > 0)) Object.assign(p, { no_fee: true, fee: 0, no_fee_reason: b.no_fee_reason, no_fee_note: b.no_fee_note });
+    else if (!b.no_fee) for (const k of ['fee', 'pay_type', 'pay_percent']) if (st[k] == null && b[k] != null) p[k] = b[k];
+  }
+  if (row.typed && (st.engagement || 'dj_set') === 'dj_set' && b.engagement !== 'dj_set') p.engagement = b.engagement;
+  if (!st.contact_id) for (const k of ['promoter_name', 'promoter_company', 'promoter_email', 'promoter_phone']) if (!st[k] && b[k]) p[k] = b[k];
+  if (!st.venue_contact_id && !st.venue_name && b.venue_name) p.venue_name = venueLabel(b.venue_name, b.venue_room);
+  if (st.venue_contact_id && !st.venue_room && b.venue_room) { p.venue_room = b.venue_room; p.venue_name = venueLabel(st.venue_name, b.venue_room); }
+  const out = {}; if (Object.keys(p).length) out.booking = p;
+  const mine = (payments || []).filter((x) => x.booking_id === st.id);
+  if (row.paidOn && mine.length === 1 && !mine[0].cw_expense_id && mine[0].method === 'from import' && mine[0].paid_on === st.event_date && mine[0].paid_on !== row.paidOn) out.payment = { id: mine[0].id, paid_on: row.paidOn };
+  if (!mine.length && row.paidAmount && !st.come_with_event_id && !(p.no_fee || st.no_fee)) out.newPayment = { amount: row.paidAmount, paid_on: row.paidOn || st.event_date };
+  if (row.venueType && st.venue_contact_id) out.venueType = row.venueType;
+  return Object.keys(out).length ? out : null;
+}
+
+// "To tidy": what a contact list needs from its owner. Plain lists; the page decides nothing by itself.
+export function tidyLists(bookings, contacts) {
+  const live = (bookings || []).filter((b) => !b.deleted_at), ct = (contacts || []).filter((c) => !c.deleted_at);
+  return {
+    unlinked: live.filter((b) => (b.venue_name && !b.venue_contact_id) || ((b.promoter_name || b.promoter_company) && !b.contact_id)),
+    loosePeople: ct.filter((c) => c.kind === 'person' && c.company && !c.org_id),
+    personInCompany: ct.filter((c) => c.kind !== 'person' && c.company && normName(c.company) !== normName(c.display_name)),
+    freeNoReason: live.filter((b) => b.status === 'played' && !b.no_fee && b.fee != null && Number(b.fee) === 0 && !(Number(b.billed) > 0)),
+    longSets: live.filter((b) => b.set_hours == null && clockHours(b) > 8),
+  };
 }
 // "3 h" / "2 d" - how long a note waited.
 export function waited(from, to) {

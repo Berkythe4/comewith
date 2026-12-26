@@ -14,7 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const STATUS = { inquiry: "Inquiry", hold: "Hold", confirmed: "", played: "", declined: "", cancelled: "" } as Record<string, string>;
-const ENG = { dj_set: "DJ set", live: "Live", hosting: "Hosting", production: "Production", other: "Work" } as Record<string, string>;
+const ENG = { dj_set: "DJ set", radio: "Radio show", live: "Live", hosting: "Hosting", production: "Production", other: "Work" } as Record<string, string>;
 
 const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 const fold = (line: string) => { const out: string[] = []; let s = line; while (s.length > 74) { out.push(s.slice(0, 74)); s = " " + s.slice(74); } out.push(s); return out.join("\r\n"); };

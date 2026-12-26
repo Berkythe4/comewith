@@ -303,9 +303,10 @@ test('matchVenue: boroughs are one city, another city is not the same room', () 
 test('importParties: one person with and without an email is one group; symbols survive', () => {
   const r = (b) => ({ booking: b });
   const g = D.importParties([r({ promoter_name: 'Sam Lee', promoter_email: 'sam@x.com', venue_name: 'Theø', city: 'Brooklyn' }), r({ promoter_name: 'sam lee', venue_name: 'THEØ', city: 'NYC' }), r({ promoter_company: 'Night Owls' }), r({ event_name: 'x' })]);
-  assert.equal(g.people.length, 2); assert.deepEqual(g.people[0].rows, [0, 1]); assert.equal(g.people[0].name, 'Sam Lee');
+  assert.equal(g.people.length, 1); assert.deepEqual(g.people[0].rows, [0, 1]); assert.equal(g.people[0].name, 'Sam Lee');
+  assert.deepEqual(g.orgs.map((o) => [o.name, o.rows]), [['Night Owls', [2]]]); // a company with no person is an org, not a person
   assert.equal(g.venues.length, 1); assert.equal(g.venues[0].name, 'Theø');
-  assert.equal(D.personContact(g.people[1]).kind, 'company');
+  assert.equal(D.orgContact(g.orgs[0]).kind, 'company'); assert.equal(D.personContact(g.people[0]).kind, 'person');
 });
 test('linkBooking keeps the sheet value where the contact is blank, and never touches external_ref', () => {
   const b = { external_ref: 'imp:1', promoter_name: 'S Lee', promoter_email: 'new@x.com', venue_name: 'good room', city: null };
@@ -318,4 +319,119 @@ test('venueContact carries public details only; waited reads in plain units', ()
   const v = D.venueContact({ id: 'cw1', display_name: 'BASEMENT', address: '52-19 Flushing Ave', capacity: 1500, ra_url: 'https://ra.co/clubs/165976' });
   assert.equal(v.notes, 'Capacity 1,500 · https://ra.co/clubs/165976'); assert.equal(v.email, undefined); assert.equal(v.cw_venue_id, 'cw1');
   assert.equal(D.waited('2026-01-01T00:00:00Z', '2026-01-01T00:30:00Z'), '30 min'); assert.equal(D.waited('2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), '24 h'); assert.equal(D.waited('2026-01-01T00:00:00Z', '2026-01-04T00:00:00Z'), '3 d');
+});
+
+// ---- 306: people, stages, pay, shows (alpha feedback 2026-12-26)
+const ELS = { id: 'els', kind: 'venue', display_name: 'Elsewhere', city: 'Brooklyn', rooms: ['The Hall', 'Zone One', 'Loft'] };
+const ELSDIR = { id: 'cwE', display_name: 'Elsewhere', city: 'Brooklyn', venue_type: 'club', rooms: ['The Hall', 'Zone One', 'Loft', 'Chatroom'] };
+test('roomIn: a stage is what is left of the name; a city is not a stage', () => {
+  assert.equal(D.roomIn('Elsewhere Loft', 'Elsewhere'), 'Loft');
+  assert.equal(D.roomIn('Elsewhere - Zone One', 'ELSEWHERE'), 'Zone One');
+  assert.equal(D.roomIn('Elsewhere (Rooftop)', 'Elsewhere'), 'Rooftop');
+  assert.equal(D.roomIn('Chatroom at Elsewhere', 'Elsewhere'), 'Chatroom');
+  assert.equal(D.roomIn('Elsewhere, Brooklyn', 'Elsewhere'), null);
+  assert.equal(D.roomIn('Elsewhere', 'Elsewhere'), null);
+  assert.equal(D.roomIn('Elsewherever Loft', 'Elsewhere'), null);
+  assert.equal(D.roomIn("Dead Letter No. 9 Patio", 'Dead Letter No.9'), 'Patio');
+});
+test('venueLabel mirrors dj_venue_label; baseVenue takes the stage back off', () => {
+  assert.equal(D.venueLabel('Elsewhere', 'Chatroom'), 'Elsewhere Chatroom');
+  assert.equal(D.venueLabel('Elsewhere', 'Elsewhere Loft'), 'Elsewhere Loft');
+  assert.equal(D.venueLabel('Elsewhere', ' '), 'Elsewhere'); assert.equal(D.venueLabel(null, null), null);
+  assert.equal(D.baseVenue({ venue_name: 'Elsewhere Loft', venue_room: 'Loft' }), 'Elsewhere');
+  assert.equal(D.baseVenue({ venue_name: 'Elsewhere Loft' }), 'Elsewhere Loft');
+});
+test('matchVenue: a known stage links by itself, an unknown one is only suggested', () => {
+  assert.deepEqual(D.matchVenue({ name: 'Elsewhere Loft' }, [ELS]), { id: 'els', how: 'stage at Elsewhere', room: 'Loft' });
+  assert.equal(D.matchVenue({ name: 'Elsewhere Zone 1' }, [ELS]).room, 'Zone One'); // the spelling on file wins
+  const unk = D.matchVenue({ name: 'Elsewhere Chatroom' }, [ELS]); assert.equal(unk.id, undefined); assert.equal(unk.suggest[0], 'els');
+  const viaList = D.matchVenue({ name: 'Elsewhere Chatroom' }, [], null, { Elsewhere: ELSDIR }); assert.equal(viaList.dir, ELSDIR); assert.equal(viaList.room, 'Chatroom');
+  assert.equal(D.matchVenue({ name: 'Elsewhere Chatroom' }, [{ ...ELS, cw_venue_id: 'cwE' }], null, { Elsewhere: ELSDIR }).id, 'els');
+  const mystery = D.matchVenue({ name: 'Elsewhere Basement' }, [], null, { Elsewhere: ELSDIR }); assert.equal(mystery.dir, undefined); assert.equal(mystery.dirMaybe, ELSDIR);
+  assert.equal(D.matchVenue({ name: 'Elsewhere', room: 'Loft' }, [ELS]).room, 'Loft');
+  const la = D.matchVenue({ name: 'Elsewhere Loft', city: 'Los Angeles' }, [ELS]); assert.equal(la.id, undefined);
+});
+test('venueAsks never asks about a scrap of a name', () => {
+  assert.deepEqual(D.venueAsks('Elsewhere Loft'), ['Elsewhere Loft', 'Elsewhere']);
+  assert.ok(!D.venueAsks('For The Record').includes('For'));
+});
+test('matchOrg: the venue you play can be who booked you; a person never is', () => {
+  assert.deepEqual(D.matchOrg({ name: 'elsewhere' }, [ELS]), { id: 'els', how: 'same name' });
+  assert.deepEqual(D.matchOrg({ name: 'Sam Lee' }, CT), { suggest: [] });
+  assert.equal(D.matchOrg({ name: 'Earthy Delights' }, [{ id: 'e', kind: 'company', display_name: 'Earthly Delights' }]).id, undefined);
+  assert.deepEqual(D.matchOrg({ name: 'Earthy Delights' }, [{ id: 'e', kind: 'company', display_name: 'Earthly Delights' }]).suggest, ['e']);
+});
+test('linkBooking: Elsewhere booked you, Arianna is the person there, Chatroom is the stage', () => {
+  const ari = { id: 'ari', kind: 'person', display_name: 'Arianna', email: 'a@x.com', org_id: 'els' };
+  const o = D.linkBooking({ external_ref: 'r', promoter_name: 'Ar', promoter_company: 'Elsewhere', venue_name: 'Elsewhere Chatroom' }, ari, ELS, { org: ELS, room: 'Chatroom' });
+  assert.equal(o.contact_id, 'els'); assert.equal(o.booker_person_id, 'ari'); assert.equal(o.venue_contact_id, 'els');
+  assert.equal(o.venue_name, 'Elsewhere Chatroom'); assert.equal(o.venue_room, 'Chatroom');
+  assert.deepEqual([o.promoter_name, o.promoter_company, o.promoter_email], ['Arianna', 'Elsewhere', 'a@x.com']);
+});
+test('radio is its own type of work, even as "Radio set"', () => {
+  for (const x of ['Radio Show', 'radio', 'Radio set', 'radio mix']) assert.equal(D.normEngagement(x), 'radio', x);
+  assert.equal(D.engagementLabel('radio'), 'Radio show');
+});
+test('pay per hour: total / DJs / hours; never $0, never from a 13 hour typo', () => {
+  assert.equal(D.shareOf(400, 2), 200); assert.equal(D.shareOf(100, 3), 33.33); assert.equal(D.shareOf(null, 2), null); assert.equal(D.shareOf(100, 0), null);
+  const b = { id: 'x', status: 'played', fee: 200, set_start: '23:00:00', set_end: '01:00:00' };
+  assert.equal(D.hoursOf(b), 2); assert.equal(D.payPerHour(b, []), 100);
+  assert.equal(D.payPerHour({ ...b, set_hours: 4 }, []), 50);              // typed hours win
+  assert.equal(D.payPerHour({ ...b, no_fee: true, fee: 0 }, []), null);     // a comp has no rate
+  assert.equal(D.payPerHour({ ...b, set_start: null }, []), null);
+  assert.equal(D.hoursOf({ set_start: '12:00', set_end: '01:00' }), null); assert.equal(D.clockHours({ set_start: '12:00', set_end: '01:00' }), 13);
+  assert.equal(D.payPerHour({ ...b, fee: null }, [{ booking_id: 'x', amount: 300 }]), 150); // % of bar, only the payment is known
+  const st = D.payStats([b, { ...b, id: 'y', set_start: null, fee: 500 }, { ...b, id: 'z', no_fee: true, fee: 0 }, { ...b, id: 'q', status: 'cancelled' }], []);
+  assert.deepEqual(st, { rate: 100, hours: 2, counted: 1, paidGigs: 2 });
+});
+test('percent, hours, payment type and venue type read the way people type them', () => {
+  assert.equal(D.parsePercent('15%'), 15); assert.equal(D.parsePercent(0.15), 15); assert.equal(D.parsePercent('0'), null); assert.equal(D.parsePercent('150'), null);
+  assert.equal(D.parseHours('2.5'), 2.5); assert.equal(D.parseHours('1:30'), 1.5); assert.equal(D.parseHours('90 min'), 1.5); assert.equal(D.parseHours('all night'), null);
+  assert.deepEqual(['Flat fee', '10% of bar', 'door split', '$200 guarantee + 20%', 'hourly', 'Comp', 'free', 'pizza'].map(D.normPayType), ['flat', 'percent_bar', 'percent_door', 'guarantee_plus', 'hourly', 'comp', 'comp', 'other']);
+  assert.deepEqual(['Club', 'Bar', 'DIY', 'wine bar', 'Radio station'].map(D.normVenueType), ['club', 'bar', 'diy', 'restaurant', 'radio']);
+  assert.equal(D.payLabel({ pay_type: 'percent_bar', pay_percent: 10 }), '10% of bar'); assert.equal(D.payLabel({ no_fee: true }), 'Comp'); assert.equal(D.payLabel({}), '');
+});
+const HX = ['Date', 'Event', 'Type', 'Venue', 'Stage', 'Venue type', 'Company', 'Promoter', 'Fee', 'Payment type', 'Percent', 'Set total', 'DJs', 'Hours', 'Paid', 'Paid on', 'Status'];
+const imp = (rows, o = {}) => D.buildImport([HX, ...rows], D.guessMapping(HX), { today: '2026-12-26', ...o });
+test('import: the new columns land, comp needs no fee, split fills the share', () => {
+  const r = imp([
+    ['2026-03-01', 'A', 'Radio show', 'Elsewhere', 'Loft', 'Club', 'Elsewhere', '', '', 'Flat fee', '', '400', '2', '2', '200', '3/20/2026', ''],
+    ['2026-03-02', 'B', '', 'Bar X', '', 'Bar', '', '', '150', '% of bar', 0.1, '', '', '', '', 'later', 'Played'],
+    ['2026-03-03', 'C', '', 'Y', '', '', '', '', '', 'Comp', '', '', '', '', '', '', ''],
+  ]);
+  const [a, b, c] = r.ready;
+  assert.deepEqual([a.booking.engagement, a.booking.venue_room, a.venueType, a.booking.fee, a.booking.set_hours, a.paidAmount, a.paidOn], ['radio', 'Loft', 'club', 200, 2, 200, '2026-03-20']);
+  assert.deepEqual([b.booking.pay_type, b.booking.pay_percent, b.booking.notes], ['percent_bar', 10, 'Payment date in sheet: later']);
+  assert.deepEqual([c.booking.no_fee, c.booking.fee, c.booking.no_fee_reason, c.booking.pay_type], [true, 0, 'other', null]);
+  assert.equal(new Set(r.ready.map((x) => Object.keys(x.booking).sort().join())).size, 1); // one shape: a bulk insert nulls a missing key
+});
+test('import again with new columns: blanks fill in, nothing already there changes, nothing doubles', () => {
+  const st = { id: 's1', event_date: '2026-03-01', event_name: 'A', venue_name: 'Elsewhere Loft', fee: 100, city: null, engagement: 'dj_set', external_ref: 'imp:old', status: 'played', promoter_company: 'Mine' };
+  const pays = [{ id: 'p1', booking_id: 's1', amount: 100, paid_on: '2026-03-01', method: 'from import' }];
+  const row = ['2026-03-01', 'A', 'Radio show', 'Elsewhere', 'Loft', '', 'Elsewhere', 'Arianna', '999', 'Flat fee', '', '', '', '2', '100', '2026-03-20', ''];
+  const r = imp([row], { existing: [st], payments: pays });
+  assert.equal(r.ready.length, 0); assert.equal(r.duplicates.length, 1);
+  assert.deepEqual(r.duplicates[0].fill, { booking: { set_hours: 2, pay_type: 'flat', engagement: 'radio', promoter_name: 'Arianna' }, payment: { id: 'p1', paid_on: '2026-03-20' } });
+  assert.equal(imp([row], { existing: [{ ...st, set_hours: 2, pay_type: 'flat', engagement: 'radio', promoter_name: 'Ari' }], payments: [{ ...pays[0], paid_on: '2026-03-20' }] }).duplicates[0].fill, undefined);
+  assert.equal(imp([row, row.map((x, i) => i === 3 ? 'Other Place' : x)], { existing: [st] }).ready.length, 1); // two gigs that day: only one is already in
+  assert.equal(imp([row], { existing: [{ ...st, deleted_at: 'x', external_ref: 'imp:2026-03-01|elsewhere|a' }], existingRefs: new Set(['imp:2026-03-01|elsewhere|a']) }).duplicates[0].fill, undefined);
+  const paidByHand = [{ ...pays[0], method: 'Venmo' }]; assert.equal(imp([row], { existing: [st], payments: paidByHand }).duplicates[0].fill.payment, undefined);
+});
+test('showsByMonth: played + confirmed, by kind, newest last; cancelled never counts', () => {
+  const B = (d, e, s = 'played') => ({ event_date: d, engagement: e, status: s });
+  const m = D.showsByMonth([B('2026-11-01', 'dj_set'), B('2026-11-09', 'radio'), B('2026-12-30', undefined, 'confirmed'), B('2026-12-01', 'hosting'), B('2026-12-02', 'dj_set', 'cancelled')], '2026-10', '2026-12', '2026-12-26');
+  assert.deepEqual(m.map((x) => [x.ym, x.dj, x.radio, x.other, x.total, x.up]), [['2026-10', 0, 0, 0, 0, 0], ['2026-11', 1, 1, 0, 2, 0], ['2026-12', 1, 0, 1, 2, 1]]);
+});
+test('home counts Elsewhere once, whatever the stage', () => {
+  const b = (id, r) => ({ id, status: 'played', event_date: '2026-03-01', venue_name: 'Elsewhere ' + r, venue_room: r, fee: 1 });
+  assert.deepEqual(D.homeStats([b('1', 'Loft'), b('2', 'Chatroom')], [], '2026-12-26').venues, [{ name: 'Elsewhere', n: 2 }]);
+});
+test('tidyLists finds what needs a person', () => {
+  const t = D.tidyLists([{ id: '1', status: 'played', venue_name: 'X', fee: 0 }, { id: '2', status: 'played', venue_name: 'X', venue_contact_id: 'v', fee: 0, no_fee: true, no_fee_reason: 'promo' }, { id: '3', status: 'played', fee: 5, set_start: '12:00', set_end: '01:00' }],
+    [{ id: 'c', kind: 'venue', display_name: 'Jupiter Disco', company: 'Laila' }, { id: 'd', kind: 'person', display_name: 'Sam', company: 'Owls' }, { id: 'e', kind: 'person', display_name: 'Al', company: 'Owls', org_id: 'o' }]);
+  assert.deepEqual([t.unlinked.map((b) => b.id), t.freeNoReason.map((b) => b.id), t.longSets.map((b) => b.id), t.personInCompany.map((c) => c.id), t.loosePeople.map((c) => c.id)], [['1'], ['1'], ['3'], ['c'], ['d']]);
+});
+test('history says what changed on the new fields', () => {
+  assert.equal(D.describeActivity({ entity: 'booking', action: 'updated', changes: { pay_type: [null, 'percent_bar'], venue_room: [null, 'Loft'], booker_person_id: [null, 'x'] } }), 'Booking: payment type: — → % of bar; stage: — → Loft; person who booked you changed');
+  assert.equal(D.describeActivity({ entity: 'contact', action: 'updated', changes: { rooms: [[], ['Loft', 'Hall']] } }), 'Contact: stages: — → Loft, Hall');
 });
