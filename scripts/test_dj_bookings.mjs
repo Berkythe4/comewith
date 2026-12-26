@@ -451,3 +451,18 @@ test('dupePairs asks about the same contact twice, and only that', () => {
   assert.deepEqual(P.map((p) => [p.keep.id, p.drop.id, p.why, p.room]), [['2', '1', 'a stage of the other?', 'Loft'], ['4', '3', 'same phone', null], ['6', '7', 'nearly the same name', null]]);
   assert.equal(P[0].key, 'dupe:1:2');
 });
+
+// ---- help (assets/dj-help.js): every icon has a home, every step leads somewhere
+const H = await import('../assets/dj-help.js');
+const PAGE = (await import('node:fs')).readFileSync(new URL('../bookings.html', import.meta.url), 'utf8');
+test('help: every info icon points at something that is on the page, once', () => {
+  assert.deepEqual(H.TIPS.map((t) => t[0]).filter((id) => !PAGE.includes(`id="${id}"`)), []);
+  assert.equal(new Set(H.TIPS.map((t) => t[0])).size, H.TIPS.length);
+  for (const k of Object.keys(H.DRAWN)) assert.ok(PAGE.includes(`inf('${k}'`) || new RegExp(`: '${k}'`).test(PAGE), 'drawn tip not used: ' + k);
+});
+test('help: every step belongs to a phase, has instructions, and opens a real screen', () => {
+  const steps = [...H.STEPS, H.HELP_STEP], ids = steps.map((s) => s.id);
+  for (const s of H.STEPS) assert.ok(H.PHASES.some((p) => p[0] === s.phase), s.id);
+  for (const s of steps) { assert.ok(s.how.length >= 3 && s.sum && s.name, s.id); const [tab] = s.go[0].split(':'); assert.ok(['new-booking', 'new-invoice', 'note'].includes(tab) || PAGE.includes(`data-tab="${tab}"`), s.go[0]); }
+  for (const [id, text, o = {}] of H.TIPS) { assert.ok(text.length > 10 && text.length < 260, id); if (o.step) assert.ok(ids.includes(o.step), id + ' -> ' + o.step); }
+});

@@ -7864,6 +7864,8 @@ async function notesLearnPeople(ids) {
   try {
     const { data, error } = await sb.from('profiles').select('id, full_name, email').in('id', missing);
     if (error) throw error;
+    const blank = (data || []).filter(p => !(p.full_name || '').trim()).map(p => p.id); // artist logins often have no profile name
+    if (blank.length) for (const a of (await sb.from('actors').select('user_id, display_name').in('user_id', blank).is('deleted_at', null).order('id')).data || []) { const p = data.find(x => x.id === a.user_id); if (p && !p.full_name) p.full_name = a.display_name; }
     (data || []).forEach(p => _notesOffRoster.set(p.id, p));
   } catch (_) {
     // Can't read them: fall through to "someone". Still better than claiming
@@ -8022,21 +8024,22 @@ async function notesLoadKpis() {
 // Reply to a user. They see it in their Notes tab; the first reply stops the response clock (in the database).
 async function openNoteReply(id) {
   const [{ data: n, error }, { data: rs, error: re }] = await Promise.all([
-    sb.from('feedback_log').select('id, type, note, page, status, created_at, created_by, first_response_at').eq('id', id).single(),
+    sb.from('feedback_log').select('id, type, note, page, status, origin, created_at, created_by, first_response_at').eq('id', id).single(),
     sb.from('feedback_replies').select('id, by_team, body, author_id, created_at').eq('note_id', id).order('created_at')]);
   if (error || re || !n) { toast('Note not found: ' + ((error || re)?.message || ''), 'err'); return; }
   await notesTeam(); await notesLearnPeople([n.created_by, ...(rs || []).map(r => r.author_id)]);
-  openKpi('User note', `${notesPersonName(n.created_by)} · ${n.type} · ${n.page || ''} · ${noteSpan(n.created_at)} ago`, `
+  const user = n.origin === 'user';
+  openKpi(user ? 'User note' : 'Note and result', `${notesPersonName(n.created_by)} · ${n.type} · ${n.page || ''} · ${noteSpan(n.created_at)} ago`, `
     <div class="note-reply user">${escapeHtml(n.note)}</div>
     ${(rs || []).map(r => `<div class="note-reply${r.by_team ? '' : ' user'}"><span class="muted">${escapeHtml(notesPersonName(r.author_id) || 'Come With')} · ${escapeHtml(fmtDate(r.created_at))}</span><br>${escapeHtml(r.body)}</div>`).join('')}
-    <div class="modal-form-row"><label class="modal-label">Your reply — they will see this, with your first name</label><textarea class="modal-textarea" name="reply" rows="4" maxlength="4000"></textarea></div>
+    <div class="modal-form-row"><label class="modal-label">${user ? 'Your reply — they will see this, with your first name' : 'What came of it — whoever wrote the note sees this'}</label><textarea class="modal-textarea" name="reply" rows="4" maxlength="4000"></textarea></div>
     <div class="modal-form-row"><label class="modal-label" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="note_done"${n.status === 'done' ? ' checked disabled' : ''}> Mark done (they see “Done”)</label></div>`,
     async () => {
       const body = kpiVal('reply'), cb = $('kpiModalBody').querySelector('[name="note_done"]'), done = cb.checked && !cb.disabled;
       if (!body && !done) throw new Error('Write a reply, or mark it done');
       if (body) { const { error: e1 } = await sb.from('feedback_replies').insert({ note_id: id, body, author_id: ME.id }); if (e1) throw e1; }
       if (done) { const { error: e2 } = await sb.from('feedback_log').update({ status: 'done' }).eq('id', id); if (e2) throw e2; }
-      closeKpi(); toast(body ? 'Reply sent' : 'Marked done', 'ok');
+      closeKpi(); toast(body ? (user ? 'Reply sent' : 'Saved') : 'Marked done', 'ok');
       if (document.querySelector('#panel-notes.active')) loadTab('notes');
     }, 'Send');
 }
@@ -8083,8 +8086,8 @@ renderers.notes = (rows) => {
       <td>${notesAssignSelect(r.id, r.assigned_to || '', r.note)}</td>
       <td>${escapeHtml(r.page || '') || muted}</td>
       <td>${escapeHtml(fmtDate(r.created_at))}</td>
-      <td style="white-space:nowrap;">${user ? `
-        <button class="hub-mini" data-note-reply="${escapeHtml(r.id)}" title="Read the thread and reply to the user">💬 Reply${nRep ? ' ' + nRep : ''}</button>` : ''}
+      <td style="white-space:nowrap;">
+        <button class="hub-mini" data-note-reply="${escapeHtml(r.id)}" title="${user ? 'Read the thread and reply to the user' : 'Read or write what came of this note'}">💬 ${user ? 'Reply' : 'Result'}${nRep ? ' ' + nRep : ''}</button>
         <button class="hub-mini" data-note-edit="${escapeHtml(r.id)}" title="Edit this note">✎</button>${task ? '' : `
         <button class="hub-mini" data-note-task="${escapeHtml(r.id)}" title="Create a task from this note — the note closes when the task is made">⇢ Task</button>`}
         <button class="hub-mini" data-note-del="${escapeHtml(r.id)}" title="Delete this note permanently">🗑</button>
@@ -8387,8 +8390,8 @@ async function checkRecapVids(btn) {
 // editable here yet — that's a later pass (manage per-event line items).
 async function openEditEvent(id) {
   const [{ data: ev, error }, { data: venues }, { data: artistRoles }, { data: allActors }] = await Promise.all([
-    sb.from('events').select('id, name, series, event_date, end_date, status, capacity, total_attendance, is_public, ticket_url, ticket_label, cw_providing_gear, venue_id, doors_time, end_time, description, audited, audited_at, financials_released, financials_released_at, is_featured, youtube_url, recap_videos, recap_blurb, hero_image_path, owner_actor_id, stage, expected_revenue, confidence').eq('id', id).single(),
-    sb.from('venues').select('id, name, city, capacity').is('deleted_at', null).order('name'),
+    sb.from('events').select('id, name, series, event_date, end_date, status, capacity, total_attendance, is_public, ticket_url, ticket_label, cw_providing_gear, venue_id, venue_room, doors_time, end_time, description, audited, audited_at, financials_released, financials_released_at, is_featured, youtube_url, recap_videos, recap_blurb, hero_image_path, owner_actor_id, stage, expected_revenue, confidence').eq('id', id).single(),
+    sb.from('venues').select('id, name, city, capacity, rooms').is('deleted_at', null).order('name'),
     sb.from('actor_roles').select('actor:actors(id, display_name)').in('role', ['dj', 'artist']),
     sb.from('actors').select('id, display_name').is('deleted_at', null).order('display_name'),
   ]);
@@ -8442,6 +8445,7 @@ async function openEditEvent(id) {
     <div class="kpi-hint" style="margin:-4px 0 10px;">The forecast counts <strong>expected × confidence</strong>, not the full number — ten $1,000 gigs at 30% is $3,000, which is the point of writing them down.</div>
     <div class="kpi-section-h">Venue & schedule</div>
     <div class="modal-form-row"><label class="modal-label">Venue</label><select class="modal-select" name="venue_id">${venueOpts}</select></div>
+    ${stageRowHtml('evStage', ev.venue_room)}
     <div class="modal-form-row"><label class="modal-label">Host / booked by — the actor who owns this event or booked us (add them under Actors first)</label><select class="modal-select" name="owner_actor_id">${ownerOpts}</select></div>
     <div class="modal-form-row half-row">
       <div><label class="modal-label">Doors time</label><input class="modal-input" type="time" name="doors_time" value="${escapeHtml((ev.doors_time || '').slice(0, 5))}"></div>
@@ -8494,6 +8498,7 @@ async function openEditEvent(id) {
   // Auto-fill capacity from the chosen venue's capacity (only overwrites when the venue has one).
   const venueSel = $('kpiModalBody').querySelector('[name="venue_id"]');
   const capInput = $('kpiModalBody').querySelector('[name="capacity"]');
+  wireStage(venueSel, 'evStage', venues);
   if (venueSel && capInput) {
     const capByVenue = Object.fromEntries((venues || []).map(v => [v.id, v.capacity]));
     venueSel.addEventListener('change', () => {
@@ -8519,6 +8524,7 @@ async function submitEditEvent(id) {
   const turl = kpiVal('ticket_url'); patch.ticket_url = turl || null;
   const tlbl = kpiVal('ticket_label'); patch.ticket_label = tlbl || null;
   patch.venue_id = kpiVal('venue_id') || null;
+  patch.venue_room = patch.venue_id ? kpiVal('venue_room') || null : null;
   patch.owner_actor_id = kpiVal('owner_actor_id') || null;
   patch.stage = kpiVal('stage') || null;
   const expRev = kpiVal('expected_revenue'); patch.expected_revenue = expRev === '' ? null : Number(expRev);
@@ -9938,7 +9944,7 @@ async function openEventHub(eventId) {
 
 async function hubLoadEvent() {
   const { data, error } = await sb.from('events')
-    .select('id, slug, name, series, type, event_date, status, stage, capacity, total_attendance, owner_actor_id, cw_providing_gear, venue_id, audited, audited_at, financials_released, financials_released_at, recap_videos, youtube_url')
+    .select('id, slug, name, series, type, event_date, status, stage, capacity, total_attendance, owner_actor_id, cw_providing_gear, venue_id, venue_room, audited, audited_at, financials_released, financials_released_at, recap_videos, youtube_url')
     .eq('id', hub.eventId).single();
   hub.event = error ? null : data;
   if (hub.event?.owner_actor_id) {
@@ -9949,7 +9955,7 @@ async function hubLoadEvent() {
   // matches how owner is fetched). hub.event.venue keeps the {name} shape callers use.
   if (hub.event?.venue_id) {
     const { data: v } = await sb.from('venues').select('id, name, actor_id').eq('id', hub.event.venue_id).maybeSingle();
-    hub.event.venue = v ? { name: v.name } : null;
+    hub.event.venue = v ? { name: v.name, label: venueAt(v.name, hub.event.venue_room) } : null;
     hub.event.venue_actor_id = v?.actor_id || null;
   } else {
     hub.event.venue = null; hub.event.venue_actor_id = null;
@@ -10004,7 +10010,7 @@ function renderHubHead() {
         ${fact('Date', escapeHtml(fmtDate(e.event_date)))}
         ${fact('Type', escapeHtml(e.type || '') || muted)}
         ${fact('Series', escapeHtml(e.series || '') || muted)}
-        ${fact('Venue', escapeHtml(e.venue?.name || '') || muted)}
+        ${fact('Venue', escapeHtml(e.venue?.label || '') || muted)}
         ${fact('Status', statusBadge)}
         ${fact((e.type === 'gig' || e.series === 'Bookings') ? 'Booked by' : 'Owner', escapeHtml(e.owner_name || '') || muted)}
         ${fact('Gear', e.cw_providing_gear ? 'CW providing' : 'Venue / other')}
@@ -10481,7 +10487,7 @@ async function hubEmailTasks() {
   if (!total) { toast('No tasks on this event yet', 'err'); return; }
   if (!tasks.length) { toast('Nothing in the current view to send — clear a filter first', 'err'); return; }
   const [evRes, staff, partsRes] = await Promise.all([
-    sb.from('events').select('name,event_date,series,status,venue:venues(name)').eq('id', hub.eventId).single(),
+    sb.from('events').select('name,event_date,series,status,venue_room,venue:venues(name)').eq('id', hub.eventId).single(),
     loadStaff(),
     sb.from('event_participants').select('actor:actors(id,display_name,email)').eq('event_id', hub.eventId),
   ]);
@@ -10500,7 +10506,7 @@ async function hubEmailTasks() {
   const words = taskFilterWords(hub.tboard, hub.tasks);
   const scope = taskScopeLine(hub.tboard, words, 'All open tasks on this event');
   const filterNote = taskFilterNote(words, tasks.length, total);
-  const evSub = `${fmtDate(ev.event_date)}${ev.venue?.name ? ' · ' + ev.venue.name : ''}${ev.series ? ' · ' + ev.series : ''} · ${scope}`;
+  const evSub = `${fmtDate(ev.event_date)}${ev.venue?.name ? ' · ' + venueAt(ev.venue.name, ev.venue_room) : ''}${ev.series ? ' · ' + ev.series : ''} · ${scope}`;
   // Single event, so the event name stays off every row — it's in the heading.
   const opts = () => ({
     heading: `${ev.name} — Tasks`, subhead: evSub, filterNote,
@@ -12765,18 +12771,19 @@ async function hubVenueBlockHTML() {
   }).join('') : '<span class="li-sub">No contacts on file yet — add them on the venue (Venues tab).</span>';
   const last = (lastEv && lastEv[0]) ? ` · last event here: ${escapeHtml(lastEv[0].name)} (${escapeHtml(fmtDate(lastEv[0].event_date))})` : '';
   return `<div class="lookup-box">
-    <div class="lh">Venue — ${escapeHtml(e.venue?.name || 'set')} <button class="hub-mini" data-hub-action="set-venue">Change</button>${last}</div>
+    <div class="lh">Venue — ${escapeHtml(e.venue?.label || 'set')} <button class="hub-mini" data-hub-action="set-venue">Change</button>${last}</div>
     <div>Contacts here: ${chips}</div></div>`;
 }
 async function hubSetVenue() {
-  const { data: venues } = await sb.from('venues').select('id, name, city').is('deleted_at', null).order('name');
+  const { data: venues } = await sb.from('venues').select('id, name, city, rooms').is('deleted_at', null).order('name');
   const opts = (venues || []).map(v => `<option value="${escapeHtml(v.id)}"${v.id === hub.event.venue_id ? ' selected' : ''}>${escapeHtml(v.name)}${v.city ? (' — ' + escapeHtml(v.city)) : ''}</option>`).join('');
   openKpi('Set venue', 'Pick an existing venue or create one inline', `
     <div class="modal-form-row"><label class="modal-label">Mode</label><select class="modal-select" name="vmode" id="sv-mode"><option value="existing">Pick existing</option><option value="new">Create new</option></select></div>
-    <div id="sv-existing"><div class="modal-form-row"><label class="modal-label">Venue</label><select class="modal-select" name="venue_id">${opts || '<option value="">— none yet —</option>'}</select></div></div>
+    <div id="sv-existing"><div class="modal-form-row"><label class="modal-label">Venue</label><select class="modal-select" name="venue_id">${opts || '<option value="">— none yet —</option>'}</select></div>${stageRowHtml('svStage', hub.event.venue_room)}</div>
     <div id="sv-new" style="display:none;"><div class="modal-form-row"><label class="modal-label">New venue name *</label><input class="modal-input" name="new_venue"></div></div>`,
     submitSetVenue, 'Save venue');
   const sel = $('kpiModalBody').querySelector('#sv-mode');
+  wireStage($('kpiModalBody').querySelector('#sv-existing [name="venue_id"]'), 'svStage', venues);
   sel.addEventListener('change', () => { const n = sel.value === 'new'; $('kpiModalBody').querySelector('#sv-existing').style.display = n ? 'none' : ''; $('kpiModalBody').querySelector('#sv-new').style.display = n ? '' : 'none'; });
 }
 async function submitSetVenue() {
@@ -12786,7 +12793,8 @@ async function submitSetVenue() {
     const { data, error } = await sb.from('venues').insert({ name: nm }).select('id').single();
     if (error) throw error; venue_id = data.id;
   } else { venue_id = kpiVal('venue_id'); if (!venue_id) throw new Error('Pick a venue'); }
-  const { error } = await sb.from('events').update({ venue_id }).eq('id', hub.eventId);
+  const venue_room = kpiVal('vmode') === 'new' ? null : kpiVal('venue_room') || null;
+  const { error } = await sb.from('events').update({ venue_id, venue_room }).eq('id', hub.eventId);
   if (error) throw error;
   closeKpi(); toast('Venue set', 'ok'); await openEventHub(hub.eventId);
 }
@@ -12822,7 +12830,7 @@ async function hubMakeOccurrences() {
         const name = useNum ? `${ev.name} #${i + 2}` : `${ev.name} — ${fmtDate(d)}`;
         return {
           name, slug: (raSlugify(name) || 'event') + '-' + d,   // slug is NOT NULL + unique per date
-          series: ev.series || null, type: ev.type || null, venue_id: ev.venue_id || null,
+          series: ev.series || null, type: ev.type || null, venue_id: ev.venue_id || null, venue_room: ev.venue_room || null,
           capacity: ev.capacity || null, doors_time: ev.doors_time || null, end_time: ev.end_time || null,
           event_date: d, status: 'planning', stage: 'planning', recurrence_parent_id: parentId,
         };
@@ -13015,6 +13023,23 @@ const contactFnName = (f) => CONTACT_FN_NAMES[f] || f || '';
 // Same codes as the DJ tool (VENUE_TYPES in assets/dj-bookings.js) and the CHECK in 306. Rooms = the stages inside one venue.
 const VENUE_TYPES = [['club', 'Club'], ['bar', 'Bar'], ['diy', 'DIY'], ['restaurant', 'Restaurant / café'], ['festival', 'Festival'], ['outdoor', 'Outdoor / rooftop'], ['radio', 'Radio station'], ['private', 'Private space'], ['other', 'Other']];
 
+// "Elsewhere" + "Chatroom" -> "Elsewhere Chatroom". Same rule as dj_venue_label() in SQL and venueLabel() in assets/dj-bookings.js.
+const venueAt = (name, room) => { const n = (name || '').trim(), r = (room || '').trim(); return !n ? '' : !r ? n : r.toLowerCase().startsWith(n.toLowerCase()) ? r : `${n} ${r}`; };
+// The stage box under a venue picker (311). It offers that venue's stages; a new name is saved on the venue by the database.
+const STAGE_TIP = 'Which stage or room of this venue. Pick one, or type a new one and it is saved on the venue. DJs on the lineup see it on their booking, and the site shows it with the venue.';
+const stageRowHtml = (id, val) => `<div class="modal-form-row"><label class="modal-label" for="${id}">Stage / room (optional) <span class="info-tip" data-tip="${STAGE_TIP}">i</span></label><input class="modal-input" id="${id}" name="venue_room" list="${id}List" maxlength="80" autocomplete="off" value="${escapeHtml(val || '')}"><datalist id="${id}List"></datalist></div>`;
+function wireStage(venueSel, id, venues) {
+  const box = $(id); if (!venueSel || !box) return;
+  const draw = (moved) => {
+    const rooms = (venues || []).find(v => v.id === venueSel.value)?.rooms || [];
+    $(id + 'List').innerHTML = rooms.map(r => `<option value="${escapeHtml(r)}">`).join('');
+    box.placeholder = !venueSel.value ? 'Pick a venue first' : rooms.length ? rooms.slice(0, 4).join(', ') : 'No stages on file yet: type one';
+    box.disabled = !venueSel.value;
+    if (moved && !rooms.some(r => venueKey(r) === venueKey(box.value))) box.value = '';
+  };
+  venueSel.addEventListener('change', () => draw(true)); draw(false);
+}
+
 async function loadVenues() { venuesState.view = 'list'; venuesState.mode = 'venues'; venuesState.ownerId = null; await renderVenues(); }
 
 async function renderVenues() {
@@ -13045,12 +13070,15 @@ async function renderVenues() {
 // One line per venue + stage however many DJs suggested it; decide_venue_room() makes the change.
 async function renderStageApprovals() {
   const box = $('venStages'); if (!box) return;
-  const { data, error } = await sbAll(() => sb.from('venue_room_adds').select('id, venue_id, room, created_at, venue:venues(name, rooms), who:profiles!venue_room_adds_added_by_fkey(full_name)').eq('status', 'pending'), 'id');
+  const { data, error } = await sbAll(() => sb.from('venue_room_adds').select('id, venue_id, room, created_at, venue:venues(name, rooms), added_by, who:profiles!venue_room_adds_added_by_fkey(full_name)').eq('status', 'pending'), 'id');
   if (error) { box.innerHTML = `<div class="panel-state err">Stages to approve did not load: ${escapeHtml(error.message)}</div>`; return; }
+  const ids = [...new Set((data || []).map(a => a.added_by).filter(Boolean))], art = {}; // a DJ's profile name is often blank
+  if (ids.length) for (const x of (await sb.from('actors').select('user_id, display_name').in('user_id', ids).is('deleted_at', null).order('id')).data || []) art[x.user_id] ||= x.display_name;
   const by = new Map();
   for (const a of data || []) {
+    const nm = art[a.added_by] || a.who?.full_name;
     const k = a.venue_id + '|' + venueKey(a.room), g = by.get(k) || { ...a, names: [] };
-    if (a.who?.full_name && !g.names.includes(a.who.full_name)) g.names.push(a.who.full_name); by.set(k, g);
+    if (nm && !g.names.includes(nm)) g.names.push(nm); by.set(k, g);
   }
   const rows = venuesState.stages = [...by.values()].sort((a, b) => (a.venue?.name || '').localeCompare(b.venue?.name || '') || a.room.localeCompare(b.room));
   box.innerHTML = !rows.length ? '' : `<div class="hub-sec-bar"><h3>Stages to approve (${rows.length})</h3></div>
@@ -13167,7 +13195,7 @@ async function renderOwnerDetail() {
     venuesState.owner = v;
     // Full event history at this venue (events flow through here via events.venue_id).
     const { data: evs } = await sb.from('events')
-      .select('id, name, event_date, status').eq('venue_id', id).is('deleted_at', null)
+      .select('id, name, event_date, status, venue_room').eq('venue_id', id).is('deleted_at', null)
       .order('event_date', { ascending: false });
     const past = (evs || []).filter(e => e.event_date <= TODAY());
     const loc = [v?.address, v?.city, v?.state].filter(Boolean).join(', ');
@@ -13184,7 +13212,7 @@ async function renderOwnerDetail() {
     </div>`;
     const evRows = (evs || []).length ? evs.map(e => `<div class="hub-li" data-ven-event="${escapeHtml(e.id)}" style="cursor:pointer;">
       <div class="li-main"><strong>${escapeHtml(e.name)}</strong>
-        <div class="li-sub">${escapeHtml(fmtDate(e.event_date))} · ${escapeHtml((e.status || '').replace('_', ' '))}</div></div>
+        <div class="li-sub">${escapeHtml(fmtDate(e.event_date))}${e.venue_room ? ' · ' + escapeHtml(e.venue_room) : ''} · ${escapeHtml((e.status || '').replace('_', ' '))}</div></div>
       <div class="li-amt"><span class="li-sub">open →</span></div></div>`).join('') : `<div class="hub-empty">No events at this venue yet.</div>`;
     $('venEvents').innerHTML = `<div class="hub-list">${evRows}</div>`;
     const { data: contacts } = await sb.from('v_venue_contacts').select('*').eq('venue_id', id);
@@ -13230,7 +13258,7 @@ function venueFormHTML(v) {
       <div><label class="modal-label">Capacity</label><input class="modal-input" type="number" min="0" step="1" name="capacity" value="${v?.capacity ?? ''}"></div>
       <div><label class="modal-label">Venue type</label><select class="modal-select" name="venue_type"><option value="">Not set</option>${VENUE_TYPES.map(([k, l]) => `<option value="${k}"${v?.venue_type === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     </div>
-    <div class="modal-form-row"><label class="modal-label">Stages / rooms (separate with commas)</label><input class="modal-input" name="rooms" value="${escapeHtml((v?.rooms || []).join(', '))}" placeholder="The Hall, Zone One, Loft"></div>
+    <div class="modal-form-row"><label class="modal-label">Stages / rooms (separate with commas) <span class="info-tip" data-tip="The stages inside this venue. Our events and every DJ in the booking tool pick from this list.">i</span></label><input class="modal-input" name="rooms" value="${escapeHtml((v?.rooms || []).join(', '))}" placeholder="The Hall, Zone One, Loft"></div>
     <div class="modal-form-row"><label class="modal-label">Notes</label><textarea class="modal-textarea" name="notes" rows="2">${v ? escapeHtml(v.notes || '') : ''}</textarea></div>`;
 }
 function openAddVenue() { openKpi('Add venue', 'Saves to public.venues', venueFormHTML(null), () => submitVenue(null), 'Save venue'); }
@@ -14171,11 +14199,11 @@ function renderEventsCalendar() {
 let epop = null;
 async function eventPopup(id) {
   const [ev, pp, tk, ac, vn] = await Promise.all([
-    sb.from('events').select('id, name, event_date, end_date, series, status, venue_id').eq('id', id).single(),
+    sb.from('events').select('id, name, event_date, end_date, series, status, venue_id, venue_room').eq('id', id).single(),
     sb.from('event_participants').select('id, role, bill_order, actor:actors(id, display_name)').eq('event_id', id).order('bill_order', { nullsFirst: false }),
     sb.from('tasks').select('id, title, status, due_date').eq('event_id', id).is('deleted_at', null).order('due_date', { nullsFirst: false }),
     sb.from('actors').select('id, display_name').is('deleted_at', null).order('display_name'),
-    sb.from('venues').select('id, name').is('deleted_at', null).order('name'),
+    sb.from('venues').select('id, name, rooms').is('deleted_at', null).order('name'),
   ]);
   if (ev.error) { toast('Load failed: ' + ev.error.message, 'err'); return; }
   rpop = null;
@@ -14216,6 +14244,7 @@ function renderEventPopup() {
       <div><label class="modal-label">Status</label><select class="modal-input" id="epopStatus">${statusOpts}</select></div>
     </div>
     <div class="modal-form-row"><label class="modal-label">Venue</label><select class="modal-input" id="epopVenue">${venueOpts}</select></div>
+    ${stageRowHtml('epopStage', e.venue_room)}
     <div class="hub-sec-bar" style="margin-top:8px;"><h3 style="font-size:.85rem;">👥 People</h3></div>
     <div id="epopPeople">${epopPeopleHtml()}</div>
     <div class="hub-sec-bar" style="margin-top:10px;"><h3 style="font-size:.85rem;">✅ Tasks</h3></div>
@@ -14225,13 +14254,14 @@ function renderEventPopup() {
       <button type="button" class="hub-btn ghost" data-epop-money>💰 Money</button>
     </div>`;
   openKpi(e.name || 'Event', `<span style="color:${c}">●</span> quick edit`, body, saveEventPopup, 'Save');
+  wireStage($('epopVenue'), 'epopStage', epop.venues);
 }
 async function saveEventPopup() {
   const g = (id) => (document.getElementById(id)?.value || '').trim();
   const name = g('epopName'), event_date = g('epopDate');
   if (!name || !event_date) { toast('Name and date are required', 'err'); return; }
   const series = g('epopSeries'), end = g('epopEnd');
-  const patch = { name, event_date, end_date: (end && end > event_date) ? end : null, series, status: g('epopStatus') || 'planning', venue_id: g('epopVenue') || null, type: seriesToType(series), is_content_event: seriesToType(series) === 'showcase' };
+  const patch = { name, event_date, end_date: (end && end > event_date) ? end : null, series, status: g('epopStatus') || 'planning', venue_id: g('epopVenue') || null, venue_room: g('epopVenue') ? g('epopStage') || null : null, type: seriesToType(series), is_content_event: seriesToType(series) === 'showcase' };
   const { error } = await sb.from('events').update(patch).eq('id', epop.id);
   if (error) { toast('Save failed: ' + error.message, 'err'); return; }
   closeKpi(); toast('Saved', 'ok'); await loadEventsDash();
@@ -25881,7 +25911,7 @@ async function calFetch() {
         .not('planner_key', 'is', null).eq('deleted_in_gcal', false).gte('start_at', blkFrom).lt('start_at', blkTo).order('start_at').limit(1000)
     : Promise.resolve({ data: [] });
   const [evs, ms, so, mk, roster, ven, tasks, upEv, tpl, stns, blk, plansRes] = await Promise.all([
-    sb.from('events').select('id,slug,name,series,type,status,event_date,doors_time,venue_id,venue:venues(name)')
+    sb.from('events').select('id,slug,name,series,type,status,event_date,doors_time,venue_id,venue_room,venue:venues(name)')
       .is('deleted_at', null).gte('event_date', from).lte('event_date', to).order('event_date'),
     sb.from('tasks').select('id,title,due_date,status,event_id,link_url').eq('milestone', true)
       .is('deleted_at', null).gte('due_date', from).lte('due_date', to),
@@ -26302,7 +26332,7 @@ function calGridHtml() {
     const chips = [];
     (b.events || []).forEach(e => {
       const c = CAL_SERIES_COLORS[e.series] || '#8a8a8a';
-      chips.push(`<div class="cal-chip" data-cal-ev="${escapeHtml(e.id)}" title="${escapeHtml(e.name)}${e.venue?.name ? ' @ ' + escapeHtml(e.venue.name) : ''}" style="border-left-color:${c};background:${c}22;">${escapeHtml(e.name)}</div>`);
+      chips.push(`<div class="cal-chip" data-cal-ev="${escapeHtml(e.id)}" title="${escapeHtml(e.name)}${e.venue?.name ? ' @ ' + escapeHtml(venueAt(e.venue.name, e.venue_room)) : ''}" style="border-left-color:${c};background:${c}22;">${escapeHtml(e.name)}</div>`);
     });
     (b.ms || []).forEach(t => t.link_url
       ? chips.push(`<div class="cal-chip cal-ep" data-cal-openlink="${escapeHtml(t.link_url)}" title="Open the episode page (tracklist + copy): ${escapeHtml(t.title)}">📢 ${escapeHtml(t.title)}</div>`)
@@ -26362,7 +26392,7 @@ function calDayListHtml(b, mkMax) {
     // on the calendar is tied to the show they're playing.
     out.push(li(
       `<span style="color:${c};">●</span> <a href="#" data-cal-ev="${escapeHtml(e.id)}">${escapeHtml(e.name)}</a>`,
-      `${escapeHtml(e.series || '')}${e.venue?.name ? ' · ' + escapeHtml(e.venue.name) : ''}${e.doors_time ? ' · doors ' + escapeHtml(e.doors_time.slice(0, 5)) : ''} · ${escapeHtml(e.status || '')}${lineup ? `<br><span style="color:${c};font-weight:600;">🎧 ${escapeHtml(lineup)}</span>` : ''}`));
+      `${escapeHtml(e.series || '')}${e.venue?.name ? ' · ' + escapeHtml(venueAt(e.venue.name, e.venue_room)) : ''}${e.doors_time ? ' · doors ' + escapeHtml(e.doors_time.slice(0, 5)) : ''} · ${escapeHtml(e.status || '')}${lineup ? `<br><span style="color:${c};font-weight:600;">🎧 ${escapeHtml(lineup)}</span>` : ''}`));
   });
   (b.ms || []).forEach(t => t.link_url
     ? out.push(li(`📢 <a href="${escapeHtml(t.link_url)}" target="_blank" rel="noopener">${escapeHtml(t.title)}</a>`, `milestone · ${escapeHtml(t.status)} · opens the episode page (tracklist + copy)`, `<a class="hub-mini" href="#" data-tb-edit="${escapeHtml(t.id)}" title="Edit task">✎</a>`))

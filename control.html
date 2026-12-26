@@ -506,6 +506,7 @@ async function loadEvent() {
     const event = must(ev, 'Event');
     let venue = null;
     if (event.venue_id) venue = (await sb.from('venues').select('id, name, address, city').eq('id', event.venue_id).maybeSingle()).data;
+    if (venue && event.venue_room) venue.name = event.venue_room.toLowerCase().startsWith(venue.name.toLowerCase()) ? event.venue_room : venue.name + ' ' + event.venue_room; // = dj_venue_label()
     const geaRows = must(gea, 'Door list') || [];
     const gids = [...new Set(geaRows.map(r => r.guest_id))];
     const guests = await inChunks(gids, async (ids) => must(await sb.from('guests').select('id, full_name, email, actor_id').in('id', ids), 'Guests') || []);
