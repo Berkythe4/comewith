@@ -450,7 +450,7 @@
         <div class="g2"><label class="f">New password<input id="aPw" type="password" autocomplete="new-password"></label><label class="f">Type it again<input id="aPw2" type="password" autocomplete="new-password"></label></div>
         <div class="row"><button class="btn" id="aPwSave">Change password</button><span style="flex:1"></span><button class="btn ghost sm" data-signout>Sign out</button></div>
         <div id="aMsg"></div>
-        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With and payments Come With makes to you. If you report a problem, the person who runs this tool may look at the data behind it to fix it. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
+        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With, payments Come With makes to you, and the names of stages you add to a venue on the shared venue list. If you report a problem, the person who runs this tool may look at the data behind it to fix it. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
       </div>
     </section>
     <div style="height:70px"></div>
@@ -570,7 +570,7 @@
     <label class="f">Website<input id="c_website"></label>
   </div>
   <div class="sec hidden" id="cStages" style="margin-top:4px"><h2>Stages / rooms</h2><div class="chips" id="cRooms"></div>
-    <div class="row" style="margin-top:8px"><input id="cRoomNew" maxlength="80" placeholder="Add a stage: Loft, Hall, Patio…" style="max-width:260px"><button type="button" class="btn sm" id="cRoomAdd">+ Add stage</button></div></div>
+    <div class="row" style="margin-top:8px"><input id="cRoomNew" maxlength="80" placeholder="Add a stage: Loft, Hall, Patio…" style="max-width:260px"><button type="button" class="btn sm" id="cRoomAdd">+ Add stage</button></div><div class="small" id="cRoomSug" style="margin-top:8px"></div></div>
   <div class="sec hidden" id="cPeople" style="margin-top:4px"><h2>People there <span class="count" id="cPeopleN"></span></h2><div id="cPeopleRows"></div>
     <div class="prow" style="border:0"><input id="cpName" placeholder="Name" list="peopleList" autocomplete="off"><datalist id="peopleList"></datalist><select id="cpFn"></select><input id="cpEmail" type="email" placeholder="Email (optional)"><button type="button" class="btn sm" id="cpAdd">+ Add</button></div>
     <div class="small dim2" id="cpNote"></div></div>
@@ -1617,12 +1617,18 @@ const FIELDS = ['status', 'engagement', 'event_date', 'city', 'event_name', 'set
 const TIME_F = /_(start|end)$/;
 let bkPick = null, venPick = null, clPick, bkPerson = null;
 // Stage + venue type: only a venue has them. A stage typed here is added to the venue when the booking is saved.
+// A linked venue's stages on the venue list right now (308): what we have plus what other artists added.
+async function listedRooms(v) {
+  const { data } = await sb.rpc('dj_public_venues', { p_names: [v.display_name] });
+  return (data || []).find((r) => r.id === v.cw_venue_id)?.rooms || [];
+}
 function syncVenue(c, keep) {
   const v = c && c.kind === 'venue' ? c : null;
   $('rowStage').classList.toggle('hidden', !v);
   if (!keep) $('f_venue_room').value = '';
-  $('roomList').innerHTML = (v?.rooms || []).map((r) => `<option value="${esc(r)}">`).join('');
-  $('f_venue_room').placeholder = v?.rooms?.length ? v.rooms.slice(0, 4).join(', ') : 'Loft, Main room…';
+  const drawList = (more) => { const l = [...(v?.rooms || [])]; for (const r of more) if (!D.knownRoom(l, r)) l.push(r); $('roomList').innerHTML = l.map((r) => `<option value="${esc(r)}">`).join(''); if (l.length) $('f_venue_room').placeholder = l.slice(0, 4).join(', '); };
+  drawList([]); if (v?.cw_venue_id) listedRooms(v).then((more) => { if (venPick?.id === v.id) drawList(more); });
+  if (!v?.rooms?.length) $('f_venue_room').placeholder = 'Loft, Main room…';
   $('f_venue_type').value = v?.venue_type || ''; syncVenueIs();
 }
 // "Elsewhere booked me": the venue is often who booked the night, so offer it in one tap.
@@ -2051,7 +2057,7 @@ function drawRoles() {
 }
 $('c_roles').addEventListener('change', (e) => { e.target.checked ? S.ctRoles.add(e.target.value) : S.ctRoles.delete(e.target.value); });
 function openContact(c, preset, done) {
-  S.ct = c || null; ctDone = done || null; msg('cMsg', ''); $('cDup').textContent = '';
+  S.ct = c || null; ctDone = done || null; sugFor = null; ctVenue = (c || preset)?.cw_venue_id || null; msg('cMsg', ''); $('cDup').textContent = '';
   const v = c || { kind: 'person', roles: [], ...(preset || {}) }; S.ctRoles = new Set(v.roles || []);
   $('cTitle').textContent = c ? c.display_name : 'New contact';
   for (const k of CT_FIELDS) $('c_' + k).value = v[k] || '';
@@ -2073,7 +2079,7 @@ function ctKindUi() {
   const k = $('c_kind').value, person = k === 'person';
   $('cCoBox').classList.toggle('hidden', !person); $('cFnBox').classList.toggle('hidden', !person || !$('c_company').value.trim());
   $('cVtBox').classList.toggle('hidden', k !== 'venue'); $('cStages').classList.toggle('hidden', k !== 'venue'); $('cPeople').classList.toggle('hidden', person);
-  if (person) { const nm = $('c_company').value.trim(), o = orgNamed(nm); $('cCoHint').textContent = !nm ? '' : o ? `Linked to ${o.display_name} in your contacts` : `Saving also adds “${nm}” to your contacts as a company`; }
+  if (person) { const nm = $('c_company').value.trim(), o = orgNamed(nm); $('cCoHint').textContent = !nm ? '' : o ? `Linked to ${o.display_name} in your contacts` : pubVen.has(D.normName(nm)) ? `Saving also adds the venue ${pubVen.get(D.normName(nm)).display_name} (${venueLine(pubVen.get(D.normName(nm))) || 'venue list'}) to your contacts` : `Saving also adds “${nm}” to your contacts as a company`; }
   else { $('peopleList').innerHTML = S.contacts.filter((x) => x.kind === 'person' || (k === 'venue' && x.kind === 'company')).map((x) => `<option value="${esc(x.display_name)}">`).join(''); drawCtPeople(); }
   if (k === 'venue') drawRooms();
   $('cVenues').classList.toggle('hidden', k === 'venue'); if (k !== 'venue') drawCtVenues();
@@ -2125,12 +2131,37 @@ async function saveCtVenues(c) {
   for (const [id, fn] of Object.entries(V.fn)) if (!V.unlink.has(id)) { const { error } = await sb.from('dj_venue_contacts').update({ contact_function: fn || null }).eq('id', id); if (error) throw error; const l = S.vlinks.find((x) => x.id === id); if (l) l.contact_function = fn || null; }
   while (V.add.length) { const v = V.add[0]; await linkVenue(c.id, v.id || (await newVenue(v.name)).id, v.fn); V.add.shift(); }
 }
+// Typing a venue in "Works at" or "Venues they work with" offers the public venue list too. Picking one brings its
+// address, phone and stages; the people there are always the artist's own.
+const pubVen = new Map();
+function venueHints(input, list, after) {
+  let tm = null;
+  $(input).addEventListener('input', () => {
+    clearTimeout(tm); const q = $(input).value.trim(); if (q.length < 2 || pubVen.has(D.normName(q))) return;
+    tm = setTimeout(async () => {
+      const { data } = await sb.rpc('dj_public_venues', { p_q: q }); if ($(input).value.trim() !== q) return;
+      $(list).querySelectorAll('[data-pub]').forEach((o) => o.remove());
+      for (const r of data || []) { pubVen.set(D.normName(r.display_name), r); if (!S.contacts.some((c) => c.kind !== 'person' && D.normName(c.display_name) === D.normName(r.display_name))) $(list).insertAdjacentHTML('beforeend', `<option data-pub value="${esc(r.display_name)}">${esc(['Venue list', r.address || r.city].filter(Boolean).join(' · '))}</option>`); }
+      after?.();
+    }, 220);
+  });
+}
+venueHints('cvName', 'venList'); venueHints('c_company', 'orgList', () => { if ($('c_kind').value === 'person') ctKindUi(); });
 const orgNamed = (nm) => { if (!nm) return null; const n = D.normName(nm), cur = contactOf(S.ctOrg); if (cur && D.normName(cur.display_name) === n) return cur; const l = S.contacts.filter((x) => x.kind !== 'person' && D.normName(x.display_name) === n); return l.find((x) => x.kind === 'venue') || l[0] || null; };
 $('c_kind').onchange = ctKindUi; $('c_company').addEventListener('input', ctKindUi);
 function drawRooms() {
-  const n = (r) => S.ct && r.was ? S.bookings.filter((b) => b.venue_contact_id === S.ct.id && b.venue_room === r.was).length : 0;
+  drawRoomSug(); const n = (r) => S.ct && r.was ? S.bookings.filter((b) => b.venue_contact_id === S.ct.id && b.venue_room === r.was).length : 0;
   $('cRooms').innerHTML = S.ctP.rooms.map((r, i) => `<span class="rm"><input data-room="${i}" value="${esc(r.now)}" maxlength="80" aria-label="Stage name">${n(r) ? `<span class="n" title="${plural(n(r), 'gig')} there">×${n(r)}</span>` : ''}<a data-rmroom="${i}" title="Remove">✕</a></span>`).join('') || '<span class="small muted">None yet. Add the ones you play, then pick one on each booking: it reads “Elsewhere Loft” with one contact for the venue.</span>';
 }
+// Stages on the venue list that this contact doesn't have yet, one tap each - and a plain word on what is shared.
+let sugFor = null, sugRooms = [];
+function drawRoomSug() {
+  const id = ctVenue || S.ct?.cw_venue_id; if (!id) { $('cRoomSug').innerHTML = ''; return; }
+  const more = sugFor === id ? sugRooms.filter((r) => !D.knownRoom(S.ctP.rooms.flatMap((x) => [x.now, x.was || '']), r)) : [];
+  $('cRoomSug').innerHTML = (more.length ? '<span class="muted">On the venue list:</span> ' + more.map((r) => `<a data-roomsug="${esc(r)}">+ ${esc(r)}</a>`).join(' · ') + '<br>' : '') + '<span class="dim2">Stage names you add here are saved to the venue list for other artists too. Your people, gigs and notes never are.</span>';
+  if (sugFor !== id) { sugFor = id; sugRooms = []; listedRooms({ cw_venue_id: id, display_name: S.ct?.cw_venue_id === id ? S.ct.display_name : $('c_display_name').value.trim() }).then((l) => { if (sugFor === id) { sugRooms = l; if ($('c_kind').value === 'venue') drawRoomSug(); } }); }
+}
+$('cRoomSug').onclick = (e) => { const a = e.target.closest('[data-roomsug]'); if (a) { S.ctP.rooms.push({ was: null, now: a.dataset.roomsug }); drawRooms(); } };
 $('cRooms').addEventListener('input', (e) => { const i = e.target.dataset.room; if (i != null) S.ctP.rooms[+i].now = e.target.value; });
 $('cRooms').addEventListener('click', (e) => { const x = e.target.closest('[data-rmroom]'); if (x) { S.ctP.rooms.splice(+x.dataset.rmroom, 1); drawRooms(); } });
 function addRoom() { const v = $('cRoomNew').value.trim(); if (!v) return; if (!D.knownRoom(S.ctP.rooms.map((r) => r.now), v)) S.ctP.rooms.push({ was: null, now: v }); $('cRoomNew').value = ''; drawRooms(); }
@@ -2208,7 +2239,8 @@ $('cSave').onclick = async () => {
   if (row.kind === 'person') {
     let o = orgNamed(row.company);
     if (row.company && !o) { // "Works at" someone new: the company becomes a contact too
-      const { data: made, error: oe } = await sb.from('dj_contacts').insert({ kind: 'company', display_name: row.company, roles: [] }).select().single();
+      const lv = pubVen.get(D.normName(row.company)); // the hint under the box said which
+      const { data: made, error: oe } = await sb.from('dj_contacts').insert(lv ? D.venueContact(lv) : { kind: 'company', display_name: row.company, roles: [] }).select().single();
       if (oe) return msg('cMsg', oe.message); S.contacts.push(made); o = made;
     }
     row.org_id = o ? o.id : null; row.contact_function = o ? $('c_function').value || null : null;

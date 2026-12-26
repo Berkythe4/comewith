@@ -29,7 +29,7 @@ const auth = (method, p, body) => fetch(`https://${REF}.supabase.co/auth/v1/admi
 let pass = 0, fail = 0;
 const ok = (c, name, got) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${c || got === undefined ? '' : '  got: ' + JSON.stringify(got)}`); };
 const TAG = crypto.randomBytes(4).toString('hex'), EMAIL = `e2e-dj-${TAG}@example.com`, PW = crypto.randomBytes(18).toString('base64url');
-let uid = null, actor = null, browser = null, etag = '"v1"';
+let elsRooms = null, uid = null, actor = null, browser = null, etag = '"v1"';
 const server = http.createServer((q, s) => {
   const p = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!p.startsWith(ROOT) || path.basename(p).startsWith('.') || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { s.writeHead(404); return s.end(); }
   s.writeHead(200, { 'Content-Type': { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(p)] || 'application/octet-stream', ETag: etag, 'Cache-Control': 'no-cache' });
@@ -44,6 +44,7 @@ const contacts = () => sql(`select id, kind, display_name, org_id, company, venu
 try {
   const u = await auth('POST', 'users', { email: EMAIL, password: PW, email_confirm: true }); uid = u.id; if (!uid) throw new Error('could not create the test login: ' + JSON.stringify(u).slice(0, 200));
   actor = (await sql(`insert into public.actors (kind, display_name, user_id, public_profile) values ('person', 'E2E Test DJ ${TAG}', '${uid}', false) returning id`))[0].id;
+  elsRooms = (await sql(`select rooms from public.venues where id = public.resolve_venue_name('Elsewhere')`))[0].rooms; // our real venue: put back at the end
   // Gigs the way an early import left them: names only, nothing linked.
   const G = [['Loft Night', 'Elsewhere Loft', 'Ari Test', 'Elsewhere', 200, 'dj_set', '22:00', '00:00', 100], ['Chat Night', 'Elsewhere Chatroom', 'Ari Test', 'Elsewhere', 0, 'dj_set', null, null, 90],
     ['Garden Party', 'Elsewhere', null, 'Sock Hop Test', 0, 'dj_set', null, null, 80], ['Sock Hop Test', 'Sock Hop Test', null, 'Sock Hop Test', 0, 'dj_set', null, null, 70],
@@ -120,6 +121,7 @@ try {
   ok(await page.inputValue('#f_fee') === '100' && /\$66\.67 an hour/.test(await page.locator('#payLine').innerText()), 'pay per hour: 300 / 3 DJs / 1.5 h = $66.67', await page.locator('#payLine').innerText()); await shot('04-booking');
   await page.click('#mSave'); await page.locator('#modal').waitFor({ state: 'hidden' });
   C = await contacts(); B = await mine('*'); ok(by('Hand Made').venue_name === 'Elsewhere Patio Test' && by('Hand Made').promoter_name === 'Ari Test' && by('Hand Made').promoter_company === 'Elsewhere', 'saved with both names', by('Hand Made').venue_name); ok(C.find((c) => c.id === els[0].id).rooms.includes('Patio Test'), 'the new stage was added to Elsewhere');
+  const backEnd = async () => (await sql(`select rooms from public.venues where id = public.resolve_venue_name('Elsewhere')`))[0].rooms; ok((await backEnd()).includes('Patio Test'), 'and saved on the back end’s Elsewhere', await backEnd());
 
   // ---- contact page: people + stages
   await tab('contacts'); if (await page.locator('[data-ctv="list"]').count()) await page.click('[data-ctv="list"]'); await shot('05-contacts');
@@ -127,6 +129,7 @@ try {
   const rooms = page.locator('#cRooms input'); for (let i = 0; i < await rooms.count(); i++) if (await rooms.nth(i).inputValue() === 'Patio Test') await rooms.nth(i).fill('Backyard Test');
   await page.fill('#cpName', 'Cal Test'); await page.selectOption('#cpFn', 'sound'); await page.click('#cpAdd'); await shot('06-company'); await page.click('#cSave'); await toast('Contact saved'); await page.locator('#cModal').waitFor({ state: 'hidden' });
   C = await contacts(); B = await mine('*'); ok(by('Hand Made').venue_name === 'Elsewhere Backyard Test', 'renaming a stage renames it on its gigs', by('Hand Made').venue_name);
+  const post = await backEnd(); ok(post.includes('Backyard Test') && !post.includes('Patio Test') && elsRooms.every((r) => post.includes(r)), 'the rename reaches the back end, and our own stages stay', post);
   const cal = C.find((c) => c.display_name === 'Cal Test'); ok(cal?.org_id === els[0].id && cal.contact_function === 'sound', 'second person at Elsewhere, doing sound', cal);
 
   // ---- 307: one person at several venues, role boxes, merge
@@ -142,6 +145,14 @@ try {
   await openC('Second Room Test'); await page.fill('#cpName', 'Sock Hop Test'); await page.click('#cpAdd'); await page.click('#cSave'); await toast('Contact saved'); await page.locator('#cModal').waitFor({ state: 'hidden' });
   L = await links(); C = await contacts(); ok(L.filter((l) => l.c === 'Sock Hop Test').length === 2 && C.filter((c) => c.display_name === 'Sock Hop Test').length === 1, 'a collective tied to two venues, still one contact', L);
   await page.click('#newBk'); await page.fill('#bkVenue input', 'corner pub'); await page.locator('#bkVenue .opt', { hasText: 'Corner Pub Test' }).first().click(); ok(/Sock Hop Test/.test(await page.locator('#bkVenueIs').innerText()), 'booking: the venue offers the people tied to it'); await page.locator('#modal [data-close="modal"]').first().click();
+  // the public venue list, in the boxes where a venue is typed: facts only, no people
+  await page.click('#ctNew').catch(() => {}); if (!(await page.locator('#cModal:not(.hidden)').count())) { await tab('contacts'); await page.click('#ctNew'); } await page.waitForFunction(() => document.activeElement?.id === 'c_display_name');
+  await page.fill('#c_display_name', 'Dee Test'); const pubR = page.waitForResponse((r) => /dj_public_venues/.test(r.url()) && /Knockdown/.test(r.request().postData() || '')); await page.locator('#c_company').pressSequentially('Knockdown Center'); const seen = await (await pubR).json(); await page.locator('#cCoHint', { hasText: 'adds the venue Knockdown Center' }).waitFor();
+  ok(seen.length && !Object.keys(seen[0]).some((k) => /contact|note|email/.test(k)), 'venue list: public facts only, never a contact', Object.keys(seen[0] || {}));
+  await page.locator('#cvName').pressSequentially('Signa'); await page.locator('#venList option[value="Signal"]').waitFor({ state: 'attached' }); await page.fill('#cvName', 'Signal'); await page.click('#cvAdd'); await shot('12-venue-list'); await page.click('#cSave'); await toast('Contact added');
+  C = await contacts(); const kdc = C.find((c) => c.display_name === 'Knockdown Center'), sig = C.filter((c) => c.display_name === 'Signal'); L = await links();
+  ok(kdc?.kind === 'venue' && kdc.rooms.includes('Ruins') && C.find((c) => c.display_name === 'Dee Test').org_id === kdc.id && sig.length === 1 && sig[0].kind === 'venue' && L.some((l) => l.v === 'Signal' && l.c === 'Dee Test'), 'picked from the list: a venue with its stages, and Dee is their own contact there', [kdc, sig]);
+  ok(!C.some((c) => /Gavin|Sara/.test(c.display_name)), 'nobody from Come With’s contacts came along');
   // a stage saved as its own venue, and a person entered twice
   await sql(`with v as (insert into public.dj_contacts (owner_user_id, kind, display_name, roles, email) values ('${uid}', 'venue', 'Elsewhere Balcony', '{venue}', 'balcony@example.com') returning id), p as (insert into public.dj_contacts (owner_user_id, kind, display_name, phone, roles) values ('${uid}', 'person', 'Bo Tester', '555-010-0199', '{artist}') returning id)
     insert into public.dj_bookings (owner_user_id, status, source, engagement, event_date, event_name, venue_name, venue_contact_id, contact_id) select '${uid}', 'played', 'manual', 'dj_set', '${ago(400)}', 'Balcony Night', 'Elsewhere Balcony', v.id, p.id from v, p`);
@@ -181,6 +192,11 @@ try {
 finally {
   await browser?.close().catch(() => {}); server.close();
   if (actor) await sql(`delete from public.actors where id = '${actor}'`).catch((e) => console.log('CLEANUP actor: ' + e.message));
+  if (uid && elsRooms) { // take our test stages back off the real venues, by who added them
+    await sql(`update public.venues v set rooms = array(select x from unnest(v.rooms) with ordinality t(x, n) where not exists (select 1 from public.venue_room_adds a where a.venue_id = v.id and a.added_by = '${uid}' and a.room = x) order by n) where v.id in (select venue_id from public.venue_room_adds where added_by = '${uid}')`);
+    await sql(`delete from public.venue_room_adds where added_by = '${uid}'`);
+    const now = (await sql(`select rooms from public.venues where id = public.resolve_venue_name('Elsewhere')`))[0].rooms; ok(JSON.stringify(now) === JSON.stringify(elsRooms), 'the real Elsewhere is exactly as it was', now);
+  }
   if (uid) {
     await auth('DELETE', 'users/' + uid);
     const T = ['dj_bookings', 'dj_contacts', 'dj_venue_contacts', 'dj_booking_people', 'dj_booking_payments', 'dj_activity', 'dj_settings', 'dj_costs', 'dj_invoices'];

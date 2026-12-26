@@ -91,6 +91,7 @@ MUST_BE_EMPTY = [
     ("feedback_replies", "replies on users' notes (295)"),
     ("v_user_note_kpis", "how fast users' notes are answered (295)"),
     ("dj_booking_people", "contacts a DJ tagged to a gig (290)"),
+    ("venue_room_adds", "which artist added a stage to a venue (308)"),
     ("dj_venue_contacts", "which venues a DJ's contacts work with (307)"),
     ("dj_invoice_sends", "who a DJ emailed invoices to (282)"),
     ("dj_invoice_attachments", "files on a DJ's invoice emails (282)"),
