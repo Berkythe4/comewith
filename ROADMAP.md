@@ -2162,3 +2162,4 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 **Done - 307 (same day): contacts at several venues on both sides, merge, role boxes by kind.** LEARNINGS §171. **Backlog:** merge for back-end actors.
 **Done - 308-309 (same day): stages added by artists save on our venues; public venue list in every venue box; Lost Lands is an Ohio festival.** LEARNINGS §172.
 **Done - 310 (same day): stages added by artists wait for approval (Venues -> Stages to approve). Hand-typed venues stay with the artist.** LEARNINGS §173. **Backlog (in Notes, open):** stages on our own events; merge for back-end actors.
+**Done - 311 (same day): stages on our own events, info icons and the "How it works" map in the DJ tool, notes with their results.** LEARNINGS §174. **Backlog:** merge for back-end actors (open in Notes).

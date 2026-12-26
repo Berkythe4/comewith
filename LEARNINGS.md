@@ -3779,3 +3779,16 @@ is the one who makes the change. Build the queue first when someone outside the 
 
 A queue needs three things or it rots: a bell, a remembered "no" (or every save asks again), and the asker not being blocked while it waits.
 The test approves inside begin/rollback, so it proves the real path without ever touching the real venue or signing Keith's name in the audit log.
+
+---
+
+## 174. A note without its result, under someone else's name, is a note the person never sees (311, 2026-12-26)
+
+The first log of Kristen's feedback was ten rows under Keith's login, with "Kristen:" in front and "Done: ..." glued to the text. It read fine
+to us and was invisible to Kristen. Three separate facts need three separate places: who raised it (`created_by`), what they said (`note`, their
+words) and what came of it (a reply). Put together, only the person typing can use it.
+
+Two smaller ones. A `<button>` inside a `<label>` becomes the control the label points at, so a help icon there takes over its field: use a span
+with a role. And `textContent = ...` on a heading wipes any icon inside it, so an icon for a heading the page rewrites goes after it.
+
+A header with one more button broke every phone screen by 13px. The e2e's "fits a phone" check caught it; keep that check on every tab.

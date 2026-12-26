@@ -565,7 +565,7 @@ imported; 248 had to merge them. LEARNINGS §122.
   work (`company` is its snapshot, set by trigger); a venue's stages are `rooms`. A booking's `contact_id` is the company / venue
   (or a person with no company), `booker_person_id` the person there, `venue_room` the stage. "Elsewhere Chatroom" is always built
   by `dj_venue_label()` = `venueLabel()` - change both, and `dj_contact_snapshots()` = `bookerSnapshot()`. Never add a contact per stage.
-  Venue types and people's functions are the same codes as the dashboard's venues (`VENUE_TYPES`, `CONTACT_FUNCTIONS`); `events` has no room yet.
+  Venue types and people's functions are the same codes as the dashboard's venues (`VENUE_TYPES`, `CONTACT_FUNCTIONS`).
 - **A free gig = `no_fee` + a reason, never a `pay_type` (306).** The DJ tool says "Free gig", never "comp" (Keith); a sheet may still say comp. The Payment type box drives `no_fee`. `fee` is
   always the ARTIST's share; `set_total` / `dj_count` only work it out. Pay per hour (`payPerHour`) uses typed hours, else set times
   up to 12 h; comps and gigs with no hours are left out and the coverage is shown. Never render it as $0.
@@ -579,7 +579,14 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **A trigger that writes an AUDITED table from an artist's request puts their login in `audit_log.actor_id`, which blocks deleting it (309).**
   Queue the change for an admin to make, or clear `request.jwt.claims` around the write.
 - **The e2e's test stages only ever sit in `venue_room_adds`**; it tests the approval inside begin/rollback, so the real Elsewhere never changes.
-- **DJ tool work is logged in Notes under page `DJ Bookings`**, done or open; only what is live gets marked done.
+- **DJ tool work is logged in Notes under page `DJ tool: <screen>`**; only what is live gets marked done. **A note belongs to whoever raised it, and they
+  see what came of it (Keith, 2026-12-26; 311):** an artist's feedback goes under THEIR login (`origin='user'`, their own words), the result is a
+  `feedback_replies` row, never text added to the note. `dj_my_notes()` lists every `DJ tool:` note under that login. Dashboard: any note -> "Result".
+- **An event has a stage (`events.venue_room`, 311).** `event_room_guard()` spells it like the venue's list, adds a new one to the venue (the team needs no
+  approval) and clears it when the venue changes. Always show `dj_venue_label(venue, room)` = `venueAt()` (dashboard) = `venueLabel()` (DJ tool) - change all
+  three; control.html has a one-line copy. Any new screen that shows an event's venue selects `venue_room` too. It syncs to the lineup's DJ bookings.
+- **All DJ tool help text is `assets/dj-help.js`**: info icons (`TIPS` by element id, `DRAWN` for tiles) and the "How it works" map (`STEPS`). Change a feature ->
+  change its text there; the unit test fails if an id is gone. An icon is a `<span role=button>`: a real button inside a `<label>` steals its input's clicks.
 - **Merge = `dj_merge_contacts()` only**, one transaction; a different email / phone / name goes to the notes. Never person into company.
   A new column or table that points at `dj_contacts` must be added to that function, or a merge leaves it on the dead row.
 - **Role boxes follow the kind** (`CONTACT_ROLES`, `roleBoxes()`); nothing is ticked by default, and `venue` is written for venues, never shown.
