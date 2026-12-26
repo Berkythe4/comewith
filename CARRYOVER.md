@@ -19,7 +19,7 @@ Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 49 unit t
 1. Lost Lands: done (Ohio festival, its own venue row; event and contact corrected).
 2. First signed-in use of: Actors -> "+ venues", Venues -> "Stages to approve", and the Stage / room box on an event. All tested with stand-in data only.
 3. Kristen: tell them to refresh, open Notes (ten results waiting) and run Contacts -> To tidy.
-4. **Merge for actors is live (312)**, no real pair merged yet. Emmy Adelle is in there twice (safe to merge, keep the one with the DI #3 history). "Keith Berkman" / "Berky" share an email and are flagged too: Keith Berkman carries the founder sponsorships, so that one is Keith's call.
+4. **Merge for actors is live (312)**, first real merge done: the two Emmy Adelle records (kept the one with the DI #3 history and the 1099 ruling). "Keith Berkman" / "Berky" share an email and are still flagged: Keith Berkman carries the founder sponsorships, so that one is Keith's call.
 5. 30 older open notes on other pages: untouched, not checked.
 
 ---
