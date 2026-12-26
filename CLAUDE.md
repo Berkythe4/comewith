@@ -589,6 +589,9 @@ imported; 248 had to merge them. LEARNINGS §122.
   change its text there; the unit test fails if an id is gone. An icon is a `<span role=button>`: a real button inside a `<label>` steals its input's clicks.
 - **Merge = `dj_merge_contacts()` only**, one transaction; a different email / phone / name goes to the notes. Never person into company.
   A new column or table that points at `dj_contacts` must be added to that function, or a merge leaves it on the dead row.
+- **Actors merge through `merge_actors(keep, drop, check)` only (312)**, master admins only (it moves payees). It reads the foreign keys from the catalogue, so a
+  new table pointing at `actors` is covered; a new UNIQUE key per actor, or an actor id kept in an array / jsonb, must be added by hand. `check = true` is the preview.
+  A login is never merged away; the other row is archived with `merged_into`. After any change: `supabase/checks/merge_actors_test.sql` (all PASS, rolls back).
 - **Role boxes follow the kind** (`CONTACT_ROLES`, `roleBoxes()`); nothing is ticked by default, and `venue` is written for venues, never shown.
   Jobs (`CONTACT_FUNCTIONS`) are one list in three places: assets/dj-bookings.js, dashboard.html, the CHECKs on both dj tables.
 - **A stage links by itself only when that venue is known to have it**; two spellings, or a venue named like its event, are asked.

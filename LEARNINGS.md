@@ -3792,3 +3792,14 @@ Two smaller ones. A `<button>` inside a `<label>` becomes the control the label 
 with a role. And `textContent = ...` on a heading wipes any icon inside it, so an icon for a heading the page rewrites goes after it.
 
 A header with one more button broke every phone screen by 13px. The e2e's "fits a phone" check caught it; keep that check on every tab.
+
+---
+
+## 175. A merge reads its links from the catalogue, and its preview is the merge itself (312, 2026-12-26)
+
+Forty foreign keys point at `actors`. A hand-typed list would have been right for a week. `merge_actors()` loops over `pg_constraint`, so a new
+table is covered the day it is made, and a unique key it does not know about fails the whole merge loudly instead of losing a row. What the
+catalogue cannot see (artist_ids arrays, `files.subject_id`, ids inside `recap_videos`) is the only list kept by hand.
+
+The preview is the same function with `p_check`, not a second query that counts. And the test that found the most confidence was not the tidy
+pair: it was folding every real actor without a login into one, inside a rollback, then checking the money totals had not moved.

@@ -1,6 +1,6 @@
 # Carryover - 2026-12-26 (2) DJ tool round 10: many venues, merge, roles, stages both sides, help + process map (keith-comewith machine, Standard close)
 
-On `master`, deployed; nothing parked. Migration **311** (repo = prod = 311). LEARNINGS ends at **§174**.
+On `master`, deployed; nothing parked. Migration **312** (repo = prod = 312). LEARNINGS ends at **§175**.
 Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 49 unit tests; e2e 80 local, 78 live, none failed. Narrative: `reviews/session_2026-12-26.md`.
 
 ## This session shipped
@@ -10,7 +10,7 @@ Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 49 unit t
 - "Comp" now reads **Free gig** in the DJ tool.
 - **Stages an artist adds wait for approval (308-310)**: dashboard -> Venues -> "Stages to approve", with a bell. Approved = on our venue and offered to every
   artist. Hand-typed venues never come over (Keith). The public venue list is in every venue box.
-- **Notes log:** 24 DJ tool items done, 1 open (merge for actors), pages `DJ tool: ...`. Kristen's ten are under Kristen's login with our replies, unread for them.
+- **Notes log:** all 25 DJ tool items done, pages `DJ tool: ...`. Kristen's ten are under Kristen's login with our replies, unread for them.
 - **Info icons + "How it works" map** in the DJ tool (`assets/dj-help.js`).
 - **Stages on our own events** (`events.venue_room`, 311): edit event, set venue, quick edit; shown on the site and synced to lineup bookings.
 - Berky's back-end people and venues copied into Keith's own list (35 contacts; `scripts/seed_dj_contacts_berky.sql`, safe to re-run).
@@ -19,7 +19,7 @@ Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 49 unit t
 1. Lost Lands: done (Ohio festival, its own venue row; event and contact corrected).
 2. First signed-in use of: Actors -> "+ venues", Venues -> "Stages to approve", and the Stage / room box on an event. All tested with stand-in data only.
 3. Kristen: tell them to refresh, open Notes (ten results waiting) and run Contacts -> To tidy.
-4. No merge for actors on the back end (the P&L has a vendor merge only). Open in Notes.
+4. **Merge for actors is live (312)**, no real pair merged yet. Emmy Adelle is in there twice (safe to merge, keep the one with the DI #3 history). "Keith Berkman" / "Berky" share an email and are flagged too: Keith Berkman carries the founder sponsorships, so that one is Keith's call.
 5. 30 older open notes on other pages: untouched, not checked.
 
 ---
