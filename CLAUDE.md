@@ -572,12 +572,14 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **A person or collective can be at MANY venues (307), on both sides.** `dj_venue_contacts` (DJ tool) = `venue_contacts` (back end): one row per
   contact per venue, with the job there. `org_id` stays the ONE place a person works. Read them through `folkAt()` / `peopleAt()`; a linked
   promoter's other gigs never count as the venue's (`bookingsOf`). Back end: Actors -> "+ venues", or the venue's Contacts.
-- **A stage an artist adds is saved on OUR venue (308), by the `dj_rooms_to_venue()` trigger**: linked venues (`cw_venue_id`) on the public list only,
-  add-only, name only. `venue_room_adds` = who; an artist's own rename / removal fixes it there too, our stages are never touched.
-  `venue_room_key()` = `roomKey()` - change both. Everything else an artist keeps on a venue (people, notes, type) stays theirs.
+- **A stage an artist adds WAITS FOR APPROVAL before it reaches our venue (Keith, 2026-12-26; 310).** The `dj_rooms_to_venue()` trigger only writes
+  `venue_room_adds` as `pending` (linked venues on the public list) and bells the master admins; `decide_venue_room()` is the one thing that adds it to
+  `venues.rooms`. Dashboard -> Venues -> "Stages to approve". The artist uses it on their own gigs meanwhile. A decline is remembered, never re-asked;
+  an approved stage is ours. `venue_room_key()` = `roomKey()` - change both. **Hand-typed venues never come to the back end** (Keith).
 - **A trigger that writes an AUDITED table from an artist's request puts their login in `audit_log.actor_id`, which blocks deleting it (309).**
-  Clear `request.jwt.claims` around that write, or the login can never be removed.
-- **The e2e writes test stages to the real Elsewhere and takes them back by `added_by`.** If it dies midway, clean up from `venue_room_adds`.
+  Queue the change for an admin to make, or clear `request.jwt.claims` around the write.
+- **The e2e's test stages only ever sit in `venue_room_adds`**; it tests the approval inside begin/rollback, so the real Elsewhere never changes.
+- **DJ tool work is logged in Notes under page `DJ Bookings`**, done or open; only what is live gets marked done.
 - **Merge = `dj_merge_contacts()` only**, one transaction; a different email / phone / name goes to the notes. Never person into company.
   A new column or table that points at `dj_contacts` must be added to that function, or a merge leaves it on the dead row.
 - **Role boxes follow the kind** (`CONTACT_ROLES`, `roleBoxes()`); nothing is ticked by default, and `venue` is written for venues, never shown.

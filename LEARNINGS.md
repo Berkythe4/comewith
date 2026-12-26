@@ -3768,3 +3768,14 @@ time; the e2e found it because it deletes its own artist and counts what is left
 
 Shared data an outsider can write needs three limits: which rows (public venues only), which fact (the stage name), and a way back (who
 added it, so their typo is theirs to fix and never overwrites ours).
+
+---
+
+## 173. Outside input to a shared record is a request, not a write (310, 2026-12-26)
+
+308 let an artist's stage name land on our venue at once, with limits and a way back. Keith's answer was simpler: queue it, a person decides.
+That also removed the hardest parts of 308: no undo rules for approved stages, and no audit workaround (309), because the admin who approves
+is the one who makes the change. Build the queue first when someone outside the team writes to something everyone sees.
+
+A queue needs three things or it rots: a bell, a remembered "no" (or every save asks again), and the asker not being blocked while it waits.
+The test approves inside begin/rollback, so it proves the real path without ever touching the real venue or signing Keith's name in the audit log.

@@ -1,14 +1,16 @@
 # Carryover - 2026-12-26 (2) DJ tool round 10: many venues, merge, roles, stages to the back end (keith-comewith machine, Standard close)
 
-On `master`, deployed; nothing parked. Migration **309** (repo = prod = 309). LEARNINGS ends at **§172**.
-Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 47 unit tests; e2e 65 local, 63 live, none failed. Narrative: `reviews/session_2026-12-26.md`.
+On `master`, deployed; nothing parked. Migration **310** (repo = prod = 310). LEARNINGS ends at **§173**.
+Five financial views anon 401; anon sweep clean; signed-in sweep PASS. 47 unit tests; e2e 68 local, 66 live, none failed. Narrative: `reviews/session_2026-12-26.md`.
 
 ## This session shipped
 - **Contacts at several venues**, both sides: DJ tool contact form; dashboard Actors -> "+ venues" (same rows as the venue's Contacts).
 - **Merge** (contact -> Merge..., or To tidy -> "The same contact twice?").
 - **Role boxes** by person / company / venue, none ticked by default; jobs gained vendor coordinator, production, marketing, payments, owner.
 - "Comp" now reads **Free gig** in the DJ tool.
-- **Stages an artist adds save on our venue (308-309)** and are offered to every artist; the public venue list is in every venue box.
+- **Stages an artist adds wait for approval (308-310)**: dashboard -> Venues -> "Stages to approve", with a bell. Approved = on our venue and offered to every
+  artist. Hand-typed venues never come over (Keith). The public venue list is in every venue box.
+- **Notes log:** 23 DJ tool items under page "DJ Bookings" marked done, 2 open (stages on our events; merge for actors).
 - Berky's back-end people and venues copied into Keith's own list (35 contacts; `scripts/seed_dj_contacts_berky.sql`, safe to re-run).
 
 ## Open for Keith
