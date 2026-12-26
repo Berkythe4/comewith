@@ -13688,7 +13688,7 @@ function actorsEmailSelected(oneId) {
 async function loadActors() {
   $('actorsBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading actors…</div>';
   const [aa, rr, pp, vv, vc] = await Promise.all([
-    sb.from('actors').select('id, display_name, legal_name, kind, email, phone, instagram, website, notes, status, org_id, deleted_at, created_at').order('display_name'),
+    sb.from('actors').select('id, display_name, legal_name, kind, email, phone, instagram, website, notes, status, org_id, deleted_at, created_at, user_id, public_profile, merged_into').order('display_name'),
     sb.from('actor_roles').select('actor_id, role'),
     sb.from('event_participants').select('actor_id'),
     sb.from('venues').select('id, name, actor_id').is('deleted_at', null).order('name'),
@@ -13752,6 +13752,7 @@ function renderActors() {
       <span class="role-pick" style="display:inline-flex;flex-wrap:wrap;gap:4px;">${ACTOR_ROLE_VOCAB.map(r => `<button type="button" class="role-opt${s.roleFilter.has(r) ? ' on' : ''}" data-arolefilter="${r}">${r}</button>`).join('')}
         <button type="button" class="hub-mini" data-arolefilter="__clear">clear</button></span>
     </div>
+    <div id="actorsDupes"></div>
     <div id="actorsTable"></div>
     <div class="kpi-hint" style="margin-top:8px;">Click a <strong>Name / Email / Phone / Instagram</strong> cell to edit inline (Enter or click away to save). Assign a person to an <strong>Org</strong>, or click an org's venue count to assign venues. Status puts someone on hold or archives. Multi-select roles above to filter; click any column header to sort.</div>`;
   renderActorsTable();
@@ -13761,7 +13762,7 @@ function renderActorsTable() {
   const arrow = (key) => s.sortKey === key ? (s.sortDir > 0 ? ' ▲' : ' ▼') : '';
   const th = `<th style="width:24px;"><input type="checkbox" data-asel-all title="select all shown" style="width:auto;margin:0;"></th>` + ACTOR_COLS.map(([key, lbl]) => `<th data-asort="${key}" style="cursor:pointer;user-select:none;">${escapeHtml(lbl)}${arrow(key)}</th>`).join('') + '<th></th>';
   const ed = (a, field) => `<td contenteditable="true" data-aedit="${field}" data-id="${escapeHtml(a.id)}" data-orig="${escapeHtml(a[field] || '')}" style="cursor:text;">${escapeHtml(a[field] || '')}</td>`;
-  const statusSel = (a) => `<select class="hub-status-sel" data-astatus="${escapeHtml(a.id)}">${['active', 'on_hold', 'archived'].map(v => `<option value="${v}"${a.derivedStatus === v ? ' selected' : ''}>${v.replace('_', ' ')}</option>`).join('')}</select>`;
+  const statusSel = (a) => a.merged_into ? `<span class="li-sub">merged into ${escapeHtml(s.rows.find(x => x.id === a.merged_into)?.display_name || 'another actor')}</span>` : `<select class="hub-status-sel" data-astatus="${escapeHtml(a.id)}">${['active', 'on_hold', 'archived'].map(v => `<option value="${v}"${a.derivedStatus === v ? ' selected' : ''}>${v.replace('_', ' ')}</option>`).join('')}</select>`;
   const roleChips = (a) => (a.roles || []).map(r => `<span class="role-chip" style="cursor:default;">${escapeHtml(r)}</span>`).join(' ') || `<span class="muted">—</span>`;
   // Live counts so org rows stay accurate after assignments.
   const memberCount = {}; s.rows.forEach(a => { if (a.org_id && !a.deleted_at) memberCount[a.org_id] = (memberCount[a.org_id] || 0) + 1; });
@@ -13788,10 +13789,68 @@ function renderActorsTable() {
     <td>${statusSel(a)}</td>
     <td class="li-sub">${escapeHtml(fmtDate(a.created_at))}</td>
     <td style="white-space:nowrap;">${a.email ? `<button class="hub-mini" data-aemail="${escapeHtml(a.id)}" title="Email ${escapeHtml(a.display_name)}">✉</button>` : ''}
+      ${ME.isMaster && !a.deleted_at ? `<button class="hub-mini" data-amerge="${escapeHtml(a.id)}" title="Same ${a.kind === 'org' ? 'org' : 'person'} twice? Fold two records into one">Merge…</button>` : ''}
       <button class="hub-mini danger" data-adel="${escapeHtml(a.id)}" title="Delete this actor (soft-delete — logged in the Activity log, recoverable)">🗑</button></td>
   </tr>`).join('') || `<tr><td colspan="${ACTOR_COLS.length + 2}" class="muted" style="padding:14px;">No actors match.</td></tr>`;
   $('actorsTable').innerHTML = `<table class="data-table"><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`;
   const cnt = $('actorsBody').querySelector('[data-acount]'); if (cnt) cnt.textContent = `${list.length} of ${s.rows.length}`;
+  const dup = ME.isMaster ? actorDupes(s.rows) : [];
+  $('actorsDupes').innerHTML = !dup.length ? '' : `<div class="hub-list" style="margin-bottom:12px;"><div class="kpi-section-h">The same actor twice? (${dup.length})</div>${dup.map(([a, b, why]) => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(a.display_name)}</strong> and <strong>${escapeHtml(b.display_name)}</strong> <span class="li-sub">${why}</span></div><button class="hub-mini" data-amerge="${escapeHtml(a.id)}" data-with="${escapeHtml(b.id)}">Compare and merge</button></div>`).join('')}</div>`;
+}
+// Likely duplicates: the same name, or two people sharing an email or phone. Orgs often share one contact's email, so that is not a sign there.
+function actorDupes(rows) {
+  const live = rows.filter(a => !a.deleted_at), out = [], tel = (v) => String(v || '').replace(/\D/g, '').slice(-10), low = (v) => String(v || '').trim().toLowerCase();
+  live.forEach((a, i) => live.slice(i + 1).forEach(b => {
+    if (a.kind !== b.kind || (a.user_id && b.user_id && a.user_id !== b.user_id)) return;
+    const why = venueKey(a.display_name) && venueKey(a.display_name) === venueKey(b.display_name) ? 'same name' : a.kind === 'org' ? '' : low(a.email) && low(a.email) === low(b.email) ? 'same email' : tel(a.phone).length === 10 && tel(a.phone) === tel(b.phone) ? 'same phone' : '';
+    if (why) out.push([a, b, why]);
+  }));
+  return out;
+}
+// What a merge moves, in words. A link with no entry here is still moved and counted, as "other links".
+const MERGE_WORDS = { event_participants: 'lineup', expenses: 'cost', income: 'income', invoices: 'invoice', task_assignments: 'task', tasks: 'task', files: 'file', contracts: 'contract', agreements: 'agreement', inquiries: 'inquiry', sponsorships: 'sponsorship',
+  third_party_donations: 'donation', conversations: 'conversation', guests: 'guest record', venue_contacts: 'venue', venues: 'venue', vendor_aliases: 'spelling rule', content_assets: 'content item', social_posts: 'social post', event_photos: 'photo', events: 'event', mileage: 'mileage entry', actors: 'person in the org', actor_roles: 'role', dj_contacts: 'DJ tool contact', dj_bookings: 'DJ booking' };
+const mergeMoves = (moves) => { const n = {}; Object.entries(moves || {}).forEach(([k, v]) => { const w = MERGE_WORDS[k.split('.')[0]] || 'other link'; n[w] = Math.max(n[w] || 0, v); });
+  return Object.entries(n).map(([w, v]) => `${v} ${v === 1 ? w : w === 'income' ? 'income lines' : w === 'person in the org' ? 'people in the org' : w.endsWith('ry') ? w.slice(0, -1) + 'ies' : w + 's'}`).join(', '); };
+// Fold two actors into one. merge_actors() (312) does all of it in one step; asked with p_check it only says what would move.
+function openActorMerge(id, withId) {
+  const a = actorState.rows.find(x => x.id === id); if (!a) return;
+  let b = actorState.rows.find(x => x.id === withId) || null, keep = null, ready = false, ask = 0;
+  const score = (x) => (x.user_id ? 1e6 : 0) + (x.public_profile ? 1e4 : 0) + (x.events || 0) * 10 + (x.email ? 1 : 0);
+  const line = (x) => [x.email, x.phone, (x.roles || []).join(', '), `${x.events || 0} event${x.events === 1 ? '' : 's'}`, x.user_id ? 'has a login' : '', x.public_profile ? 'public page' : ''].filter(Boolean).map(escapeHtml).join(' · ');
+  openKpi('Merge — ' + a.display_name, 'Two records for the same ' + (a.kind === 'org' ? 'org' : 'person') + '? Everything moves onto the one you keep.', '<div id="amBody"></div>', async () => {
+    if (!b) throw new Error('Pick the other actor first'); if (!ready) throw new Error('Wait for the check to finish, or pick a different one');
+    const gone = keep.id === a.id ? b : a;
+    if (!confirm(`Merge ${gone.display_name} into ${keep.display_name}?\n\nThere is no undo button.`)) return;
+    const { data, error } = await sb.rpc('merge_actors', { p_keep: keep.id, p_drop: gone.id }); if (error) throw error;
+    closeKpi(); toast(`Merged into ${data?.name || keep.display_name}`, 'ok'); loadActors();
+  }, 'Merge');
+  const draw = async () => {
+    ready = false; const box = $('amBody'); if (!box) return;
+    if (!b) {
+      box.innerHTML = `<div class="modal-form-row"><label class="modal-label" for="amQ">The other record</label><input class="modal-input" id="amQ" autocomplete="off" placeholder="Search by name or email"></div><div class="hub-list" id="amHits"></div>`;
+      const hits = () => { const q = $('amQ').value.trim().toLowerCase(), first = a.display_name.toLowerCase().split(/\s+/)[0];
+        const all = actorState.rows.filter(x => x.id !== a.id && !x.deleted_at && x.kind === a.kind), list = all.filter(x => [x.display_name, x.legal_name, x.email].join(' ').toLowerCase().includes(q || first)).slice(0, 8);
+        $('amHits').innerHTML = list.map(x => `<div class="hub-li"><div class="li-main"><strong>${escapeHtml(x.display_name)}</strong><div class="li-sub">${line(x)}</div></div><button type="button" class="hub-mini" data-ampick="${escapeHtml(x.id)}">Pick</button></div>`).join('') || `<div class="hub-empty">${q ? `No ${a.kind === 'org' ? 'org' : 'person'} matches. To merge a person with an org, change the Kind of one of them first.` : 'Start typing a name.'}</div>`; };
+      $('amQ').oninput = hits; $('amHits').onclick = (e) => { const p = e.target.closest('[data-ampick]'); if (p) { b = actorState.rows.find(x => x.id === p.dataset.ampick); keep = null; draw(); } }; hits(); $('amQ').focus(); return;
+    }
+    keep = keep || (score(b) > score(a) ? b : a); const gone = keep.id === a.id ? b : a, mine = ++ask;
+    box.innerHTML = `<div class="kpi-section-h">Keep which one?</div>${[a, b].map(x => `<label class="pick-row" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;"><input type="radio" name="amKeep" value="${escapeHtml(x.id)}" style="width:auto;margin:4px 0 0;"${x.id === keep.id ? ' checked' : ''}><span><strong>${escapeHtml(x.display_name)}</strong><br><span class="li-sub">${line(x)}</span></span></label>`).join('')}
+      <button type="button" class="hub-mini" id="amBack">Pick a different one</button><div id="amWhat" style="margin-top:12px;"><span class="spinner"></span> Checking what moves…</div>`;
+    box.querySelectorAll('[name="amKeep"]').forEach(r => r.onchange = () => { keep = r.value === a.id ? a : b; draw(); }); $('amBack').onclick = () => { b = null; keep = null; draw(); };
+    const { data, error } = await sb.rpc('merge_actors', { p_keep: keep.id, p_drop: gone.id, p_check: true });
+    if (mine !== ask || !$('amWhat')) return; // they switched while it was checking
+    if (error) { $('amWhat').innerHTML = `<div class="panel-state err">${escapeHtml(error.message)}</div>`; return; }
+    ready = true; const li = (h) => `<li style="margin:4px 0;">${h}</li>`, usd = (v) => v == null ? 'no fee' : '$' + Number(v).toLocaleString();
+    $('amWhat').innerHTML = `<div class="kpi-section-h">What happens</div><ul style="margin:0;padding-left:18px;line-height:1.5;">
+      ${li(`<strong>Moves to ${escapeHtml(keep.display_name)}:</strong> ${escapeHtml(mergeMoves(data.moves) || 'nothing, this record has no history')}. Amounts don’t change.`)}
+      ${li('Anything blank on the one you keep is filled in from the other.')}
+      ${data.other.length ? li(`<strong>Different on each:</strong><br>${data.other.map(o => `${escapeHtml(o.field)}: keeps “${escapeHtml(o.keep)}”, and “${escapeHtml(o.drop)}” goes in the notes`).join('<br>')}`) : ''}
+      ${data.shared_events.length ? li(`<strong>Both are on the same event:</strong><br>${data.shared_events.map(x => `${escapeHtml(x.event)}: one line stays, as ${escapeHtml([...new Set([x.keep_role, x.drop_role].filter(Boolean))].join(' + '))}, ${usd(x.keep_fee ?? x.drop_fee)}${x.keep_fee != null && x.drop_fee != null && Number(x.keep_fee) !== Number(x.drop_fee) ? ` (the other fee, ${usd(x.drop_fee)}, goes in the line’s notes)` : ''}`).join('<br>')}`) : ''}
+      ${data.page_link ? li(`<strong>${escapeHtml(gone.display_name)} has a public page.</strong> Its link will stop working${data.loses_page ? ', and the one you keep has no public page' : ''}.`) : ''}
+      ${li(`${escapeHtml(gone.display_name)} is archived, not erased.`)}</ul>`;
+  };
+  draw();
 }
 async function saveActorField(td) {
   const id = td.dataset.id, field = td.dataset.aedit, val = td.textContent.trim();
@@ -13935,6 +13994,7 @@ async function deleteActor(id) {
 $('panel-actors').addEventListener('click', (e) => {
   if (e.target.closest('[data-aadd]')) { openAddActor(); return; }
   const del = e.target.closest('[data-adel]'); if (del) { deleteActor(del.dataset.adel); return; }
+  const mg = e.target.closest('[data-amerge]'); if (mg) { openActorMerge(mg.dataset.amerge, mg.dataset.with); return; }
   const rf = e.target.closest('[data-arolefilter]');
   if (rf) {
     const r = rf.dataset.arolefilter;
