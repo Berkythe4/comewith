@@ -38,7 +38,7 @@ existing Come With planner stays as it is.
 ## Port from Come With (read these; copy the ideas, not Come With's IDs)
 All under `C:\Users\Admin\Documents\Comewith\`:
 - `assets/planner-core.js` - pure rules: blockLoad, linkDone, carryoverPrompts,
-  planLinks / isHistory / carriedOn / blocksWorked (◐), filterTasks. Tested by
+  planLinks / openLinks / carriedOn / timeLogged (◐), filterTasks. Tested by
   `scripts/test_planner_core.mjs`. Ports almost verbatim to TS.
 - `planner.html` - the UI (blocks list/grid, task pane, drag + "+ block", ☐/◐ on
   block cards and task rows, carryover banner, 3-step setup walkthrough, ⚙ My blocks).
@@ -62,8 +62,9 @@ All under `C:\Users\Admin\Documents\Comewith\`:
   one INSERT per series on a button press, no reminders, `sendUpdates=none`. It needs
   JSD's own Google OAuth client (Juicy's Google account is not in comewith.org);
   that is PENDING-KEITH / Juicy's call - design around it.
-- ◐ worked-on keeps the link as history; carrying COPIES the task to the next block;
-  a past ◐ link is not a plan; carryover is a prompt, never automatic.
+- ◐ worked-on closes the task out of that block at once and puts it back in open
+  tasks; the link stays as history with its minutes. The next block starts a fresh
+  log and the total adds up. Carryover of open tasks is a prompt, never automatic.
 - Each person's planner is owner-only by RLS; the other person sees WHO planned a
   task and WHEN (block title + time) through one security-definer function, never by
   loosening RLS. (Decide with Keith whether `reader` sees plans.)

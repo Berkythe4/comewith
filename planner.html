@@ -217,7 +217,12 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 .blk li:hover .chk.wk, .blk .chk.wk:focus-visible { opacity: 1; }
 .blk .chk.wk.on { opacity: 1; color: var(--amber); }
 @media (hover: none) { .blk .chk.wk { opacity: .6; } }
-.lrow.w .tt::after { content: ' ◐ worked on'; color: var(--amber); font-size: 0.78rem; }
+.lrow.w .tt { color: var(--mid); }
+.logdlg { margin: auto; padding: 16px; width: min(360px, 92vw); background: var(--surface); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 4px; }
+.logdlg::backdrop { background: rgba(0,0,0,.6); }
+.logdlg .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.logdlg input { width: 90px; }
+.lrow.w .tt::after { content: ' ◐ closed here'; color: var(--amber); font-size: 0.78rem; }
 .chip.worked { border-color: var(--amber); color: var(--amber); }
 </style>
 </head>
@@ -286,6 +291,7 @@ input[type=checkbox] { accent-color: var(--red); width: 15px; height: 15px; }
 <div class="scrim hidden" id="scrim"></div>
 <div class="sheet hidden" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="sheet hidden" id="picker" role="dialog" aria-modal="true"></div>
+<dialog class="logdlg" id="logDlg" aria-label="Log your time"></dialog>
 <div class="sheet hidden" id="setup" role="dialog" aria-modal="true"></div>
 <div class="toastbox" id="toasts"></div>
 
@@ -455,7 +461,7 @@ async function mutate({ apply, revert, call, ok, refreshTasks = false }) {
 function assign(blockId, keys) {
   const b = blockById(blockId);
   if (!b || !b.planner_key || b.deleted_in_gcal) { toast('That is not an open planner block', 'err'); return; }
-  const have = new Set((S.links.filter(l => l.block_gcal_event_id === blockId)).map(l => P.taskKey(l.task_source, l.task_id)));
+  const have = new Set((S.links.filter(l => l.block_gcal_event_id === blockId && !P.isClosed(l))).map(l => P.taskKey(l.task_source, l.task_id)));
   const items = keys.filter(k => !have.has(k)).map(k => { const i = k.indexOf(':'); return { source: k.slice(0, i), task_id: k.slice(i + 1) }; });
   if (!items.length) { toast('Already in that block'); return; }
   // Someone else's task (e.g. Juicy's JSD work) is visible but only goes into
@@ -463,15 +469,19 @@ function assign(blockId, keys) {
   const tk = tasksByKey(), me = S.status?.me_name;
   const others = items.map(it => tk.get(P.taskKey(it.source, it.task_id))).filter(t => t && t.owners.length && !t.owners.includes(me));
   if (others.length && !window.confirm(`${others.length === 1 ? `“${others[0].title}” is` : `${others.length} of these are`} assigned to ${[...new Set(others.flatMap(t => t.owners))].join(', ')}, not you. Put ${others.length === 1 ? 'it' : 'them'} in your block anyway?`)) return;
-  const temp = items.map((it, i) => ({ id: 'tmp' + Math.random(), block_gcal_event_id: blockId, task_source: it.source, task_id: it.task_id, position: 9999 + i, est_minutes: null, completed_at: null }));
+  // closed out of this same block earlier: it re-opens there, time kept
+  const back = S.links.filter(l => l.block_gcal_event_id === blockId && P.isClosed(l) && items.some(it => it.source === l.task_source && it.task_id === l.task_id));
+  const temp = items.filter(it => !back.some(l => l.task_source === it.source && l.task_id === it.task_id)).map((it, i) => ({ id: 'tmp' + Math.random(), block_gcal_event_id: blockId, task_source: it.source, task_id: it.task_id, position: 9999 + i, est_minutes: null, completed_at: null }));
   return mutate({
-    apply: () => { S.links.push(...temp); S.sel.clear(); },
-    revert: () => { S.links = S.links.filter(l => !temp.includes(l)); },
+    apply: () => { back.forEach(l => { l.outcome = null; }); S.links.push(...temp); S.sel.clear(); },
+    revert: () => { back.forEach(l => { l.outcome = 'worked'; }); S.links = S.links.filter(l => !temp.includes(l)); },
     call: () => api('assign', { block_id: blockId, items }),
     ok: `Added ${items.length} to ${b.title}`,
   });
 }
 function unassign(link) {
+  if ((P.isClosed(link) || link.completed_at) && link.est_minutes != null
+    && !window.confirm(`This removes the ${P.fmtMinutes(link.est_minutes)} logged here from the task’s total. Remove it anyway?`)) return;
   const was = [...S.links];
   return mutate({ apply: () => { S.links = S.links.filter(l => l.id !== link.id); }, revert: () => { S.links = was; }, call: () => api('unassign', { link_id: link.id }), ok: 'Removed from block' });
 }
@@ -506,10 +516,14 @@ function setDone(link, done) {
 // tick box inside a block, so the source task and every block checklist change.
 function setTaskDone(t, done) {
   const prev = { done: t.done, status: t.status };
+  // the block it is being worked in (latest one that has started) records the finish,
+  // so the minutes typed there count toward the task's time
+  const k = P.taskKey(t.source, t.id), at = (l) => blockById(l.block_gcal_event_id)?.start_at || '';
+  const cur = done ? S.links.filter(l => P.taskKey(l.task_source, l.task_id) === k && !P.isClosed(l) && at(l) && at(l) <= nowIso()).sort((a, b) => at(b).localeCompare(at(a)))[0] : null;
   return mutate({
     apply: () => { t.done = done; t.status = done ? 'done' : 'todo'; },
     revert: () => Object.assign(t, prev),
-    call: () => api('complete', { source: t.source, task_id: t.id, done }),
+    call: () => api('complete', { source: t.source, task_id: t.id, done, ...(cur ? { link_id: cur.id } : {}) }),
     ok: done ? `Done ✓ ${t.title}` : `Re-opened ${t.title}`,
   });
 }
@@ -523,19 +537,54 @@ function saveTask(source, id, patch) {
     ok: 'Saved to the task',
   });
 }
-// Worked on in this block, not finished (264). The task stays open; carrying it
-// on adds it to the next block and this block stays in its history.
-function setWorked(link, on) {
-  const prev = link.outcome;
+// Worked on in this block, not finished: CLOSES it here and puts the task back in
+// the open list (Keith, 2026-12-26). The minutes stay on this block as the log; the
+// next block it goes into starts a fresh one. No minutes typed = ask first.
+function setWorked(link, on, minutes = link.est_minutes) {
+  const prev = { outcome: link.outcome, est_minutes: link.est_minutes };
   return mutate({
-    apply: () => { link.outcome = on ? 'worked' : null; },
-    revert: () => { link.outcome = prev; },
-    call: () => api('set_outcome', { link_id: link.id, outcome: on ? 'worked' : null }),
-    ok: on ? 'Marked worked on - it goes on to your next block' : 'Unmarked',
+    apply: () => { link.outcome = on ? 'worked' : null; if (on) link.est_minutes = minutes; },
+    revert: () => { Object.assign(link, prev); },
+    call: () => api('set_outcome', { link_id: link.id, outcome: on ? 'worked' : null, ...(on && minutes != null ? { minutes } : {}) }),
+    ok: on ? `Closed here${minutes != null ? ` · ${P.fmtMinutes(minutes)} logged` : ', no time logged'}. Back in open tasks` : 'Re-opened in this block',
   });
 }
-function setEstimate(link, minutes) {
-  const prev = link.est_minutes;
+function toggleWorked(link) {
+  if (P.isClosed(link)) return setWorked(link, false);
+  if (link.est_minutes != null) return setWorked(link, true);
+  const b = blockById(link.block_gcal_event_id);
+  const t = tasksByKey().get(P.taskKey(link.task_source, link.task_id));
+  const before = P.timeLogged(S.links, P.taskKey(link.task_source, link.task_id));
+  const d = $('logDlg');
+  d.dataset.link = link.id;
+  d.innerHTML = `<form method="dialog"><b>How long did you work on it?</b>
+    <div class="muted small" style="margin-top:3px">${esc(t?.title || link.task_title_cache || 'task')}${b ? ` · ${esc(b.title)}` : ''}${before.minutes ? ` · ${esc(P.fmtMinutes(before.minutes))} logged before` : ''}</div>
+    <div class="row"><input id="logMin" type="number" min="1" max="1440" placeholder="min" aria-label="minutes worked" /><span class="muted small">min</span>
+      ${[30, 60, 120, 180].map(m => `<button type="button" class="btn tiny" data-logset="${m}">${P.fmtMinutes(m)}</button>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn tiny ghost" data-logx>Cancel</button><button type="button" class="btn tiny" data-logskip>Close without time</button><button type="submit" class="btn tiny red" data-logsave>Log and close</button></div></form>`;
+  d.showModal(); $('logMin').focus();
+}
+function finishLog(minutes) {
+  const l = S.links.find(x => x.id === $('logDlg').dataset.link);
+  $('logDlg').close();
+  if (l) setWorked(l, true, minutes);
+}
+$('logDlg').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = Math.round(Number($('logMin').value));
+  if (!(v >= 1 && v <= 1440)) { toast('Type the minutes (1–1440), or close without time', 'err'); $('logMin').focus(); return; }
+  finishLog(v);
+});
+// Esc closes this dialog only, not the block sheet under it
+$('logDlg').addEventListener('keydown', (e) => e.stopPropagation());
+// "◐ 3 blocks · 6h 30m logged": every session on this task so far
+function loggedChip(k) {
+  const g = P.timeLogged(S.links, k);
+  if (!g.sessions) return '';
+  const tip = `Worked on in ${g.sessions} block${g.sessions === 1 ? '' : 's'}${g.blank ? `. ${g.blank} of them ha${g.blank === 1 ? 's' : 've'} no time logged` : ''}`;
+  return `<span class="chip worked" title="${esc(tip)}">◐ ${g.sessions} block${g.sessions === 1 ? '' : 's'} · ${g.minutes ? `${P.fmtMinutes(g.minutes)} logged${g.blank ? ` (${g.blank} without time)` : ''}` : 'no time logged'}</span>`;
+}
+function setEstimate(link, minutes, prev = link.est_minutes) {
   return mutate({ apply: () => { link.est_minutes = minutes; }, revert: () => { link.est_minutes = prev; }, call: () => api('set_estimate', { link_id: link.id, minutes }) });
 }
 
@@ -602,14 +651,13 @@ function taskRow(t, idx) {
   const nowI = nowIso();
   const wBlk = t.done ? null : ([...inB].reverse().find(b => b.start_at <= nowI) || inB[0] || null);
   const wLink = wBlk ? S.links.find(l => l.block_gcal_event_id === wBlk.gcal_event_id && P.taskKey(l.task_source, l.task_id) === k) : null;
-  const wOn = wLink?.outcome === 'worked';
   const chips = [
     `<span class="chip p-${esc(t.project)}">${esc(t.project)}</span>`,
     t.priority ? `<span class="chip ${t.priority === 'high' ? 'high' : ''}">${esc(t.priority)}</span>` : '',
     t.due ? `<span class="chip ${over ? 'over' : ''}" title="due">${over ? 'overdue ' : 'due '}${esc(fmtDay(t.due, { month: 'short', day: 'numeric' }))}</span>` : '',
     t.owners.length ? `<span>${esc(t.owners.join(', '))}</span>` : '',
     t.context ? `<span>· ${esc(t.context)}</span>` : '',
-    P.blocksWorked(S.links, k) ? `<span class="chip worked" title="Blocks this task was worked on in">◐ ${P.blocksWorked(S.links, k)} block${P.blocksWorked(S.links, k) === 1 ? '' : 's'}</span>` : '',
+    loggedChip(k),
     inB.length ? `<span class="chip inblk" title="${esc(inB.map(b => b.title + ' ' + fmtBlockWhen(b)).join('\n'))}">in ${inB.length === 1 ? esc(inB[0].title) + ' ' + esc(fmtDay(P.etDate(inB[0].start_at), { month: 'numeric', day: 'numeric' })) : inB.length + ' blocks'}</span>` : '',
   ].join('');
   return `<div class="trow${t.done ? ' done' : ''}${S.sel.has(k) ? ' sel' : ''}" draggable="${S.tEdit === k ? 'false' : 'true'}" data-tkey="${esc(k)}">
@@ -618,7 +666,7 @@ function taskRow(t, idx) {
       ${S.tEdit === k ? taskEditor(t, k) : ''}</div>
     <div style="display:flex;flex-direction:column;gap:4px">
       <button class="btn tiny" data-pick="${esc(k)}" title="Add to a block (keyboard friendly)">+ block</button>
-      ${wLink ? `<button class="btn tiny${wOn ? ' on' : ''}" data-worked="${esc(wLink.id)}" title="${esc(wOn ? `Worked on in ${wBlk.title} ${fmtBlockWhen(wBlk)} (not finished). Click to undo.` : `Worked on it in ${wBlk.title} ${fmtBlockWhen(wBlk)}, not finished: it stays open, carries to your next block, and that block counts toward it.`)}">◐ worked</button>` : ''}
+      ${wLink ? `<button class="btn tiny" data-worked="${esc(wLink.id)}" title="${esc(`Worked on it in ${wBlk.title} ${fmtBlockWhen(wBlk)}, not finished: logs your time, closes it there and puts it back in open tasks.`)}">◐ worked</button>` : ''}
       <button class="btn tiny${t.done ? ' on' : ''}" data-tdone="${esc(k)}" title="${t.done ? 'Re-open this task' : 'Mark this task done (in the dashboard and on every block checklist)'}">${t.done ? '↺ reopen' : '✓ done'}</button>
       ${S.avail[t.source]?.available !== false ? `<button class="btn tiny ghost" data-tedit="${esc(k)}" title="Edit title, details, due date, priority">edit</button>` : ''}</div></div>`;
 }
@@ -697,7 +745,7 @@ function renderTasks() {
   } else if (!S.loadedSrc[S.tab]) {
     $('tlist').innerHTML = '<div class="empty">Loading tasks…</div>';
   } else {
-    const idx = P.taskBlockIndex(P.planLinks(S.links, S.blocks, nowIso()));
+    const idx = P.taskBlockIndex(P.planLinks(S.links));
     // a block's own order beats due-date order when filtered to it
     const fb = S.f.block;
     const pos = fb ? new Map(S.links.filter(l => l.block_gcal_event_id === fb).map(l => [P.taskKey(l.task_source, l.task_id), l.position])) : null;
@@ -725,7 +773,7 @@ function blockCard(b, tk, compact) {
       <div class="bt">${esc(b.title || '(busy)')}</div><div class="bm"><span>${esc(P.etTime(b.start_at))}–${esc(P.etTime(b.end_at))}</span></div></div>`;
   }
   const load = P.blockLoad(b, links);
-  const open = links.filter(l => !P.linkDone(l, tk)).length;
+  const open = P.openLinks(links, tk).length;
   // List view shows EVERY task as a sub-bullet; only the grid trims to 3.
   const items = (compact ? links.slice(0, 3) : links).map(l => {
     const t = tk.get(P.taskKey(l.task_source, l.task_id)); const d = P.linkDone(l, tk);
@@ -733,8 +781,8 @@ function blockCard(b, tk, compact) {
     const w = !d && l.outcome === 'worked';
     const box = t ? `<button class="chk" data-ldone="${esc(l.id)}" title="${d ? 'Re-open' : w ? 'Worked on here, not finished. Tick to mark it done.' : 'Mark done'}" aria-label="${d ? 're-open' : 'mark done'}: ${esc(t.title)}">${d ? '☑' : w ? '◐' : '☐'}</button>` : (d ? '☑' : w ? '◐' : '☐');
     // ◐ right on the card: "worked on it here, not finished" (264). Hidden once done.
-    const wb = t && !d ? ` <button class="chk wk${w ? ' on' : ''}" data-worked="${esc(l.id)}" title="${w ? 'Worked on here (not finished). Click to undo.' : 'Worked on it here, not finished: it stays open, carries to your next block, and this block counts toward it.'}" aria-label="${w ? 'undo worked on' : 'worked on, not finished'}: ${esc(t.title)}">◐</button>` : '';
-    return `<li class="${d ? 'd' : w ? 'w' : ''}">${box} ${esc(t?.title || l.task_title_cache || 'task')}${wb}</li>`;
+    const wb = t && !d ? ` <button class="chk wk${w ? ' on' : ''}" data-worked="${esc(l.id)}" title="${w ? 'Closed here, not finished. Click to re-open it in this block.' : 'Worked on it here, not finished: logs your time, closes it here and puts it back in open tasks.'}" aria-label="${w ? 'undo worked on' : 'worked on, not finished'}: ${esc(t.title)}">◐</button>` : '';
+    return `<li class="${d ? 'd' : w ? 'w' : ''}">${box} ${esc(t?.title || l.task_title_cache || 'task')}${w && l.est_minutes != null ? ` · ${P.fmtMinutes(l.est_minutes)}` : ''}${wb}</li>`;
   }).join('') + (compact && links.length > 3 ? `<li class="muted">+${links.length - 3} more</li>` : '');
   const flags = [b.deleted_in_gcal ? '<span style="color:var(--bad)">deleted in Google</span>' : '', b.write_error && !b.write_error.startsWith('pending') ? '<span style="color:var(--bad)" title="' + esc(b.write_error) + '">⚠ Google</span>' : '', b.moved_from_start_at ? '<span title="moved in Google Calendar">moved</span>' : ''].filter(Boolean).join(' ');
   return `<div class="blk${b.deleted_in_gcal ? ' gone' : ''}${past ? ' past' : ''}" style="--c:${calColor(b)}" data-blk="${esc(b.gcal_event_id)}" tabindex="0" role="button" aria-label="${esc(b.title)} ${esc(fmtBlockWhen(b))}, ${links.length} tasks">
@@ -771,7 +819,7 @@ function renderSheet() {
   const links = S.links.filter(l => l.block_gcal_event_id === b.gcal_event_id).sort((a, x) => a.position - x.position);
   const load = P.blockLoad(b, links);
   const ended = b.end_at < nowIso();
-  const open = links.filter(l => !P.linkDone(l, tk));
+  const open = P.openLinks(links, tk);
   const next = P.nextSameKey(S.blocks, b, nowIso());
   const gstate = b.write_error ? (b.write_error.startsWith('pending') ? `<span class="muted">Google: pending connection</span>` : `<span style="color:var(--bad)">Google: ${esc(b.write_error)}</span>`)
     : b.written_at ? `<span class="muted">checklist written to Google ${esc(new Date(b.written_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>` : '';
@@ -783,12 +831,13 @@ function renderSheet() {
     return `<div class="lrow${d ? ' d' : ''}${w ? ' w' : ''}" draggable="true" data-link="${esc(l.id)}">
       <span class="handle" title="drag to reorder">⋮⋮</span>
       <input type="checkbox" data-done="${esc(l.id)}" ${d ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="complete" title="${editable ? 'Mark complete (sets the source task to done)' : 'Source unavailable'}" />
-      ${d ? '' : `<button class="btn tiny ghost${w ? ' on' : ''}" data-worked="${esc(l.id)}" title="${w ? 'Not worked on after all' : 'Worked on it here, not finished. It goes to your next block, and this block counts toward it.'}" aria-label="worked on, not finished">◐</button>`}
+      ${d ? '' : `<button class="btn tiny ghost${w ? ' on' : ''}" data-worked="${esc(l.id)}" title="${w ? 'Re-open it in this block' : 'Worked on it here, not finished: logs your time, closes it here and puts it back in open tasks.'}" aria-label="worked on, not finished">◐</button>`}
       <div class="lmain">
         <div class="tt">${esc(t?.title || l.task_title_cache || 'task')}</div>
         <div class="meta"><span class="chip p-${esc(t?.project || P.taskKey(l.task_source, '').slice(0, -1).toUpperCase())}">${esc(t?.project || l.task_source)}</span>
           ${t?.priority ? `<span class="chip ${t.priority === 'high' ? 'high' : ''}">${esc(t.priority)}</span>` : ''}
           ${t?.due ? `<span class="chip">due ${esc(fmtDay(t.due, { month: 'short', day: 'numeric' }))}</span>` : ''}
+          ${loggedChip(P.taskKey(l.task_source, l.task_id))}
           ${l.completed_at ? `<span>done here ${esc(fmtDay(P.etDate(l.completed_at), { month: 'short', day: 'numeric' }))}</span>` : ''}
           ${editable ? `<button class="btn tiny ghost" data-edit="${esc(l.id)}">edit</button>` : '<span class="muted">source unavailable</span>'}</div>
         ${editing ? `<div class="edit" data-editform="${esc(l.id)}">
@@ -798,7 +847,7 @@ function renderSheet() {
             <select data-ef="priority" aria-label="priority">${['', 'high', 'medium', 'low'].map(p => `<option value="${p}" ${(t.priority || '') === p ? 'selected' : ''}>${p || 'no priority'}</option>`).join('')}</select></div>
           <div style="display:flex;gap:6px"><button class="btn tiny red" data-esave="${esc(l.id)}">Save to task</button><button class="btn tiny" data-ecancel>Cancel</button></div></div>` : ''}
       </div>
-      <input class="est" type="number" min="1" max="1440" step="5" placeholder="min" value="${l.est_minutes ?? ''}" data-est="${esc(l.id)}" title="Your estimate for THIS session, in minutes (drives the load bar)" />
+      <input class="est" type="number" min="1" max="1440" step="5" placeholder="min" value="${l.est_minutes ?? ''}" data-est="${esc(l.id)}" aria-label="minutes in this block" title="${w || d ? 'Minutes logged in THIS block. Change it here if it is wrong.' : 'Minutes for THIS block only: your estimate before, your time log once you press ◐ or finish it.'}" />
       <button class="btn tiny ghost" data-up="${esc(l.id)}" ${i === 0 ? 'disabled' : ''} title="Move up" aria-label="move up">↑</button>
       <button class="btn tiny ghost" data-down="${esc(l.id)}" ${i === links.length - 1 ? 'disabled' : ''} title="Move down" aria-label="move down">↓</button>
       <button class="btn tiny ghost" data-rm="${esc(l.id)}" title="Remove from this block" aria-label="remove">✕</button>
@@ -812,7 +861,7 @@ function renderSheet() {
       <button class="btn tiny" data-close aria-label="close">✕</button>
     </div>
     <div class="sheet-b">
-      ${b.deleted_in_gcal ? `<div class="banner bad" style="margin-bottom:8px"><span class="grow">Deleted in Google Calendar. These tasks are kept; move them to another block.</span><button class="btn tiny red" data-rehome="${esc(b.gcal_event_id)}">Re-home…</button></div>` : ''}
+      ${b.deleted_in_gcal && P.planLinks(links).length ? `<div class="banner bad" style="margin-bottom:8px"><span class="grow">Deleted in Google Calendar. These tasks are kept; move them to another block.</span><button class="btn tiny red" data-rehome="${esc(b.gcal_event_id)}">Re-home…</button></div>` : ''}
       ${ended && open.length && !b.deleted_in_gcal ? `<div class="banner info" style="margin-bottom:8px"><span class="grow">This block has ended with ${open.length} open. ${next ? `Move to next ${esc(b.title)} (${esc(fmtBlockWhen(next))})?` : ''}</span>
         ${next ? `<button class="btn tiny red" data-carry="${esc(b.gcal_event_id)}" data-to="${esc(next.gcal_event_id)}">Move</button>` : ''}<button class="btn tiny" data-carrypick="${esc(b.gcal_event_id)}">Other block…</button></div>` : ''}
       <div class="small" style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
@@ -883,9 +932,9 @@ document.addEventListener('click', (e) => {
   if (q('#bulkClear')) { S.sel.clear(); renderTasks(); return; }
   if ((el = q('[data-pkb]'))) { choosePickedBlock(el.dataset.pkb); return; }
   if (q('[data-close]') || t.id === 'scrim') { if (pickerState && S.open) closeSheetsKeepOpen(); else closeSheets(); return; }
-  if ((el = q('[data-carry]'))) { const ids = S.links.filter(l => l.block_gcal_event_id === el.dataset.carry && !P.linkDone(l, tasksByKey())).map(l => l.id); moveLinks(ids, el.dataset.to, 'Carried over'); return; }
-  if ((el = q('[data-carrypick]'))) { const ids = S.links.filter(l => l.block_gcal_event_id === el.dataset.carrypick && !P.linkDone(l, tasksByKey())).map(l => l.id); openBlockPicker({ title: `Move ${ids.length} open task${ids.length === 1 ? '' : 's'} to…`, linkIds: ids, exclude: el.dataset.carrypick, verb: 'Carried over' }); return; }
-  if ((el = q('[data-rehome]'))) { const ids = S.links.filter(l => l.block_gcal_event_id === el.dataset.rehome).map(l => l.id); openBlockPicker({ title: `Re-home ${ids.length} task${ids.length === 1 ? '' : 's'}`, linkIds: ids, exclude: el.dataset.rehome, verb: 'Re-homed' }); return; }
+  if ((el = q('[data-carry]'))) { const ids = P.openLinks(S.links.filter(l => l.block_gcal_event_id === el.dataset.carry), tasksByKey()).map(l => l.id); moveLinks(ids, el.dataset.to, 'Carried over'); return; }
+  if ((el = q('[data-carrypick]'))) { const ids = P.openLinks(S.links.filter(l => l.block_gcal_event_id === el.dataset.carrypick), tasksByKey()).map(l => l.id); openBlockPicker({ title: `Move ${ids.length} open task${ids.length === 1 ? '' : 's'} to…`, linkIds: ids, exclude: el.dataset.carrypick, verb: 'Carried over' }); return; }
+  if ((el = q('[data-rehome]'))) { const ids = P.planLinks(S.links.filter(l => l.block_gcal_event_id === el.dataset.rehome)).map(l => l.id); openBlockPicker({ title: `Re-home ${ids.length} task${ids.length === 1 ? '' : 's'}`, linkIds: ids, exclude: el.dataset.rehome, verb: 'Re-homed' }); return; }
   if ((el = q('[data-dismiss]'))) { S.dismissed.add(el.dataset.dismiss); persist(); renderBanners(); return; }
   if ((el = q('[data-addhere]'))) { S.collapsed = false; persist(); closeSheets(); renderTasks(); $('fQ').focus(); toast('Pick tasks, then drag them onto the block or use “+ block”'); return; }
   if ((el = q('[data-rewrite]'))) { mutate({ call: () => api('write_block', { block_id: el.dataset.rewrite }), ok: 'Written to Google' }); return; }
@@ -930,7 +979,10 @@ document.addEventListener('click', (e) => {
     if (!Object.keys(patch).length) { S.editing = null; renderSheet(); return; }
     saveTask(l.task_source, l.task_id, patch); return;
   }
-  if ((el = q('[data-worked]'))) { const l = S.links.find(x => x.id === el.dataset.worked); if (l) setWorked(l, l.outcome !== 'worked'); return; }
+  if ((el = q('[data-worked]'))) { const l = S.links.find(x => x.id === el.dataset.worked); if (l) toggleWorked(l); return; }
+  if ((el = q('[data-logset]'))) { $('logMin').value = el.dataset.logset; $('logMin').focus(); return; }
+  if (q('[data-logskip]')) { finishLog(null); return; }
+  if (q('[data-logx]')) { $('logDlg').close(); return; }
   if ((el = q('[data-setup]'))) { openSetup(el.dataset.setup); return; }
   if (q('#setupBtn')) { openSetup('settings'); return; }
   if (S.setup && t.closest('#setup')) { setupClick(t); return; }
@@ -941,7 +993,12 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.selk) { t.checked ? S.sel.add(t.dataset.selk) : S.sel.delete(t.dataset.selk); renderTasks(); return; }
   if (t.dataset.done) { const l = S.links.find(x => x.id === t.dataset.done); if (l) setDone(l, t.checked); return; }
-  if (t.dataset.est !== undefined && t.dataset.est) { const l = S.links.find(x => x.id === t.dataset.est); const v = t.value === '' ? null : Math.round(Number(t.value)); if (l && (v === null || (v >= 1 && v <= 1440))) setEstimate(l, v); else toast('Estimate must be 1–1440 minutes', 'err'); return; }
+  if (t.dataset.est !== undefined && t.dataset.est) { const l = S.links.find(x => x.id === t.dataset.est); const v = t.value === '' ? null : Math.round(Number(t.value)); if (l && (v === null || (v >= 1 && v <= 1440))) {
+      // Typing minutes then pressing ◐ straight away: the value counts at once, but the
+      // re-render waits, or it would swap the button out from under that same click.
+      const prev = l.est_minutes; l.est_minutes = v; setTimeout(() => setEstimate(l, v, prev), 250);
+    } else toast('Minutes must be 1–1440', 'err');
+    return; }
   if (t.dataset.owner !== undefined && t.closest('#fOwnerPop')) {
     const v = t.dataset.owner;
     S.f.owners = t.checked ? [...new Set([...S.f.owners, v])] : S.f.owners.filter(o => o !== v);
@@ -1103,7 +1160,7 @@ function renderSetup() {
       body = `${steps}<ul class="teach">
         <li><b>Drag</b> a task from the task list onto a block, or press <b>+ block</b> on a task and pick one (type to search, Enter to choose).</li>
         <li>Tick several tasks and press <b>Add to block…</b> to plan them together.</li>
-        <li>In a block: <b>☐</b> marks the task done everywhere. <b>◐</b> means you worked on it but didn’t finish. It goes on to your next block, and the planner counts how many blocks it took.</li>
+        <li>In a block: <b>☐</b> marks the task done everywhere. <b>◐</b> means you worked on it but didn’t finish. It logs your time, closes the task in that block and puts it back in your open tasks. Add it to another block to log a new session; the planner adds up the time.</li>
         <li>When a block ends with tasks left, the planner offers to move them to the next one. Nothing moves on its own.</li>
         <li><b>☰ tasks</b> on a block shows just that block’s tasks in the list, ready to edit.</li>
         <li>Your plan shows on the team’s Tasks board as a date next to the due date.</li></ul>

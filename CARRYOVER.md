@@ -1,3 +1,13 @@
+# Carryover - 2026-12-26 (8) Block Planner: ◐ closes the task and logs the time (keith-comewith machine)
+
+On `master`, deployed; nothing parked. No migration (repo = prod = 312). LEARNINGS ends at **§176**.
+- ◐ closes a task out of its block at once and puts it back in open tasks; its minutes stay on that block. No minutes typed = it asks. A new block starts
+  an empty log, and the task shows "◐ 3 blocks · 6h logged". The dashboard's Planned column follows the same rule.
+- Tests: 84 planner page checks, 11 rules, 39 function. Not yet pressed by Keith on real tasks.
+- Totals from before today may count some hours twice (minutes used to be copied to the next block); fix them in that block's minutes box.
+
+---
+
 # Carryover - 2026-12-26 (2) DJ tool round 10: many venues, merge, roles, stages both sides, help + process map (keith-comewith machine, Standard close)
 
 On `master`, deployed; nothing parked. Migration **312** (repo = prod = 312). LEARNINGS ends at **§175**.

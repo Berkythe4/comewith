@@ -3803,3 +3803,15 @@ catalogue cannot see (artist_ids arrays, `files.subject_id`, ids inside `recap_v
 
 The preview is the same function with `p_check`, not a second query that counts. And the test that found the most confidence was not the tidy
 pair: it was folding every real actor without a login into one, inside a rollback, then checking the money totals had not moved.
+
+---
+
+## 176. One minutes box, two meanings: the state of the row says which (2026-12-26)
+
+The planner's minutes box was built as an estimate and Keith was using it as a time log. Nothing needed migrating: minutes on a block a task is only
+planned in are an estimate, and minutes on a block it was worked on (◐) or finished in are the log. `timeLogged()` adds up only the second kind and says
+how many sessions have no time, rather than adding them as 0. Carrying a worked task forward used to copy its minutes, which would have counted the same
+hours twice the moment anyone added them up; the next block now starts empty. Totals from before today can still hold such a copy.
+
+A render on `change` swaps the DOM between mousedown and click, so "type minutes, press ◐" lost the click. The value is now taken at once and the
+re-render waits 250 ms. The e2e does exactly that sequence.

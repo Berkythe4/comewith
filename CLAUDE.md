@@ -450,10 +450,11 @@ imported; 248 had to merge them. LEARNINGS §122.
   instance at the same start ADOPTS the local one (tasks move, local row goes). Past local blocks are
   never touched - they are history. Per-person tokens: vault `planner_google_refresh_token:<uid>`.
   First open = a 3-step walkthrough (blocks -> adding tasks -> Google, skippable), `planner_profiles.setup_step`.
-- **◐ "worked on, not done" (`planner_block_tasks.outcome='worked'`) KEEPS the link as history**;
-  carrying it on COPIES the task to the next block instead of moving it, so blocks-worked counts stay
-  true. A past ◐ link is history, not a plan (`planLinks()`); a link is resolved once the task sits
-  in a later block (`carriedOn()`), so the carryover prompt does not repeat.
+- **◐ "worked on, not done" CLOSES the task out of that block at once (Keith, 2026-12-26)** and it is an open, unplanned task again,
+  even while the block is still running. The link (`outcome='worked'`) stays as history WITH its minutes; it is never a plan (`planLinks()` /
+  `openLinks()`, and `calTaskPlan()` in the dashboard - change both), so no carryover or re-home prompt. The next block starts with EMPTY minutes:
+  never copy `est_minutes` forward. `est_minutes` is an estimate until the link is worked or completed, then it is the time log; `timeLogged()` adds
+  up only those and counts blank sessions out loud. Adding a task back to the same block re-opens that row, time kept. §176.
 - **Blocks are a LAYER on the dashboard calendar, never rows in `events`.** §131.
 - **Every planner table is OWNER-only** (`owner_user_id = auth.uid()`): Keith's personal
   calendar is in there; master_admins do not see each other's planners.

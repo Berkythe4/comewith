@@ -26550,8 +26550,9 @@ function calTaskPlan(t, onlyMine) {
   if (onlyMine) ls = ls.filter(l => l.planner_user_id === ME.id);
   if (!ls.length) return null;
   const now = new Date().toISOString();
-  // 264: a "worked on" link in a block that has ended is history, not a plan.
-  const plans = ls.filter(l => !(l.outcome === 'worked' && l.end_at < now));
+  // ◐ closes a task out of its block at once, so a "worked on" link is history,
+  // not a plan, even while that block is still running (planner-core planLinks).
+  const plans = ls.filter(l => l.outcome !== 'worked');
   const worked = ls.filter(l => l.outcome === 'worked' || l.completed_at).length;
   if (!plans.length) return { cur: ls[ls.length - 1], past: true, history: true, n: 0, worked };
   const next = plans.find(l => l.end_at >= now);
@@ -26634,7 +26635,7 @@ function calBoardTasks() {
     (!f.pillar || t.pillar === f.pillar) &&
     (!f.msOnly || t.milestone) &&
     (!f.unassigned || !(t.task_assignments || []).length) &&
-    (!f.plan || (f.plan === 'planned') === !!(CAL.plans.get(t.id) || []).length) &&
+    (!f.plan || (f.plan === 'planned') === (CAL.plans.get(t.id) || []).some(l => l.outcome !== 'worked')) &&
     (!f.q || (t.title + ' ' + (t.description || '')).toLowerCase().includes(f.q.toLowerCase())));
   if (f.due === 'overdue') list = list.filter(t => t.due_date && t.due_date < today && t.status !== 'done');
   else if (f.due === 'today') list = list.filter(t => t.due_date === today);

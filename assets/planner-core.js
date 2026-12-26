@@ -90,20 +90,29 @@ export function carriedOn(link, links, blocks) {
   return links.some(o => o !== link && o.task_source === link.task_source && o.task_id === link.task_id
     && (byId.get(o.block_gcal_event_id)?.start_at || '') > mine.start_at);
 }
-// History, not a plan: a "worked on" link in a block that has ended (264).
-export function isHistory(link, blocksById, nowIso) {
-  if (link.outcome !== 'worked') return false;
-  const b = blocksById.get(link.block_gcal_event_id);
-  return !!b && b.end_at <= nowIso;
-}
+// ◐ CLOSES the task out of that block at once (Keith, 2026-12-26), whether or not
+// the block has ended: the link stays as history with its logged minutes, and the
+// task is an open, unplanned task again until it is put in another block.
+export const isClosed = (link) => link.outcome === 'worked';
 // The links that are PLANS (what "in a block" means): everything but history.
-export function planLinks(links, blocks, nowIso) {
-  const byId = new Map(blocks.map(b => [b.gcal_event_id, b]));
-  return links.filter(l => !isHistory(l, byId, nowIso));
+export function planLinks(links) { return links.filter(l => !isClosed(l)); }
+// Links still waiting for something: not done, not closed out of their block.
+export function openLinks(links, tasksByKey) { return links.filter(l => !isClosed(l) && !linkDone(l, tasksByKey)); }
+// Time logged on a task: the minutes of every block it was worked on or finished
+// in. The minutes on a block it is only PLANNED in are an estimate and never count.
+// `blank` = sessions with no minutes typed: said out loud, never added as 0.
+export function timeLogged(links, key) {
+  const out = { minutes: 0, sessions: 0, blank: 0 };
+  for (const l of links) {
+    if (taskKey(l.task_source, l.task_id) !== key || !(isClosed(l) || l.completed_at)) continue;
+    out.sessions++;
+    if (l.est_minutes == null) out.blank++; else out.minutes += l.est_minutes;
+  }
+  return out;
 }
-// How many blocks a task was worked on in (◐), plus the one it was finished in.
-export function blocksWorked(links, key) {
-  return links.filter(l => taskKey(l.task_source, l.task_id) === key && (l.outcome === 'worked' || l.completed_at)).length;
+export function fmtMinutes(m) {
+  const h = Math.floor(m / 60), r = m % 60;
+  return [h ? `${h}h` : '', r || !h ? `${r}m` : ''].filter(Boolean).join(' ');
 }
 export function carryoverPrompts(blocks, links, tasksByKey, nowIso, lookbackDays = 7) {
   const lb = linksByBlock(links);
@@ -111,14 +120,14 @@ export function carryoverPrompts(blocks, links, tasksByKey, nowIso, lookbackDays
   const out = [];
   for (const b of blocks) {
     if (!b.planner_key || b.deleted_in_gcal || b.end_at > nowIso || b.end_at < floor) continue;
-    const open = (lb.get(b.gcal_event_id) || []).filter(l => !linkDone(l, tasksByKey) && !carriedOn(l, links, blocks));
+    const open = (lb.get(b.gcal_event_id) || []).filter(l => !isClosed(l) && !linkDone(l, tasksByKey) && !carriedOn(l, links, blocks));
     if (open.length) out.push({ block: b, open, next: nextSameKey(blocks, b, nowIso) });
   }
   return out.sort((a, b) => a.block.end_at.localeCompare(b.block.end_at));
 }
 // Blocks deleted in Google that still hold tasks: those tasks need a new home.
 export function orphanedBlocks(blocks, links) {
-  const lb = linksByBlock(links);
+  const lb = linksByBlock(planLinks(links)); // closed links are history: nothing to re-home
   return blocks.filter(b => b.deleted_in_gcal && (lb.get(b.gcal_event_id) || []).length)
     .map(b => ({ block: b, links: lb.get(b.gcal_event_id) }));
 }

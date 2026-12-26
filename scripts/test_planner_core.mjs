@@ -120,14 +120,36 @@ test('264: worked-on history, carried links, block counts', () => {
     { id: 'c1', block_gcal_event_id: 'b2', task_source: 'comewith', task_id: 'C', outcome: null },
   ];
   const tk = new Map([['comewith:A', { done: false }], ['comewith:C', { done: false }]]);
-  assert.deepEqual(P.planLinks(links, blocks, now).map(l => l.id), ['a3', 'c1']);
-  assert.equal(P.blocksWorked(links, 'comewith:A'), 2);
-  assert.equal(P.blocksWorked(links, 'comewith:C'), 0);
+  assert.deepEqual(P.planLinks(links).map(l => l.id), ['a3', 'c1']);
+  assert.equal(P.timeLogged(links, 'comewith:A').sessions, 2);
+  assert.equal(P.timeLogged(links, 'comewith:C').sessions, 0);
   assert.equal(P.carriedOn(links[0], links, blocks), true);
   assert.equal(P.carriedOn(links[3], links, blocks), false);
   // b2 ended: A was carried to b3 (no prompt for it); C is still waiting
   const pr = P.carryoverPrompts(blocks, links, tk, now);
   assert.deepEqual(pr.map(p => [p.block.gcal_event_id, p.open.map(l => l.id)]), [['b2', ['c1']]]);
   // a done task counts the block it was finished in
-  assert.equal(P.blocksWorked([...links, { block_gcal_event_id: 'b3', task_source: 'comewith', task_id: 'C', completed_at: now }], 'comewith:C'), 1);
+  assert.equal(P.timeLogged([...links, { block_gcal_event_id: 'b3', task_source: 'comewith', task_id: 'C', completed_at: now }], 'comewith:C').sessions, 1);
+});
+
+test('◐ closes the task out of its block at once; the time adds up across blocks', () => {
+  const now = '2026-12-10T12:00:00.000Z';
+  const L = (id, block, x) => ({ id, block_gcal_event_id: block, task_source: 'comewith', task_id: 'A', position: 0, ...x });
+  const running = { gcal_event_id: 'r', planner_key: 'dev', start_at: '2026-12-10T11:00:00.000Z', end_at: '2026-12-10T15:00:00.000Z' };
+  const ended = { gcal_event_id: 'e', planner_key: 'dev', start_at: '2026-12-09T11:00:00.000Z', end_at: '2026-12-09T15:00:00.000Z' };
+  const later = { gcal_event_id: 'n', planner_key: 'dev', start_at: '2026-12-11T11:00:00.000Z', end_at: '2026-12-11T15:00:00.000Z' };
+  const gone = { gcal_event_id: 'g', planner_key: 'dev', start_at: '2026-12-12T11:00:00.000Z', end_at: '2026-12-12T15:00:00.000Z', deleted_in_gcal: true };
+  const tk = new Map([['comewith:A', { done: false }]]);
+  const task = { source: 'comewith', id: 'A', title: 'A', done: false, owners: [], project: 'CW' };
+  const closed = [L('1', 'e', { outcome: 'worked', est_minutes: 240 }), L('2', 'r', { outcome: 'worked', est_minutes: 90 }), L('3', 'g', { outcome: 'worked', est_minutes: null })];
+  // unplanned again while its block is still running, no carryover or re-home prompt
+  assert.equal(P.filterTasks([task], { plan: 'unplanned' }, P.taskBlockIndex(P.planLinks(closed)), '2026-12-10').length, 1);
+  assert.deepEqual(P.carryoverPrompts([ended, running, later], closed, tk, now), []);
+  assert.deepEqual(P.orphanedBlocks([gone], closed), []);
+  assert.equal(P.openLinks(closed, tk).length, 0);
+  // an estimate in the next block is not time logged; a blank session is counted, not zeroed
+  const next = [...closed, L('4', 'n', { outcome: null, est_minutes: 60 })];
+  assert.deepEqual(P.timeLogged(next, 'comewith:A'), { minutes: 330, sessions: 3, blank: 1 });
+  assert.equal(P.openLinks(next, tk).length, 1);
+  assert.deepEqual([0, 45, 60, 330].map(P.fmtMinutes), ['0m', '45m', '1h', '5h 30m']);
 });

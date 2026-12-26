@@ -90,7 +90,7 @@ function fn(body) {
       state.blocks.push(mk('loc-' + sid + '-1', 'admin', body.series.title, 3 * H, 2, 'planner:me', { source: 'local', series_id: sid }));
       return [200, { ok: true }];
     }
-    case 'set_outcome': { const l = state.links.find(x => x.id === body.link_id); l.outcome = body.outcome; return [200, { ok: true, link: l, gcal }]; }
+    case 'set_outcome': { const l = state.links.find(x => x.id === body.link_id); l.outcome = body.outcome; if (body.minutes != null) l.est_minutes = body.minutes; return [200, { ok: true, link: l, gcal }]; }
     case 'set_estimate': { const l = state.links.find(x => x.id === body.link_id); l.est_minutes = body.minutes; return [200, { ok: true, link: l }]; }
     default: return [400, { ok: false, error: 'unknown' }];
   }
@@ -141,6 +141,7 @@ async function newPage(width, height, query = '') {
     await r.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
   });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(8000); // everything is local: a longer wait is a failure
   page.on("pageerror", (e) => { errors.push(e.message); console.log("PAGEERROR", e.message); });
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404|status of 400/.test(m.text())) errors.push(m.text()); }); // 400 = the simulated failure
   await page.goto('http://localhost:8711/planner' + query);
@@ -309,7 +310,7 @@ try {
   // JSD tab
   await page.click('[data-src=jsdops]');
   await page.waitForSelector('.flag');
-  check(/Stubbed/.test(await page.textContent('.flag')), 'JSD tab is clearly flagged as stubbed');
+  check(/Not linked/.test(await page.textContent('.flag')), 'JSD tab is clearly flagged as not linked');
   await page.screenshot({ path: path.join(ROOT, 'scripts/control_harness/_build/planner_narrow.png'), fullPage: true });
 
   // ===== wide window: week grid + drag & drop =====================================
@@ -359,6 +360,7 @@ try {
 
   // ===== a teammate's first open: setup walkthrough, Google optional (264) ==========
   state.teammate = true; state.setupStep = 'blocks'; state.notConnected = true;
+  state.links = state.links.filter(l => l.task_id !== 't6'); // the bulk test left it in Flex
   state.links.push({ id: 'LT', block_gcal_event_id: 'dev_1', task_source: 'comewith', task_id: 't6', position: 9, est_minutes: null, completed_at: null, task_title_cache: 'Email Kim' });
   state.tasks.find(x => x.id === 't6').done = false;
   const tm = await newPage(520, 860);
@@ -383,34 +385,49 @@ try {
   await settle(tm);
   check(last('setup_step').step === 'done' && last('setup_step').skipped_google === true && await tm.isHidden('#setup'), 'Skip for now finishes setup without Google');
   check(await tm.locator('.blk[data-blk^="loc-"]').count() >= 1, 'their planner-only block shows in the blocks list');
-  // ◐ worked on, from the block sheet
-  await tm.click('.blk[data-blk="dev_1"]');
+  // ◐ closes the task out of the block, logs the time, and puts it back in open tasks
+  const kim = '.trow:has-text("Email Kim")', card = '.blk[data-blk="dev_1"]';
+  check(await tm.locator(kim).count() === 0, 'planned task is not in the open (unplanned) list');
+  await tm.click(card);
   await tm.waitForSelector('#sheet:not(.hidden) .lrow');
+  const n0 = state.calls.filter(c => c.action === 'set_outcome').length;
   await tm.click('#sheet [data-worked="LT"]');
+  check(await tm.isVisible('#logDlg') && state.calls.filter(c => c.action === 'set_outcome').length === n0, '◐ with no minutes asks how long first, and saves nothing yet');
+  await tm.screenshot({ path: path.join(ROOT, 'scripts/control_harness/_build/planner_log.png') });
+  await tm.keyboard.press('Escape');
+  check(await tm.isHidden('#logDlg') && await tm.isVisible('#sheet'), 'Esc cancels the question only');
+  await tm.click('#sheet [data-worked="LT"]');
+  await tm.click('[data-logset="60"]');
+  await tm.click('[data-logsave]');
   await settle(tm);
-  check(last('set_outcome').link_id === 'LT' && last('set_outcome').outcome === 'worked', '◐ marks the task worked on in that block');
-  check(await tm.locator('#sheet .lrow.w[data-link="LT"]').count() === 1, 'and the row says so');
+  check(last('set_outcome').link_id === 'LT' && last('set_outcome').outcome === 'worked' && last('set_outcome').minutes === 60, 'Log and close sends the minutes with it');
+  check((await tm.textContent('#sheet .lrow.w[data-link="LT"]')).includes('1h logged') && await tm.inputValue('#sheet [data-est="LT"]') === '60', 'the closed row keeps its time');
   await tm.click('#sheet [data-close]');
-  check(await tm.locator('.blk[data-blk="dev_1"] li.w').count() === 1, 'the block card shows ◐ for it');
-  await tm.click('.blk[data-blk="dev_1"] [data-worked="LT"]');
+  check((await tm.textContent(card + ' li.w')).includes('1h'), 'the block card shows ◐ and the time');
+  check((await tm.textContent(kim + ' .chip.worked')).includes('1 block · 1h logged') && await tm.locator(kim + ' .chip.inblk').count() === 0, 'it is back in open tasks at once, with its time');
+  check(await tm.locator(kim + ' [data-worked]').count() === 0, 'and has no ◐ button until it is in a block again');
+  // the next block: a fresh log, the total carries
+  await tm.click(kim + ' [data-pick]');
+  await tm.fill('#pkQ', 'flex');
+  await tm.keyboard.press('Enter');
   await settle(tm);
-  check(last('set_outcome').outcome === null && await tm.locator('.blk[data-blk="dev_1"] li.w').count() === 0, '◐ on the block card itself toggles it back');
-  await tm.click('.blk[data-blk="dev_1"] [data-worked="LT"]');
+  const l2 = state.links.find(l => l.task_id === 't6' && l.block_gcal_event_id === last('assign').block_id);
+  check(l2 && l2.id !== 'LT' && l2.est_minutes === null && state.links.find(l => l.id === 'LT').est_minutes === 60, 'a new block starts with empty minutes; the first log is untouched');
+  await tm.evaluate(() => window.scrollTo(0, 0));
+  if (!(await tm.locator(`.blk[data-blk="${l2.block_gcal_event_id}"]`).count())) await tm.click('[data-wk="1"]');
+  await tm.click(`.blk[data-blk="${l2.block_gcal_event_id}"] .bt`);
+  await tm.waitForSelector(`#sheet [data-est="${l2.id}"]`);
+  // type the minutes and press ◐ straight after: one click is enough, no question
+  await tm.fill(`#sheet [data-est="${l2.id}"]`, '90');
+  await tm.click(`#sheet [data-worked="${l2.id}"]`);
+  await settle(tm); await settle(tm);
+  check(await tm.isHidden('#logDlg') && last('set_outcome').link_id === l2.id && last('set_outcome').minutes === 90, 'minutes already typed: ◐ closes it in one click');
+  check((await tm.textContent(`#sheet .lrow[data-link="${l2.id}"]`)).includes('2 blocks · 2h 30m logged'), 'time adds up across blocks');
+  await tm.screenshot({ path: path.join(ROOT, 'scripts/control_harness/_build/planner_closed.png') });
+  await tm.click(`#sheet [data-worked="${l2.id}"]`);
   await settle(tm);
-  check(last('set_outcome').outcome === 'worked' && await tm.isHidden('#sheet'), 'and marks it again, without opening the block');
-  await tm.selectOption('#fPlan', '');
-  await settle(tm);
-  const wrow = tm.locator('.trow:has-text("Email Kim") [data-worked="LT"]');
-  check(await wrow.count() === 1 && (await wrow.getAttribute('class')).includes('on'), 'the task list has a ◐ worked button for a task in a block, showing it is on');
-  await wrow.click();
-  await settle(tm);
-  check(last('set_outcome').link_id === 'LT' && last('set_outcome').outcome === null, '◐ worked in the task list toggles the same link');
-  await tm.locator('.trow:has-text("Email Kim") [data-worked="LT"]').click();
-  await settle(tm);
-  check(last('set_outcome').outcome === 'worked', 'and back on');
-  check(await tm.locator('.trow:not(:has(.chip.inblk)) [data-worked]').count() === 0, 'tasks not in any block get no ◐ button');
-  await tm.selectOption('#fPlan', '');
-  check(await tm.locator('.trow:has-text("Email Kim") .chip.worked').count() === 1, 'the task row counts the blocks it was worked on in');
+  check(last('set_outcome').outcome === null && await tm.locator('#sheet .lrow.w').count() === 0, '◐ again re-opens it in the block');
+  await tm.click('#sheet [data-close]');
   await tm.click('#setupBtn');
   check((await tm.textContent('#setup')).includes('My blocks') && (await tm.textContent('#setup')).includes('Admin'), '⚙ opens My blocks with their blocks and the Google step');
   await tm.click('#setup [data-close]');

@@ -84,6 +84,21 @@ async function nextPosition(admin: Db, blockId: string): Promise<number> {
   return data && data.length ? data[0].position + 1 : 0;
 }
 
+function checkMinutes(v: unknown): number {
+  const m = Math.round(Number(v));
+  if (!Number.isFinite(m) || m < 1 || m > 1440) throw new Error("Minutes must be 1-1440");
+  return m;
+}
+// A task put back into a block it was closed out of (◐) is open there again, with
+// the minutes already logged. One row per task per block, so it can't be added twice.
+async function reopenClosed(admin: Db, ownerId: string, blockId: string, items: { task_source: string; task_id: string }[]) {
+  for (const it of items) {
+    const { error } = await admin.from("planner_block_tasks").update({ outcome: null, outcome_at: null })
+      .eq("owner_user_id", ownerId).eq("block_gcal_event_id", blockId).eq("task_source", it.task_source).eq("task_id", it.task_id).eq("outcome", "worked");
+    if (error) throw new Error(error.message);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json(405, { ok: false, error: "POST only" });
@@ -219,11 +234,14 @@ Deno.serve(async (req) => {
         return reply(200, { ok: !errors.length, pushed, errors, error: errors[0], sync: { status: r.status, adopted: r.adopted } });
       }
       case "set_outcome": {
-        // "Worked on in this block, not finished". The link stays in this block
-        // as history; carrying the task on (move) adds it to the next block.
+        // "Worked on in this block, not finished": closes the task out of this
+        // block. The link stays as history with its minutes (the time log); the
+        // task is open and unplanned again. `minutes` saves the log with it.
         const outcome = body.outcome === "worked" ? "worked" : null;
-        const { data, error } = await admin.from("planner_block_tasks").update({ outcome, outcome_at: outcome ? now() : null })
-          .eq("id", String(body.link_id || "")).eq("owner_user_id", ownerId).select("id,block_gcal_event_id,outcome");
+        const patch: Record<string, unknown> = { outcome, outcome_at: outcome ? now() : null };
+        if (body.minutes != null && body.minutes !== "") patch.est_minutes = checkMinutes(body.minutes);
+        const { data, error } = await admin.from("planner_block_tasks").update(patch)
+          .eq("id", String(body.link_id || "")).eq("owner_user_id", ownerId).select("id,block_gcal_event_id,outcome,est_minutes");
         if (error) throw new Error(error.message);
         if (!data?.length) throw new core.PlannerRefusal("no_link", "That task is not in a block of yours");
         return reply(200, { ok: true, link: data[0], gcal: await rewriteBlocks(admin, ctx, ownerId, [data[0].block_gcal_event_id]) });
@@ -257,6 +275,7 @@ Deno.serve(async (req) => {
         const { data: ins, error } = await admin.from("planner_block_tasks")
           .upsert(rows, { onConflict: "block_gcal_event_id,task_source,task_id", ignoreDuplicates: true }).select("*");
         if (error) throw new Error(error.message);
+        await reopenClosed(admin, ownerId, block.gcal_event_id, rows);
         const gcal = await rewriteBlocks(admin, ctx, ownerId, [block.gcal_event_id]);
         return reply(200, { ok: true, added: ins || [], already_there: rows.length - (ins || []).length, gcal });
       }
@@ -293,10 +312,11 @@ Deno.serve(async (req) => {
           if (l.block_gcal_event_id === target.gcal_event_id) continue;
           if (l.outcome === "worked") {
             // Worked on here: keep this block in the task's history and ADD it to
-            // the target, so the count of blocks it took stays true (264).
+            // the target, so the count of blocks it took stays true (264). Its
+            // minutes stay here too: the next block starts a fresh log.
             if (!inTarget.has(`${l.task_source}:${l.task_id}`)) {
               await admin.from("planner_block_tasks").insert({ block_gcal_event_id: target.gcal_event_id, task_source: l.task_source, task_id: l.task_id,
-                position: pos++, est_minutes: l.est_minutes, task_title_cache: l.task_title_cache, owner_user_id: ownerId });
+                position: pos++, task_title_cache: l.task_title_cache, owner_user_id: ownerId });
               inTarget.add(`${l.task_source}:${l.task_id}`);
             }
             moved++;
@@ -306,6 +326,7 @@ Deno.serve(async (req) => {
             await admin.from("planner_block_tasks").update({ block_gcal_event_id: target.gcal_event_id, position: pos++, completed_at: null }).eq("id", l.id); moved++;
           }
         }
+        await reopenClosed(admin, ownerId, target.gcal_event_id, links.filter((l: any) => l.block_gcal_event_id !== target.gcal_event_id));
         return reply(200, { ok: true, moved, merged, gcal: await rewriteBlocks(admin, ctx, ownerId, [...touched]) });
       }
       case "update_task": {
@@ -327,8 +348,7 @@ Deno.serve(async (req) => {
         return reply(200, { ok: true, task: t, gcal: await rewriteBlocks(admin, ctx, ownerId, blocks) });
       }
       case "set_estimate": {
-        const m = body.minutes == null || body.minutes === "" ? null : Math.round(Number(body.minutes));
-        if (m != null && (!Number.isFinite(m) || m < 1 || m > 1440)) throw new Error("Estimate must be 1-1440 minutes");
+        const m = body.minutes == null || body.minutes === "" ? null : checkMinutes(body.minutes);
         const { data, error } = await admin.from("planner_block_tasks").update({ est_minutes: m }).eq("id", body.link_id).eq("owner_user_id", ownerId).select("id,est_minutes");
         if (error) throw new Error(error.message);
         if (!data?.length) throw new core.PlannerRefusal("no_link", "That task is not in a block of yours");
