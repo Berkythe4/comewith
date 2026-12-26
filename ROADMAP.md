@@ -2159,3 +2159,4 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 ### 2026-12-26 (keith-comewith, DJ tool round 9)
 **Done - 306: people + stages under a contact, pay per hour, comp, radio, venue type, shows graph, To tidy, import fill-in.** LEARNINGS §170.
 **Backlog:** a stage on `events`; a person at more than one venue in the DJ tool.
+**Done - 307 (same day): contacts at several venues on both sides, merge, role boxes by kind.** LEARNINGS §171. **Backlog:** merge for back-end actors.

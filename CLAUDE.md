@@ -566,9 +566,16 @@ imported; 248 had to merge them. LEARNINGS §122.
   (or a person with no company), `booker_person_id` the person there, `venue_room` the stage. "Elsewhere Chatroom" is always built
   by `dj_venue_label()` = `venueLabel()` - change both, and `dj_contact_snapshots()` = `bookerSnapshot()`. Never add a contact per stage.
   Venue types and people's functions are the same codes as the dashboard's venues (`VENUE_TYPES`, `CONTACT_FUNCTIONS`); `events` has no room yet.
-- **Comp = `no_fee` + a reason, never a `pay_type` (306).** The Payment type box offers "Comp (free)" and drives `no_fee`. `fee` is
+- **A free gig = `no_fee` + a reason, never a `pay_type` (306).** The DJ tool says "Free gig", never "comp" (Keith); a sheet may still say comp. The Payment type box drives `no_fee`. `fee` is
   always the ARTIST's share; `set_total` / `dj_count` only work it out. Pay per hour (`payPerHour`) uses typed hours, else set times
   up to 12 h; comps and gigs with no hours are left out and the coverage is shown. Never render it as $0.
+- **A person or collective can be at MANY venues (307), on both sides.** `dj_venue_contacts` (DJ tool) = `venue_contacts` (back end): one row per
+  contact per venue, with the job there. `org_id` stays the ONE place a person works. Read them through `folkAt()` / `peopleAt()`; a linked
+  promoter's other gigs never count as the venue's (`bookingsOf`). Back end: Actors -> "+ venues", or the venue's Contacts.
+- **Merge = `dj_merge_contacts()` only**, one transaction; a different email / phone / name goes to the notes. Never person into company.
+  A new column or table that points at `dj_contacts` must be added to that function, or a merge leaves it on the dead row.
+- **Role boxes follow the kind** (`CONTACT_ROLES`, `roleBoxes()`); nothing is ticked by default, and `venue` is written for venues, never shown.
+  Jobs (`CONTACT_FUNCTIONS`) are one list in three places: assets/dj-bookings.js, dashboard.html, the CHECKs on both dj tables.
 - **A stage links by itself only when that venue is known to have it**; two spellings, or a venue named like its event, are asked.
   "To tidy" in Contacts runs the import's rules (`matchImport(rows, cx)`) over gigs that hold only text; the ARTIST runs it, never us.
   Importing a sheet again fills BLANKS on gigs already in (`fillBlanks`). An old tab may not import (`newerVersion()`).

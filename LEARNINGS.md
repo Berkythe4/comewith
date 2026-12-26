@@ -3743,3 +3743,17 @@ before that. So the likely cause (inferred, not proven) was a stale tab, and the
 
 **Sort before a tie-break.** The end-to-end test failed on its second run only: rows came back in random-id order, so "which spelling
 came first" changed each time. Ordered by gig date, it cannot.
+
+---
+
+## 171. A default tick is an answer nobody gave; and "UPDATE OF" does not see what a trigger wrote (2026-12-26)
+
+Every new contact in the DJ tool started with "promoter" ticked. Keith added a festival's vendor coordinator and got a promoter, because
+the form had answered for him and offered nothing better. The boxes were also one list for people, companies and venues. Now the list
+follows the kind and starts empty; a role is only pre-set when the screen already knows it (the "who booked you" box, the "who pays" box).
+
+`create trigger ... after update of company` fires on the columns in the statement's SET list, not on columns a BEFORE trigger changed.
+Linking a person to a company set only `org_id`, so the names printed on their gigs never refreshed (306). List the column the CALLER writes.
+
+Dry-running the copy of Berky's people showed one missing: a person who shares the company's email was taken for the company.
+Read a dry run for who is NOT there.
