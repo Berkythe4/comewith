@@ -95,7 +95,7 @@ Four Come-With-specific rules on top of whichever variant you run:
 - **Cables that belong to one unit are bundled to it** (`equipment_components`: each CDJ's power / RCA / ethernet / case, each
   mixer's power / case) and get ticked with it. Speaker power cables and XLRs are a shared pool, counted, never bundled.
 
-## Equipment rentals (313-314) — added 2026-12-28
+## Equipment rentals (313-315) — added 2026-12-28
 
 - **One rules file: `assets/rental-rules.js`** (days, bundle price, late days, tax, wording). The public form, sign.html, the dashboard and the
   `rental` function all use it; `rental/shared.txt` ships it, so a change there means redeploying `rental` too.
@@ -107,7 +107,16 @@ Four Come-With-specific rules on top of whichever variant you run:
 - **`rental_*` functions are service_role only**; every read or write goes through the `rental` edge function. Countersign, Mark paid and settings are master_admin only.
 - **Payment details never appear before signing.** They, the alert email, times, pickup text and sales tax live in Rental settings, never in code.
 - **Sales tax and deposits are not income.** Tax goes to `rental_tax_log` (by date paid), the deposit stays on the agreement. Discount before tax; never tax a deposit.
-- After any change: `RENTAL_TEST_DEPS=<folder with playwright-core + pglite> node scripts/test_rental_flow.mjs` (tax on and off). Test Mark paid live too (§177).
+- **Keith owns the gear; Come With LLC rents it out (Keith, 2026-12-28; 315).** The owner's share (default 80%, `rental_settings.owner_share_pct`, saved on the
+  rental at countersign) covers gear after discounts and late fees ONLY: never tax, deposits, delivery or work. Owners are per kind of gear (`rental_owners`; none = Come With
+  Consulting; the sub is 50/50 with Kyle Taber). The owner's cents are rounded once, Come With keeps the remainder.
+- **Two different lines: work CHARGED to the customer (invoice, Come With income) and WORK PAY (what a person is owed, `rental_payables`).** One never creates the other by itself.
+- **Every rental's money goes through its functions** (`rental_paid / refund / charge / work_save / payout / cancel`). A rental's income, cost and invoice rows are locked to other
+  screens by trigger, except settling a cost. A line added after signing goes on the invoice only, never on the signed agreement.
+- **What Come With owes Keith is booked twice on purpose**: an unpaid `come_with` cost and matching unpaid `consulting` income, both `internal = true`. Any total ACROSS books must
+  leave `internal` rows out (`v_pl_internal`); a single book keeps them. Kyle and contractors are costs only.
+- After any change run `scripts/test_rental_flow.mjs` and `scripts/test_rental_money.mjs` side by side (`RENTAL_TEST_DEPS=<folder with playwright-core + pglite>`), then test live (§177).
+  `invoice-doc/template.ts` also ships in `dj-invoice`: redeploy both.
 - **An audited table needs an `id` (or `key`) column**: `audit_log.row_id` is NOT NULL and the trigger reads it from there.
 
 ## Database / Supabase migrations

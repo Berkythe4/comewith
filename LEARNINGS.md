@@ -3835,3 +3835,21 @@ countersignature, which re-checks the dates. If we change the money after they s
 An exemption is applied only from our side for the same reason: anyone can type an exempt customer's email.
 
 Tax collected is the state's money, so it stays out of income and out of the cash view, and the filing total goes by date paid.
+
+---
+
+## 179. Money between two of Keith's own books is booked twice, and marked (315, 2026-12-28)
+
+Come With owes Come With Consulting 80% of a gear rental. Each book needs its own side: a cost here, income there. Added together, $440 would then show as both
+income and a cost, which looks right in profit and wrong in revenue. So both rows carry `internal = true`, each book keeps its row, and only a total across books
+leaves the pair out. The marker is on the row, not worked out from category names, so a new report has one thing to check.
+
+---
+
+## 180. Split a payment by what is still owed, not by a percentage of itself (315, 2026-12-28)
+
+A part payment is spread over gear, delivery, work and tax in proportion to what each still has left, in whole cents, and the last payment takes exactly what
+remains. Rounding a fixed percentage each time leaves a cent stranded on one line forever, and the rental never reads as paid. The owner's share is worked out on the
+running total and the difference is booked, for the same reason. 400 random splits are checked in the test.
+
+A refund never edits what was already paid out. It takes back what is unpaid and flags the rest, because the money is really in someone's pocket.

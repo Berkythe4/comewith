@@ -2166,5 +2166,7 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 **Done - 312 (same day): merge two actors in the dashboard, with a preview and likely duplicates.** LEARNINGS §175.
 
 ### 2026-12-28 (keith-comewith, equipment rentals)
+**Done - 315: gear owner split (80/20), rental invoices with work lines, partial payments, refunds, work pay and pay out (2026-12-28).**
+
 **Done - 313-314: one-visit rental form, private form, signed PDF, countersign, pickup / return, Mark paid + receipt, Rental settings, sales tax.** LEARNINGS §177-178.
 **Backlog:** late fees and damage are not billed automatically; cancelling does not email the renter; tax held for the state is not shown beside the cash figure.
