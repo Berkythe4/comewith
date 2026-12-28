@@ -1181,6 +1181,12 @@ table.inv-lines .c-act  { width: 42px; }
   color: var(--ink); margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--border);
 }
 .kpi-section-h:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+.rw-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--rule, #ddd5c9); }
+.rw-row .modal-input, .rw-row .modal-select { width: auto; margin: 0; }
+.rw-row [data-w=description] { flex: 1 1 150px; min-width: 120px; }
+.rw-row [type=number] { width: 84px; }
+.rw-row [hidden] { display: none; }
+.rm-h { font-size: .8rem; margin: 18px 0 6px; }
 .kpi-hint { font-size: 0.66rem; color: var(--mid); margin: -2px 0 12px; line-height: 1.5; }
 .tier-row { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
 .tier-del {
@@ -1858,6 +1864,7 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
         <button class="add-btn" data-rental-new>Send rental form</button>
         <button class="add-btn" data-rental-settings>Rental settings</button>
         <button class="add-btn" data-rental-tax>Sales tax</button>
+        <button class="add-btn" data-rental-owed>Owed to people</button>
         <button class="add-btn" data-add="agreement">+ Add agreement</button>
         <div id="agreementsBody"></div>
       </div>
@@ -2132,7 +2139,7 @@ import { parseCsv, classifyExport, buildImportPlan, TYPE_LABELS } from './assets
 import { BUZZ_W, BUZZ_ANCHOR, buzzAnchor, scScoreArtist, buzzSort } from './assets/buzz.js';
 import { mountArtGallery } from './assets/radio-art.js';
 import { eventRoster } from './assets/control-center.js';
-import { dayWord, lateDays, TAX_NOTE, taxLabel, taxOff } from './assets/rental-rules.js';
+import { dayWord, lateDays, TAX_NOTE, taxLabel, taxOff, WORK_TYPES } from './assets/rental-rules.js';
 import { GEAR_GROUPS, GEAR_PARTS, SIGNAL_IN, gearNeeds, needsFor, fillNeeds, gearSearch } from './assets/gear-needs.js';
 
 // PUBLIC values — safe to embed in frontend per the env contract.
@@ -14605,7 +14612,7 @@ document.addEventListener('click', (e) => { expShiftHeld = e.shiftKey; }, true);
 async function loadExpenses() {
   $('expensesBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading expenses…</div>';
   const [ex, ev, ac, run, q] = await Promise.all([
-    sb.from('expenses').select('id, date, amount, category, vendor, description, event_id, event_na, vendor_actor_id, receipt_path, verified_at, funded_by, reimbursed_at, deductible, cash_source, ledger, updated_at, status, due_date, expected_amount, settled_at').is('deleted_at', null).order('date', { ascending: false }).limit(1000),
+    sb.from('expenses').select('id, date, amount, category, vendor, description, event_id, event_na, vendor_actor_id, receipt_path, verified_at, funded_by, reimbursed_at, deductible, cash_source, ledger, updated_at, status, due_date, expected_amount, settled_at, internal').is('deleted_at', null).order('date', { ascending: false }).limit(1000),
     sb.from('events').select('id, name, event_date').is('deleted_at', null).order('event_date', { ascending: false }),
     sb.from('actors').select('id, display_name').is('deleted_at', null).order('display_name'),
     // The importer runs on Keith's desktop and this page cannot see it. Without
@@ -14628,7 +14635,7 @@ async function loadExpenses() {
 function expDupeKeys() {
   if (expDash._dupe) return expDash._dupe;
   const seen = {}, dupe = new Set();
-  expDash.rows.forEach(x => { const k = x.date + '|' + Number(x.amount).toFixed(2);
+  expDash.rows.filter(x => x.category !== 'Gear owner share').forEach(x => { const k = x.date + '|' + Number(x.amount).toFixed(2);   // two owners splitting one item 50/50 are not a duplicate
     if (seen[k]) dupe.add(k); else seen[k] = 1; });
   expDash._dupe = dupe; return dupe;
 }
@@ -14816,14 +14823,16 @@ function renderExpensesBody() {
   // else is a mass update with an invisible blast radius.
   const dropped = pruneSelection(s.sel, list);
   if (dropped) toast(dropped + ' row' + (dropped > 1 ? 's were' : ' was') + ' deselected — no longer matches the filter', 'ok');
-  const total = list.reduce((t, x) => t + Number(x.amount || 0), 0);
+  // 315: what Come With pays Keith's own books is income there, so a total over every book leaves it out.
+  const own = list.filter(x => x.internal), counted = list.filter(x => !x.internal);
+  const total = counted.reduce((t, x) => t + Number(x.amount || 0), 0);
   const needsList = list.filter(x => !x.event_id && !x.event_na);
   const needsTotal = needsList.reduce((t, x) => t + Number(x.amount || 0), 0);
-  const byCat = {}; list.forEach(x => { const c = x.category || '—'; byCat[c] = (byCat[c] || 0) + Number(x.amount || 0); });
+  const byCat = {}; counted.forEach(x => { const c = x.category || '—'; byCat[c] = (byCat[c] || 0) + Number(x.amount || 0); });
   const card = (l, v, cls = '') => `<div class="hub-card"><div class="lbl">${l}</div><div class="val ${cls}">${v}</div></div>`;
   $('expAgg').innerHTML = `<div class="hub-cards">
     ${card('Expenses', fmtNum(list.length))}
-    ${card('Total', money(total))}
+    ${card('Total', money(total) + (own.length ? ` <span class="li-sub">(not counting ${money(own.reduce((t, x) => t + Number(x.amount), 0))} Come With pays Consulting)</span>` : ''))}
     ${card('Needs an event', money(needsTotal) + (needsList.length ? ` <span class="li-sub">(${needsList.length})</span>` : ''), needsTotal > 0 ? 'neg' : 'pos')}
     ${Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, v]) => card(c, money(v))).join('')}
   </div>`;
@@ -15466,7 +15475,7 @@ const incomeDash = { rows: [], events: [], actors: [], streams: [], evm: [],
 async function loadIncome() {
   $('incomeBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading income…</div>';
   const [inc, ev, ac, st, em, iv] = await Promise.all([
-    sb.from('income').select('id, date, amount, category, description, event_id, actor_id, verified_at, ledger, cash_source, status, expected_amount').is('deleted_at', null).order('date', { ascending: false }).limit(1000),
+    sb.from('income').select('id, date, amount, category, description, event_id, actor_id, verified_at, ledger, cash_source, status, expected_amount, internal').is('deleted_at', null).order('date', { ascending: false }).limit(1000),
     sb.from('events').select('id, name, event_date, series').is('deleted_at', null).order('event_date', { ascending: false }),
     sb.from('actors').select('id, display_name').is('deleted_at', null).order('display_name'),
     sb.from('revenue_streams').select('*').eq('active', true).order('display_order'),
@@ -15684,10 +15693,12 @@ function renderIncomeBody() {
   const s = incomeDash, list = incomeFiltered();
   { const d = pruneSelection(s.sel, list);
     if (d) toast(d + ' row' + (d > 1 ? 's were' : ' was') + ' deselected — no longer matches the filter', 'ok'); }
-  const total = list.reduce((t, x) => t + Number(x.amount || 0), 0);
-  const byCat = {}; list.forEach(x => { const c = x.category || '—'; byCat[c] = (byCat[c] || 0) + Number(x.amount || 0); });
+  // 315: Come With paying Keith's own books. With all books added together that is one pocket to the other, not income.
+  const own = s.ledger ? [] : list.filter(x => x.internal), counted = s.ledger ? list : list.filter(x => !x.internal);
+  const total = counted.reduce((t, x) => t + Number(x.amount || 0), 0);
+  const byCat = {}; counted.forEach(x => { const c = x.category || '—'; byCat[c] = (byCat[c] || 0) + Number(x.amount || 0); });
   const card = (l, v, cls = '') => `<div class="hub-card"><div class="lbl">${l}</div><div class="val ${cls}">${v}</div></div>`;
-  $('incomeAgg').innerHTML = `<div class="hub-cards">${card('Rows', fmtNum(list.length))}${card('Total income', money(total), total > 0 ? 'pos' : '')}${Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, v]) => card(c, money(v))).join('')}</div>`;
+  $('incomeAgg').innerHTML = `<div class="hub-cards">${card('Rows', fmtNum(list.length))}${card('Total income', money(total) + (own.length ? ` <span class="li-sub">(not counting ${money(own.reduce((t, x) => t + Number(x.amount), 0))} Come With pays Consulting)</span>` : ''), total > 0 ? 'pos' : '')}${Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c, v]) => card(c, money(v))).join('')}</div>`;
   const ed = (x, field, num) => `<td contenteditable="true" data-incedit="${field}" data-id="${escapeHtml(x.id)}" data-orig="${escapeHtml(x[field] ?? '')}"${num ? ' class="num"' : ''} style="cursor:text;">${field === 'amount' ? money(x.amount) : (escapeHtml(x[field] || '') || '')}</td>`;
   const evSel = (x) => `<select class="hub-status-sel" data-incev="${escapeHtml(x.id)}"><option value="">— none —</option>${s.events.map(e => `<option value="${escapeHtml(e.id)}"${x.event_id === e.id ? ' selected' : ''}>${escapeHtml(e.name)}</option>`).join('')}</select>`;
   const acSel = (x) => `<select class="hub-status-sel" data-incactor="${escapeHtml(x.id)}"><option value="">— none —</option>${s.actors.map(a => `<option value="${escapeHtml(a.id)}"${x.actor_id === a.id ? ' selected' : ''}>${escapeHtml(a.display_name)}</option>`).join('')}</select>`;
@@ -27842,7 +27853,7 @@ async function loadAgreements() {
   $('agreementsBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading agreements…</div>';
   const [{ data, error }, evs] = await Promise.all([
     sb.from('agreements')
-      .select('id, agreement_type, status, event_date, subtotal, deposit_amount, total_amount, venue_name, payment_method, notes, created_at, event_id, source, customer_name, customer_email, customer_phone, delivery_address, delivery_fee, discount, equipment, rental_start, rental_return, late_fee_per_day, offer, client_signed_at, admin_signed_at, picked_up_at, returned_at, paid_at, deposit_received_at, deposit_returned_at, tax_rate, tax_amount, tax_exempt, email_log, actor:actors(display_name, email), event:events(name), links:agreement_links(token, expires_at)')
+      .select('id, agreement_type, status, event_date, subtotal, deposit_amount, total_amount, venue_name, payment_method, notes, created_at, event_id, source, customer_name, customer_email, customer_phone, delivery_address, delivery_fee, discount, equipment, rental_start, rental_return, late_fee_per_day, balance_due, offer, client_signed_at, admin_signed_at, picked_up_at, returned_at, paid_at, deposit_received_at, deposit_returned_at, tax_rate, tax_amount, tax_exempt, email_log, actor:actors(display_name, email), event:events(name), links:agreement_links(token, expires_at)')
       .is('deleted_at', null).order('created_at', { ascending: false }).limit(1000),
     loadCachedEvents(),
   ]);
@@ -27945,13 +27956,14 @@ $('panel-agreements').addEventListener('click', async (e) => {
   if (e.target.closest('[data-rental-new]')) { openRentalForm(); return; }
   if (e.target.closest('[data-rental-settings]')) { openRentalSettings(); return; }
   if (e.target.closest('[data-rental-tax]')) { openRentalTax(); return; }
+  if (e.target.closest('[data-rental-owed]')) { openRentalOwed(); return; }
   const rb = e.target.closest('[data-rental-do]'); if (rb) { rentalDo(rb); return; }
   const vw = e.target.closest('[data-agrview]'); if (vw && !e.target.closest('select, button, option')) { viewAgreement(vw.dataset.agrview); }
 });
 
 // ------------------------------------------------------------
 // RENTALS (313). Every step goes through the `rental` edge function: it prices from the inventory, checks for
-// double-booking, sends the emails and stamps the signatures. Nothing here writes a rental row except cancel / delete.
+// double-booking, sends the emails and stamps the signatures. Nothing here writes a rental row except delete.
 // ------------------------------------------------------------
 async function rentalFn(body) {
   const { data, error } = await sb.functions.invoke('rental', { body });
@@ -27975,13 +27987,13 @@ function rentalStage(x) {
     : x.status === 'sent' ? [expired ? 'link expired' : 'waiting for signature', expired ? 'neg' : '']
     : ['draft', 'muted'];
   const mailFail = Object.values(x.email_log || {}).some(v => v && v.ok === false);
-  const paid = x.admin_signed_at && x.status !== 'cancelled' ? (x.paid_at ? ' <span class="pos">· paid</span>' : ' <span class="neg">· not paid</span>') : '';
+  const paid = x.admin_signed_at && x.status !== 'cancelled' ? (x.paid_at ? ' <span class="pos">· paid</span>' : ` <span class="neg">· ${money(x.balance_due)} due</span>`) : '';
   const dep = x.deposit_received_at && !x.deposit_returned_at ? ' <span class="muted">· holding deposit</span>' : '';
   return `<span class="${c}">${escapeHtml(s)}</span>${paid}${dep}${mailFail ? ' <span class="neg" title="Open the row for details">✉ failed</span>' : ''}`;
 }
 function rentalButtons(x) {
   const b = (what, label) => `<button class="row-btn" data-rental-do="${what}" data-id="${escapeHtml(x.id)}">${label}</button> `;
-  const money2 = (x.admin_signed_at && !x.paid_at && x.status !== 'cancelled' && ME.isMaster ? b('paid', 'Mark paid') : '') + (x.returned_at && x.deposit_received_at && !x.deposit_returned_at ? b('deposit_returned', 'Deposit returned') : '');
+  const money2 = (x.admin_signed_at && !x.paid_at && x.status !== 'cancelled' && ME.isMaster ? b('paid', 'Mark paid') : '') + (x.paid_at && x.status !== 'cancelled' && ME.isMaster && Number(x.deposit_amount) > 0 && !x.deposit_received_at && !x.returned_at ? b('paid', 'Deposit received') : '') + (x.returned_at && x.deposit_received_at && !x.deposit_returned_at ? b('deposit_returned', 'Deposit returned') : '');
   if (x.status === 'cancelled' || x.returned_at) return money2;
   if (x.picked_up_at) return b('returned', 'Returned') + money2;
   if (x.admin_signed_at) return b('picked_up', 'Picked up') + money2;
@@ -27989,22 +28001,35 @@ function rentalButtons(x) {
   if (x.client_signed_at) return ME.isMaster ? b('countersign', 'Countersign') : '<span class="muted">waiting for Keith</span> ';
   return b('edit', x.status === 'sent' ? 'Edit / resend' : 'Review & send') + (rentalLink(x) ? b('copy', 'Copy link') : '');
 }
+const seesMoney = () => ME.isMaster || ME.fin === 'all';
+const rentalNext = (fn) => setTimeout(fn, 0);                       // after the modal has put its own button back
+async function rentalShow(id) { await loadAgreements(); const x = agrDash.rows.find(r => r.id === id); if (x) viewRental(x); }
 async function rentalDo(btn) {
   const what = btn.dataset.rentalDo, id = btn.dataset.id, x = agrDash.rows.find(r => r.id === id); if (!x) return;
   if (what === 'edit') { openRentalForm(x); return; }
   if (what === 'paid') { openRentalPaid(x); return; }
   if (what === 'copy') { rentalCopy(rentalLink(x)); return; }
-  if (what === 'cancel') {
-    if (!confirm('Cancel this rental? The gear is free again and the link stops working. The renter is not emailed.' + (x.paid_at ? ' It is marked paid: the income stays in the books until you remove it there.' : ''))) return;
-    const { error } = await sb.from('agreements').update({ status: 'cancelled' }).eq('id', id);
-    if (error) { toast('Failed: ' + error.message, 'err'); return; }
-    closeKpi(); toast('Rental cancelled. Let the renter know.', 'ok'); loadAgreements(); return;
-  }
+  if (what === 'charge') { openRentalCharge(x); return; }
+  if (what === 'late') { openRentalLate(x); return; }
+  if (what === 'refund') { openRentalRefund(x); return; }
+  if (what === 'workpay') { openRentalWork(x, btn.dataset); return; }
+  if (what === 'owed') { openRentalOwed(); return; }
+  if (what === 'cancel' && x.admin_signed_at) { openRentalRefund(x, true); return; }
+  if (what === 'cancel' && !confirm('Cancel this rental? The gear is free again and the link stops working. The renter is not emailed.')) return;
+  if (what === 'uncharge' && !confirm('Take this line off the invoice? The renter gets an updated invoice.')) return;
+  if (what === 'workpay_del' && !confirm('Remove this work pay? It is no longer owed.')) return;
+  const body = { action: what, id };
+  if (what === 'uncharge') body.line = btn.dataset.line;
+  if (what === 'workpay_del') Object.assign(body, { action: 'work_save', payable_id: btn.dataset.pay, remove: true });
+  if (what === 'resend') body.mail = btn.dataset.mail;
+  if (what === 'countersign' && $('rv_share')?.dataset.id === id) body.share = $('rv_share').value;
   const label = btn.textContent; btn.disabled = true; btn.textContent = '…';
   try {
-    const r = await rentalFn({ action: what, id });
-    const mail = r.customer_emailed === undefined ? '' : r.customer_emailed && r.owner_emailed ? ' Copies emailed to both of you.' : ' But an email failed: open the row and press Resend copies.';
-    toast({ countersign: 'Countersigned.', picked_up: 'Marked picked up.', returned: 'Marked returned.', deposit_returned: 'Deposit marked returned.', resend_copy: 'Done.' }[what] + mail, r.customer_emailed === false || r.owner_emailed === false ? 'err' : 'ok');
+    const r = await rentalFn(body);
+    const both = r.customer_emailed !== undefined, bad = (both && !(r.customer_emailed && r.owner_emailed)) || r.emailed === false;
+    const said = { countersign: 'Countersigned. The invoice is ready.', picked_up: 'Marked picked up.', returned: 'Marked returned.', deposit_returned: 'Deposit marked returned.', resend: bad ? '' : 'Sent again.', cancel: 'Rental cancelled. Let the renter know.', uncharge: 'Line removed.', workpay_del: 'Removed.' }[what];
+    toast((said + (bad ? ' An email failed: open the rental and press Resend.' : both && what !== 'resend' ? ' Copies emailed to both of you.' : '')).trim(), bad ? 'err' : 'ok');
+    if (['resend', 'uncharge', 'workpay_del'].includes(what)) { await rentalShow(id); return; }
     closeKpi(); await loadAgreements();
   } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = label; }
 }
@@ -28021,7 +28046,9 @@ async function openRentalFromLink(id) {
 const rentalWhen = (iso) => iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
 function viewRental(x) {
   const step = (l, v) => `<tr><td>${l}</td><td>${v ? escapeHtml(rentalWhen(v)) : '<span class="muted">not yet</span>'}</td></tr>`;
-  const mails = Object.entries(x.email_log || {}).map(([k, v]) => `<tr><td>✉ ${escapeHtml(k.replaceAll('_', ' '))}</td><td>${v.ok ? 'sent ' + escapeHtml(rentalWhen(v.at)) : `<span class="neg">failed: ${escapeHtml(v.error || '')}</span>`}</td></tr>`).join('');
+  const KIND = { form: 'form', receipt: 'receipt', refund: 'refund', invoice: 'invoice' };
+  const again = (k) => { const kind = KIND[k.split('_')[0]] || 'copies'; return kind === 'form' && x.client_signed_at ? '' : ` <button type="button" class="hub-mini" data-rental-do="resend" data-mail="${kind}" data-id="${escapeHtml(x.id)}">Resend</button>`; };
+  const mails = Object.entries(x.email_log || {}).map(([k, v]) => `<tr><td>✉ ${escapeHtml(k.replaceAll('_', ' '))}${again(k)}</td><td>${v.ok ? 'sent ' + escapeHtml(rentalWhen(v.at)) : `<span class="neg">failed: ${escapeHtml(v.error || '')}</span>`}</td></tr>`).join('');
   const b = (w, l, c = '') => `<button type="button" class="hub-mini ${c}" data-rental-do="${w}" data-id="${escapeHtml(x.id)}">${l}</button> `;
   openKpi('Rental: ' + (x.customer_name || x.actor?.display_name || ''), '', `
     <div class="modal-form-row">${rentalStage(x)}</div>
@@ -28029,11 +28056,133 @@ function viewRental(x) {
     <div class="modal-form-row"><label class="modal-label">Items</label><div>${(x.equipment || []).map(l => `${escapeHtml(l.label || '')} · ${money(l.rate)}/day`).join('<br>') || '—'}</div></div>
     <div class="modal-form-row"><label class="modal-label">Dates</label><div>${escapeHtml(rentalWhen(x.rental_start))} → ${escapeHtml(rentalWhen(x.rental_return))}</div></div>
     <div class="modal-form-row"><label class="modal-label">Money</label><div><strong>Total ${money(x.total_amount)}</strong>${x.tax_exempt ? ' (tax-exempt)' : Number(x.tax_amount) ? ` (incl. ${money(x.tax_amount)} ${taxLabel(x.tax_rate).toLowerCase()})` : ''} · Deposit ${money(x.deposit_amount)} · Late fee ${money(x.late_fee_per_day)}/day · Pays by ${escapeHtml(x.payment_method || '—')}</div></div>
+    ${(x.offer?.work || []).length ? `<div class="modal-form-row"><label class="modal-label">Work on the agreement</label><div>${x.offer.work.map(w => `${escapeHtml(w.description)} · ${w.hourly ? `${w.qty} h × ${money(w.rate)}` : money(w.rate)}${w.taxable ? '' : ' · not taxable'}`).join('<br>')}</div></div>` : ''}
+    <div id="rentalMoney" data-id="${escapeHtml(x.id)}" aria-live="polite"></div>
     ${x.notes ? `<div class="modal-form-row"><label class="modal-label">Message / notes</label><div style="white-space:pre-wrap;">${escapeHtml(x.notes)}</div></div>` : ''}
     <table class="data-table"><tbody>${step('Renter signed', x.client_signed_at)}${step('Countersigned', x.admin_signed_at)}${step('Picked up', x.picked_up_at)}${step('Returned', x.returned_at)}${step('Paid', x.paid_at)}${x.deposit_received_at ? step('Deposit received (not income)', x.deposit_received_at) + step('Deposit returned', x.deposit_returned_at) : ''}${mails}</tbody></table>
-    <div class="modal-form-row" style="margin-top:12px;">${rentalButtons(x)}${rentalLink(x) ? `<a class="hub-mini" href="${escapeHtml(rentalLink(x))}" target="_blank" rel="noopener">${x.client_signed_at ? 'Open signed copy' : 'Open the form'}</a> ` : ''}${x.client_signed_at ? b('resend_copy', 'Resend copies') : ''}${x.source === 'public' && x.client_signed_at && !x.admin_signed_at && x.status !== 'cancelled' && !rentalNeedsFee(x) ? b('edit', 'Add delivery, deposit or discount') : ''}${x.status !== 'cancelled' && !x.picked_up_at ? b('cancel', 'Cancel rental', 'danger') : ''}</div>`,
+    <div class="modal-form-row" style="margin-top:12px;">${rentalButtons(x)}${rentalLink(x) ? `<a class="hub-mini" href="${escapeHtml(rentalLink(x))}" target="_blank" rel="noopener">${x.client_signed_at ? 'Open signed copy' : 'Open the form'}</a> ` : ''}${x.source === 'public' && x.client_signed_at && !x.admin_signed_at && x.status !== 'cancelled' && !rentalNeedsFee(x) ? b('edit', 'Add delivery, deposit or discount') : ''}${x.status !== 'cancelled' && !x.picked_up_at ? b('cancel', 'Cancel rental', 'danger') : ''}</div>`,
     () => closeKpi(), 'Close');
+  kpiWide(true);
+  if (seesMoney() && x.offer) rentalMoneyLoad(x);
 }
+// ---- the money on one rental: what the customer owes and paid, what goes to the gear's owners and to workers, what Come With keeps
+async function rentalMoneyLoad(x) {
+  let m; try { m = await rentalFn({ action: 'money', id: x.id }); } catch (e) { if ($('rentalMoney')) $('rentalMoney').innerHTML = `<div class="neg">Could not load the money: ${escapeHtml(e.message)}</div>`; return; }
+  const el = $('rentalMoney'); if (!el || el.dataset.id !== x.id || !m) return;
+  if (!m.invoice) {
+    el.innerHTML = !m.countersigned && x.status !== 'cancelled' && ME.isMaster ? `<div class="modal-form-row" style="max-width:260px;"><label class="modal-label" for="rv_share">Gear owner share % for this rental</label><input class="modal-input" id="rv_share" data-id="${escapeHtml(x.id)}" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${Number(m.pct)}"><div class="kpi-hint">Come With keeps the rest. Saved when you countersign.</div></div>` : '';
+    return;
+  }
+  const id = escapeHtml(x.id), on = x.status !== 'cancelled' && ME.isMaster, t = m.totals;
+  const act = (w, l, extra = '', c = '') => `<button type="button" class="hub-mini ${c}" data-rental-do="${w}" data-id="${id}" ${extra}>${l}</button>`;
+  const who = (p) => p.actor_id === m.me ? 'You (Come With Consulting)' : p.name;
+  const lines = m.lines.map(l => `<tr><td>${escapeHtml(l.description)}${l.extra ? ' <span class="exp-tag own">added after signing</span>' : ''}${l.kind === 'work' && !l.taxable && m.invoice.tax_on ? ' <span class="muted">not taxable</span>' : ''}${Number(l.discount) ? ` <span class="muted">less ${money(l.discount)}</span>` : ''}</td>
+    <td class="num">${Number(l.qty)} × ${money(l.rate)}</td><td class="num">${money(l.amount)}</td>
+    <td>${on && (l.kind === 'work' || l.kind === 'delivery') ? act('workpay', 'Create work pay from this line', `data-line="${escapeHtml(l.id)}"`) : ''}${on && l.extra ? act('uncharge', '✕', `data-line="${escapeHtml(l.id)}" aria-label="Remove this line"`, 'danger') : ''}</td></tr>`).join('');
+  const tot = (l, v, c = '') => `<tr><td colspan="2" class="num">${l}</td><td class="num ${c}">${v}</td><td></td></tr>`;
+  const work = m.payables.filter(p => p.kind === 'work'), sum = (l, k, sign = '−') => `<tr><td>${l}</td>${['now', 'full'].map(c => `<td class="num" data-sum="${c}-${k}">${k === 'paid' || k === 'keeps' ? '' : Number(m[c][k]) ? sign : ''}${money(m[c][k])}</td>`).join('')}</tr>`;
+  el.innerHTML = `
+    ${m.flags.map(f => `<div class="panel-state err" data-flag style="padding:8px 12px;text-align:left;margin:8px 0;">${escapeHtml(f.name)} was already paid ${money(f.amount)} of ${f.kind === 'gear' ? 'gear share' : 'work pay'} on money that went back to the customer. Get it back, or leave it as a cost.</div>`).join('')}
+    ${Number(m.full.keeps) < 0 ? `<div class="panel-state err" data-negative style="padding:8px 12px;text-align:left;margin:8px 0;">Come With loses ${money(-m.full.keeps)} on this rental.</div>` : ''}
+    <h3 class="rm-h">Invoice ${escapeHtml(m.invoice.no)}${m.invoice.status === 'void' ? ' <span class="neg">void</span>' : ` <a class="hub-mini" href="/invoice.html?t=${escapeHtml(m.invoice.token)}" target="_blank" rel="noopener">Open</a> ${on ? act('resend', 'Email it', 'data-mail="invoice"') : ''}`}</h3>
+    <div style="overflow-x:auto;"><table class="data-table" id="rmLines"><tbody>${lines}${m.invoice.tax_on ? tot(taxLabel(m.invoice.tax_rate), money(t.tax)) : ''}${tot('<strong>Total</strong>', `<strong>${money(t.total)}</strong>`)}${tot('Paid', money(t.paid))}${Number(t.refunded) ? tot('Refunded', money(t.refunded)) : ''}${tot('<strong>Balance due</strong>', `<strong id="rmBalance">${money(t.balance)}</strong>`, Number(t.balance) > 0 ? 'neg' : 'pos')}${Number(m.deposit) ? tot('Deposit, separate', `${money(m.deposit)} ${{ due: 'not received', held: 'held', returned: 'returned' }[m.deposit_state]}`) : ''}</tbody></table></div>
+    <div class="modal-form-row" style="margin-top:8px;">${on ? act('charge', '+ Add work to the invoice') + ' ' + (m.lines.some(l => l.kind === 'late_fee') ? '' : rentalLate(x) ? act('late', `Add late fee (${dayWord(rentalLate(x))})`) + ' ' : '') : ''}${ME.isMaster && Number(t.net) > 0 ? act('refund', 'Refund') : ''}</div>
+    ${m.payments.length ? `<div class="kpi-hint">${m.payments.map(p => `${escapeHtml(fmtDate(p.on))}: ${Number(p.amount) < 0 ? 'refunded ' + money(-p.amount) : money(p.amount)} by ${escapeHtml(p.method)}`).join('<br>')}</div>` : ''}
+    <h3 class="rm-h">Work pay <span class="muted" style="font-weight:400;">what we pay the people who did the work</span></h3>
+    <table class="data-table" id="rmWork"><tbody>${work.map(p => `<tr><td>${escapeHtml(who(p))}</td><td>${escapeHtml(p.description || '')}${p.hours ? ` <span class="muted">${Number(p.hours)} h × ${money(p.rate)}</span>` : ''}</td><td class="num">${money(p.amount)}</td><td>${p.paid ? `<span class="pos">paid ${escapeHtml(fmtDate(p.paid_on))}</span>` : `<span class="neg">unpaid</span> ${on ? act('workpay', 'Edit', `data-pay="${escapeHtml(p.id)}"`) + act('workpay_del', '✕', `data-pay="${escapeHtml(p.id)}" aria-label="Remove this work pay"`, 'danger') : ''}`}</td></tr>`).join('') || '<tr><td class="muted">Nobody is owed for work yet.</td></tr>'}</tbody></table>
+    ${on ? `<div class="modal-form-row" style="margin-top:8px;">${act('workpay', '+ Add work pay')} ${act('owed', 'Pay out')}</div>` : ''}
+    <h3 class="rm-h">Who gets what</h3>
+    <table class="data-table" id="rmSplit"><thead><tr><th></th><th class="num">So far</th><th class="num">When fully paid</th></tr></thead><tbody>
+      ${sum('Customer paid', 'paid')}${sum('Sales tax, held for the state', 'tax')}${sum(`Gear owner share (${Number(m.pct)}%)`, 'share')}${sum('Work pay', 'work')}
+      <tr><td><strong>Come With keeps</strong></td>${['now', 'full'].map(c => `<td class="num ${Number(m[c].keeps) < 0 ? 'neg' : 'pos'}" data-sum="${c}-keeps"><strong>${Number(m[c].keeps) < 0 ? '−' + money(-m[c].keeps) : money(m[c].keeps)}</strong></td>`).join('')}</tr></tbody></table>
+    ${m.payables.filter(p => p.kind === 'gear').length ? `<div class="kpi-hint">Gear share: ${Object.values(m.payables.filter(p => p.kind === 'gear').reduce((o, p) => { const k = p.actor_id; o[k] = o[k] || { n: who(p), t: 0, u: 0 }; o[k].t += Number(p.amount); if (!p.paid) o[k].u += Number(p.amount); return o; }, {})).map(o => `${escapeHtml(o.n)} ${money(o.t)}${o.u ? ` (${money(o.u)} unpaid)` : ' (paid)'}`).join(' · ')}</div>` : ''}`;
+  el.dataset.ready = '1'; el._m = m;
+}
+// ---- work lines: the same row on the form, on the invoice and for work pay
+function workRow(w = {}, taxable = true) {
+  const v = (x) => escapeHtml(x ?? '');
+  return `<div class="rw-row" data-work><select class="modal-select" data-w="type" aria-label="Type of work">${WORK_TYPES.map(([k, l]) => `<option value="${k}"${w.type === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <input class="modal-input" data-w="description" aria-label="Description" placeholder="Description" maxlength="200" value="${v(w.description)}">
+    <select class="modal-select" data-w="hourly" aria-label="Flat or hourly"><option value="">Flat $</option><option value="1"${w.hourly ? ' selected' : ''}>Hours × $</option></select>
+    <input class="modal-input" data-w="qty" type="number" min="0" step="0.25" inputmode="decimal" aria-label="Hours" placeholder="hours" value="${w.hourly ? v(w.qty) : ''}"${w.hourly ? '' : ' hidden'}>
+    <input class="modal-input" data-w="rate" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Amount" placeholder="$" value="${v(w.rate)}">
+    ${taxable ? `<label style="display:flex;gap:4px;align-items:center;cursor:pointer;"><input type="checkbox" data-w="taxable"${w.taxable === false ? '' : ' checked'}> taxable</label><button type="button" class="hub-mini danger" data-work-del aria-label="Remove this work line">✕</button>` : ''}</div>`;
+}
+const readWork = (box) => [...box.querySelectorAll('[data-work]')].map(r => { const g = (k) => r.querySelector(`[data-w=${k}]`); return { type: g('type').value, description: g('description').value.trim(), hourly: g('hourly').value === '1', qty: g('qty').value, rate: g('rate').value, taxable: g('taxable') ? g('taxable').checked : true }; });
+$('kpiModalBody').addEventListener('change', (e) => { const h = e.target.closest('[data-w=hourly]'); if (h) h.closest('[data-work]').querySelector('[data-w=qty]').hidden = h.value !== '1'; });
+$('kpiModalBody').addEventListener('click', (e) => {
+  const add = e.target.closest('[data-work-add]'), del = e.target.closest('[data-work-del]');
+  if (add) { $('rw_list').insertAdjacentHTML('beforeend', workRow()); return; }
+  if (del) { del.closest('[data-work]').remove(); if ($('rentalQuote')) rentalQuote(); }
+});
+const moneyFields = (methods, where, how) => {
+  const opt = (list, on) => list.map(([v, l]) => `<option value="${v}"${v === on ? ' selected' : ''}>${l}</option>`).join('');
+  return `<div class="modal-form-row half-row"><div><label class="modal-label" for="rp_date">Date</label><input class="modal-input" id="rp_date" type="date" value="${nyDate(Date.now())}"></div>
+      <div><label class="modal-label" for="rp_method">How</label><select class="modal-select" id="rp_method">${opt(methods.map(v => [v, v]), how)}</select></div></div>
+    <div class="modal-form-row"><label class="modal-label" for="rp_src">${where[0]}</label><select class="modal-select" id="rp_src">${opt([['', 'Pick one'], ['bank', 'Come With bank'], ['personal', where[1]], ['paypal', 'PayPal'], ['other', 'Cash on hand / other']], '')}</select></div>`;
+};
+const moneyRead = () => ({ date: $('rp_date').value, method: $('rp_method').value, cash_source: $('rp_src').value });
+const mailed = (r) => r.emailed === false ? ' But the email failed: press Resend on the rental.' : '';
+function openRentalCharge(x) {
+  openKpi('Add work to the invoice: ' + (x.customer_name || ''), 'Goes on the invoice as an extra charge. The signed agreement does not change. The renter is emailed the new balance.', `
+    <div id="rw_list">${workRow()}</div><button type="button" class="hub-mini" data-work-add style="margin-top:8px;">+ Another line</button>`, async () => {
+    const r = await rentalFn({ action: 'charge', id: x.id, work: readWork($('rw_list')) });
+    toast(`Added. ${money(r.balance)} is due.` + mailed(r), r.emailed === false ? 'err' : 'ok'); rentalNext(() => rentalShow(x.id));
+  }, 'Add and email the invoice');
+}
+function openRentalLate(x) {
+  openKpi('Add the late fee: ' + (x.customer_name || ''), `${money(x.late_fee_per_day)} for each day late, as signed. The renter is emailed the new balance.`, `
+    <div class="modal-form-row"><label class="modal-label" for="rl_days">Days late</label><input class="modal-input" id="rl_days" type="number" min="1" step="1" value="${rentalLate(x) || 1}"></div>
+    <div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="rl_tax" checked> taxable (only matters when this rental has sales tax)</label></div>`, async () => {
+    const r = await rentalFn({ action: 'charge', id: x.id, late: { days: $('rl_days').value, taxable: $('rl_tax').checked } });
+    toast(`Late fee added. ${money(r.balance)} is due.` + mailed(r), r.emailed === false ? 'err' : 'ok'); rentalNext(() => rentalShow(x.id));
+  }, 'Add and email the invoice');
+}
+async function openRentalRefund(x, cancel = false) {
+  let m; try { m = await rentalFn({ action: 'money', id: x.id }); } catch (e) { toast(e.message, 'err'); return; }
+  const kept = Number(m?.totals?.net || 0), paidOut = (m?.payables || []).some(p => p.paid);
+  openKpi((cancel ? 'Cancel rental: ' : 'Refund: ') + (x.customer_name || ''), cancel ? 'The gear is free again and the invoice is void.' : '', `
+    ${kept > 0 ? `<div class="modal-form-row"><label class="modal-label" for="rr_amt">Refund to the customer $</label><input class="modal-input" id="rr_amt" type="number" min="0" max="${kept}" step="0.01" inputmode="decimal" value="${kept.toFixed(2)}"><div class="kpi-hint">They have paid ${money(kept)}.${cancel ? ' Put 0 to keep it.' : ''} This records the refund and emails them; send the money yourself.</div></div>
+    ${moneyFields(['Venmo', 'Zelle', 'Cash'], ['Where the money comes from', 'Your personal account'], m.payments.filter(p => Number(p.amount) > 0).at(-1)?.method)}` : '<div class="modal-form-row">Nothing has been paid, so there is nothing to refund. The renter is not emailed: let them know.</div>'}
+    <div class="kpi-hint">Unpaid gear share${cancel ? ' and work pay are' : ' is'} taken back${cancel ? '' : ' to match'}.${paidOut ? ' <strong class="neg">Someone was already paid out: that is flagged on the rental, not undone.</strong>' : ''}${cancel ? '' : ' A full refund also takes back unpaid work pay.'}</div>`, async () => {
+    const amt = Number($('rr_amt')?.value || 0);
+    const r = await rentalFn({ action: cancel ? 'cancel' : 'refund', id: x.id, ...(cancel ? { refund: amt } : { amount: amt }), ...(amt ? moneyRead() : {}) });
+    toast((cancel ? 'Rental cancelled.' : 'Refund recorded.') + mailed(r), r.emailed === false ? 'err' : 'ok'); rentalNext(() => rentalShow(x.id));
+  }, cancel ? 'Cancel this rental' : 'Record the refund');
+}
+// What we pay a worker. The customer's line is only a starting point: the amount is yours to change.
+async function openRentalWork(x, { line, pay }) {
+  const m = $('rentalMoney')?._m; let ppl;
+  try { ppl = await rentalFn({ action: 'people' }); } catch (e) { toast(e.message, 'err'); return; }
+  const l = line && m?.lines.find(i => i.id === line), p = pay && m?.payables.find(i => i.id === pay);
+  const w = p ? { type: p.type, description: p.description, hourly: !!p.hours, qty: p.hours, rate: p.hours ? p.rate : p.amount } : l ? { type: l.type || (l.kind === 'delivery' ? 'delivery' : 'other'), description: l.description, hourly: !!l.hourly, qty: l.qty, rate: l.rate } : {};
+  openKpi('Work pay: ' + (x.customer_name || ''), 'What Come With owes the person who did the work. The customer does not see this.', `
+    <div class="modal-form-row"><label class="modal-label" for="rk_who">Who did it</label><select class="modal-select" id="rk_who"><option value="">Pick a person</option>${ppl.me ? `<option value="${escapeHtml(ppl.me)}"${p?.actor_id === ppl.me ? ' selected' : ''}>Me (Come With Consulting)</option>` : ''}${ppl.people.filter(a => a.id !== ppl.me).map(a => `<option value="${escapeHtml(a.id)}"${p?.actor_id === a.id ? ' selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}</select><div class="kpi-hint">Someone new? Add them under Actors first.</div></div>
+    <div id="rw_list">${workRow(w, false)}</div>`, async () => {
+    const [r] = readWork($('rw_list'));
+    await rentalFn({ action: 'work_save', id: x.id, payable_id: p?.id, actor_id: $('rk_who').value, type: r.type, description: r.description, hourly: r.hourly, qty: r.qty, rate: r.rate });
+    toast('Work pay saved. It is owed until you pay it out.', 'ok'); rentalNext(() => rentalShow(x.id));
+  }, 'Save work pay');
+}
+// Everything owed across rentals, by person, gear and work apart. Tick what was paid.
+async function openRentalOwed() {
+  if (!seesMoney()) { toast('You do not have access to rental money.', 'err'); return; }
+  let d; try { d = await rentalFn({ action: 'owed' }); } catch (e) { toast(e.message, 'err'); return; }
+  const by = {}; for (const o of d.owed) (by[o.actor_id] = by[o.actor_id] || { name: o.actor_id === d.me ? 'You (Come With Consulting)' : o.name, gear: [], work: [] })[o.kind].push(o);
+  const add = (l) => l.reduce((t, o) => t + Math.round(Number(o.amount) * 100), 0) / 100;
+  const list = (l, name) => l.length ? `<tr><td colspan="2" class="muted">${name}</td><td class="num" data-owed-sum>${money(add(l))}</td></tr>` + l.map(o => `<tr><td colspan="2"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;">${ME.isMaster ? `<input type="checkbox" data-owed="${escapeHtml(o.id)}" data-amount="${Number(o.amount)}">` : ''}<span>${escapeHtml(o.customer || 'Rental')}, ${escapeHtml(fmtDate(o.start))}${o.description ? ` <span class="muted">${escapeHtml(o.description)}</span>` : ''}</span></label></td><td class="num">${money(o.amount)}</td></tr>`).join('') : '';
+  openKpi('Owed to people for rentals', 'Gear share and work pay that has not been paid out yet.', `
+    ${d.flags.map(f => `<div class="panel-state err" data-flag style="padding:8px 12px;text-align:left;margin:8px 0;">${escapeHtml(f.name)} was paid ${money(f.amount)} too much for ${escapeHtml(f.customer || 'a rental')}: that rental was refunded.</div>`).join('')}
+    ${Object.entries(by).map(([id, p]) => `<h3 class="rm-h">${escapeHtml(p.name)}: ${money(add([...p.gear, ...p.work]))}</h3><table class="data-table" data-owed-person="${escapeHtml(id)}"><tbody>${list(p.gear, 'Gear')}${list(p.work, 'Work')}</tbody></table>`).join('') || '<div class="modal-form-row">Nothing is owed.</div>'}
+    ${d.owed.length && ME.isMaster ? `<div style="margin-top:16px;">${moneyFields(['Venmo', 'Zelle', 'Cash', 'Bank transfer', 'Other'], ['Where the money comes from', 'Rental money already in your personal account'], 'Zelle')}</div><div class="modal-form-row" id="ro_sum" aria-live="polite">Tick what you paid.</div>` : ''}`,
+    d.owed.length && ME.isMaster ? async () => {
+      const ids = [...$('kpiModalBody').querySelectorAll('[data-owed]:checked')].map(c => c.dataset.owed);
+      const r = await rentalFn({ action: 'payout', ids, ...moneyRead() });
+      toast(`${money(r.total)} marked paid out.`, 'ok'); rentalNext(openRentalOwed);
+    } : () => closeKpi(), d.owed.length && ME.isMaster ? 'Pay out' : 'Close');
+  kpiWide(true);
+}
+$('kpiModalBody').addEventListener('change', (e) => { if (e.target.closest('[data-owed]') && $('ro_sum')) { const c = [...$('kpiModalBody').querySelectorAll('[data-owed]:checked')]; $('ro_sum').innerHTML = c.length ? `<strong>${money(c.reduce((t, i) => t + Math.round(Number(i.dataset.amount) * 100), 0) / 100)}</strong> ticked` : 'Tick what you paid.'; } });
 let rentalCatalog = null, rentalDefaults = {}, rentalQuoteSeq = 0;
 async function openRentalForm(x = null) {
   try { rentalDefaults = await rentalFn({ action: 'catalog' }); rentalCatalog = rentalDefaults.items; } catch (e) { toast('Could not load the rental list: ' + e.message, 'err'); return; }
@@ -28049,6 +28198,7 @@ async function openRentalForm(x = null) {
     <div class="modal-form-row half-row">${inp('delivery_fee', 'Delivery fee $', Number(x?.delivery_fee) || '', 'number', amt)}${inp('delivery_address', 'Delivery address', x?.delivery_address)}</div>
     <div class="modal-form-row half-row">${inp('deposit', 'Deposit $', Number(x?.deposit_amount) || '', 'number', amt)}${inp('discount', 'Discount $ (optional)', Number(x?.discount) || '', 'number', amt)}</div>
     ${rentalDefaults.tax ? `<div class="modal-form-row">${inp('tax_rate', 'Sales tax rate %', x?.tax_rate ?? rentalDefaults.tax.rate, 'number', 'min="0" max="20" step="0.001" inputmode="decimal"')}<div class="kpi-hint">Change it for a delivery outside NYC. Tax-exempt customers are not charged (Sales tax → Tax-exempt customers).</div></div>` : ''}
+    <div class="modal-form-row"><label class="modal-label">Work (optional): part of the total they sign</label><div id="rw_list">${(o.work || []).map(w => workRow(w)).join('')}</div><button type="button" class="hub-mini" data-work-add style="margin-top:6px;">+ Add work</button></div>
     <div class="modal-form-row">${inp('note', 'Note on the agreement (optional, the renter sees it)', o.note)}</div>
     <div class="modal-form-row" id="rentalQuote" aria-live="polite"></div>`,
     () => rentalSend(x?.id || null), 'Send rental form');
@@ -28061,7 +28211,7 @@ async function openRentalForm(x = null) {
 function rentalFormBody() {
   const box = $('kpiModalBody'), v = (n) => box.querySelector(`[name="${n}"]`)?.value.trim() || '';
   return { id: $('rentalQuote').dataset.id || null, items: [...box.querySelectorAll('[name="item"]:checked')].map(c => c.value), name: v('name'), email: v('email'), pickup: v('pickup'), return: v('return'),
-    delivery_fee: v('delivery_fee'), delivery_address: v('delivery_address'), deposit: v('deposit'), discount: v('discount'), tax_rate: v('tax_rate'), note: v('note') };
+    delivery_fee: v('delivery_fee'), delivery_address: v('delivery_address'), deposit: v('deposit'), discount: v('discount'), tax_rate: v('tax_rate'), note: v('note'), work: readWork($('rw_list')) };
 }
 async function rentalQuote() {
   const el = $('rentalQuote'); if (!el) return;
@@ -28070,7 +28220,7 @@ async function rentalQuote() {
   let html;
   try {
     const q = await rentalFn({ ...b, action: 'quote' }), m = q.money;
-    html = `<strong>${dayWord(m.days)} × ${money(m.per_day)} = ${money(m.subtotal)}</strong>${m.discount ? ` − ${money(m.discount)}` : ''}${m.delivery_fee ? ` + ${money(m.delivery_fee)} delivery` : ''}${m.tax_exempt ? ' · tax-exempt' : m.tax_rate != null ? ` + ${money(m.tax)} ${taxLabel(m.tax_rate).toLowerCase()}` : ''} → <strong>Total ${money(m.total)}</strong>${taxOff(m) ? ` <span class="muted">${TAX_NOTE}</span>` : ''}${q.deposit ? ` · deposit ${money(q.deposit)}` : ''}<br><span class="muted">Late fee ${money(m.late_fee)} per day</span>`
+    html = `<strong>${dayWord(m.days)} × ${money(m.per_day)} = ${money(m.subtotal)}</strong>${m.discount ? ` − ${money(m.discount)}` : ''}${m.delivery_fee ? ` + ${money(m.delivery_fee)} delivery` : ''}${m.work ? ` + ${money(m.work)} work` : ''}${m.tax_exempt ? ' · tax-exempt' : m.tax_rate != null ? ` + ${money(m.tax)} ${taxLabel(m.tax_rate).toLowerCase()}` : ''} → <strong>Total ${money(m.total)}</strong>${taxOff(m) ? ` <span class="muted">${TAX_NOTE}</span>` : ''}${q.deposit ? ` · deposit ${money(q.deposit)}` : ''}<br><span class="muted">Late fee ${money(m.late_fee)} per day</span>`
       + q.conflicts.map(c => `<div class="neg">Already booked: ${escapeHtml(c.label)}. ${c.free} of ${c.have} free${c.with.length ? ' (' + escapeHtml(c.with.join(', ')) + ')' : ''}.</div>`).join('');
   } catch (e) { html = `<span class="neg">${escapeHtml(e.message)}</span>`; }
   if (seq === rentalQuoteSeq && $('rentalQuote')) $('rentalQuote').innerHTML = html;
@@ -28088,27 +28238,24 @@ async function rentalSend(id) {
     <div class="modal-form-row"><button type="button" class="add-btn" data-rental-copy="${escapeHtml(r.link)}">Copy link</button></div>
     <div class="kpi-hint">The gear is held until ${escapeHtml(rentalWhen(r.expires_at))}. You get an email when they sign.</div>`, () => closeKpi(), 'Done'), 0);   // after the modal has put its own button back
 }
-// Paid: one income row for the agreement total, a receipt to the renter. A deposit is only stamped; it is not income.
+// A payment, whole or part. The server spreads it over gear, delivery, work and tax, books what the owners are owed, and emails a receipt.
+// A deposit is only stamped; it is not income.
 function openRentalPaid(x) {
-  const opt = (list, on) => list.map(([v, l]) => `<option value="${v}"${v === on ? ' selected' : ''}>${l}</option>`).join('');
-  openKpi('Mark paid: ' + (x.customer_name || ''), 'Records the income and emails the renter a receipt.', `
-    <div class="modal-form-row"><label class="modal-label">Amount</label><div><strong>${money(x.total_amount)}</strong> <span class="muted">${Number(x.tax_amount) ? `${money(x.total_amount - x.tax_amount)} is recorded as Equipment rental income, ${money(x.tax_amount)} as sales tax held for the state` : 'the agreement total, recorded as Equipment rental'}</span></div></div>
-    <div class="modal-form-row half-row"><div><label class="modal-label" for="rp_date">Paid on</label><input class="modal-input" id="rp_date" type="date" value="${nyDate(Date.now())}"></div>
-      <div><label class="modal-label" for="rp_method">Paid by</label><select class="modal-select" id="rp_method">${opt([['Venmo', 'Venmo'], ['Zelle', 'Zelle'], ['Cash', 'Cash']], x.payment_method)}</select></div></div>
-    <div class="modal-form-row"><label class="modal-label" for="rp_src">Where the money landed</label><select class="modal-select" id="rp_src">${opt([['', 'Pick one'], ['bank', 'Come With bank'], ['personal', 'Your personal account'], ['paypal', 'PayPal'], ['other', 'Cash on hand / other']], '')}</select></div>
-    ${Number(x.deposit_amount) > 0 ? `<div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="rp_dep"> I also received the ${money(x.deposit_amount)} deposit (kept separate, not income)</label></div>` : ''}`,
+  const due = x.paid_at ? 0 : Number(x.balance_due || 0), dep = Number(x.deposit_amount) > 0 && !x.deposit_received_at;
+  openKpi((due ? 'Mark paid: ' : 'Deposit received: ') + (x.customer_name || ''), 'Records it and emails the renter a receipt.', `
+    <div class="modal-form-row"${due ? '' : ' hidden'}><label class="modal-label" for="rp_amt">Amount received $</label><input class="modal-input" id="rp_amt" type="number" min="0" max="${due}" step="0.01" inputmode="decimal" value="${due.toFixed(2)}"><div class="kpi-hint">${money(due)} is due. Part of it is fine: the rest stays due.</div></div>
+    ${moneyFields(['Venmo', 'Zelle', 'Cash'], ['Where the money landed', 'Your personal account'], x.payment_method)}
+    ${dep ? `<div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="rp_dep"${due ? '' : ' checked'}> I also received the ${money(x.deposit_amount)} deposit (kept separate, not income)</label></div>` : ''}`,
     async () => {
-      const btn = $('kpiModalSubmit'); btn.disabled = true;
-      try {
-        const r = await rentalFn({ action: 'paid', id: x.id, date: $('rp_date').value, method: $('rp_method').value, cash_source: $('rp_src').value, deposit: !!$('rp_dep')?.checked });
-        closeKpi(); toast(!r.did ? 'It was already marked paid.' : r.receipt_emailed ? 'Income recorded. Receipt emailed.' : 'Income recorded, but the receipt email failed.', r.did && !r.receipt_emailed ? 'err' : 'ok'); loadAgreements();
-      } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
-    }, 'Mark paid');
+      const r = await rentalFn({ action: 'paid', id: x.id, amount: $('rp_amt').value || 0, balance: due, ...moneyRead(), deposit: !!$('rp_dep')?.checked });
+      toast(!r.did ? 'Nothing to record.' : `Recorded. ${Number(r.balance) > 0 ? money(r.balance) + ' still due.' : 'Paid in full.'}` + (r.receipt_emailed ? ' Receipt emailed.' : ' But the receipt email failed.'), r.did && !r.receipt_emailed ? 'err' : 'ok');
+      closeKpi(); loadAgreements();
+    }, due ? 'Mark paid' : 'Record deposit');
 }
 // Rental settings: read live by the public form, so a save shows up there straight away. Signed agreements keep their own copy.
 const RENTAL_CERT_WARNING = 'Sales tax is on, but there is no Certificate of Authority number. New York requires the certificate before you collect tax.';
 async function loadRentalSettings() {
-  const { data, error } = await sb.from('rental_settings').select('methods, alert_email, pickup_time, return_time, pickup_location, tax_on, tax_rate, tax_certificate, tax_delivery').single();
+  const { data, error } = await sb.from('rental_settings').select('methods, alert_email, pickup_time, return_time, pickup_location, tax_on, tax_rate, tax_certificate, tax_delivery, owner_share_pct, company_name, signer_name, signer_title').single();
   if (error) throw new Error(error.message);
   return data;
 }
@@ -28119,9 +28266,12 @@ async function rentalReminder() {
   if (el) el.innerHTML = (noCert ? `<div class="panel-state err" style="margin:12px 0;padding:10px 12px;text-align:left;">${RENTAL_CERT_WARNING} <button class="hub-mini" data-rental-settings>Open settings</button></div>` : '') + (blank.length ? `<div class="panel-state" style="margin:12px 0;padding:10px 12px;text-align:left;"><strong>${escapeHtml(blank.join(', '))}</strong> ${blank.length === 1 ? 'has' : 'have'} no payment details, so renters see “Berky will send payment details”. <button class="hub-mini" data-rental-settings>Add them</button></div>` : '');
 }
 async function openRentalSettings() {
-  let s; try { s = await loadRentalSettings(); } catch (e) { toast('Could not load the rental settings: ' + e.message, 'err'); return; }
+  let s, ppl = null, cat = []; try { s = await loadRentalSettings(); if (ME.isMaster) [ppl, { items: cat }] = await Promise.all([rentalFn({ action: 'people' }), rentalFn({ action: 'catalog' })]); } catch (e) { toast('Could not load the rental settings: ' + e.message, 'err'); return; }
   const off = ME.isMaster ? '' : ' disabled', ph = { Venmo: '@handle', Zelle: 'email or phone', Cash: 'e.g. exact cash at pickup' };
   const f = (id, l, v, type, hint) => `<div><label class="modal-label" for="${id}">${l}</label><input class="modal-input" id="${id}" type="${type}" value="${escapeHtml(v ?? '')}"${off}>${hint ? `<div class="kpi-hint">${hint}</div>` : ''}</div>`;
+  const pools = [...new Map(cat.map(i => [i.pool, i.gear || i.label])).entries()];
+  const own = (o = {}) => `<span data-owner style="display:inline-flex;gap:4px;align-items:center;margin:2px 6px 2px 0;"><select class="modal-select" data-o="who" aria-label="Owner"><option value="">Pick</option><option value="${escapeHtml(ppl.me)}"${o.actor_id === ppl.me ? ' selected' : ''}>Come With Consulting</option>${ppl.people.filter(a => a.id !== ppl.me).map(a => `<option value="${escapeHtml(a.id)}"${o.actor_id === a.id ? ' selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}</select><input class="modal-input" data-o="pct" type="number" min="1" max="100" step="0.01" aria-label="Their percent" value="${o.pct ?? ''}">%<button type="button" class="hub-mini danger" data-own-del aria-label="Remove this owner">✕</button></span>`;
+  const readOwners = () => Object.fromEntries([...$('kpiModalBody').querySelectorAll('[data-pool]')].map(p => [p.dataset.pool, [...p.querySelectorAll('[data-owner]')].map(r => ({ actor_id: r.querySelector('[data-o=who]').value, pct: Number(r.querySelector('[data-o=pct]').value) }))]));
   openKpi('Rental settings', ME.isMaster ? 'Saved changes are live on the rental form right away. Signed agreements never change.' : 'Only Keith or Martin can change these.', `
     ${s.methods.map(m => `<div class="modal-form-row" data-method="${escapeHtml(m.key)}">
       <label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" data-f="on"${m.on ? ' checked' : ''}${off}><strong>${escapeHtml(m.key)}</strong> <span class="muted">offer this on the form</span></label>
@@ -28134,7 +28284,13 @@ async function openRentalSettings() {
     <div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" id="rs_tax"${s.tax_on ? ' checked' : ''}${off}><strong>Charge sales tax</strong> <span class="muted">off = totals say “${TAX_NOTE}”</span></label></div>
     <div class="modal-form-row half-row"><div><label class="modal-label" for="rs_rate">Tax rate %</label><input class="modal-input" id="rs_rate" type="number" min="0" max="20" step="0.001" inputmode="decimal" value="${Number(s.tax_rate)}"${off}></div>${f('rs_cert', 'Certificate of Authority number', s.tax_certificate, 'text')}</div>
     <div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" id="rs_taxdel"${s.tax_delivery ? ' checked' : ''}${off}> Delivery fees are taxable</label></div>
-    <div class="neg" id="rs_warn" role="status"></div>`,
+    <div class="neg" id="rs_warn" role="status"></div>
+    <h3 class="rm-h">Company on the agreement</h3>
+    <div class="modal-form-row">${f('rs_company', 'Renting company', s.company_name, 'text')}</div>
+    <div class="modal-form-row half-row">${f('rs_signer', 'You sign as', s.signer_name, 'text')}${f('rs_title', 'Title', s.signer_title, 'text')}</div>
+    <h3 class="rm-h">Gear owner share</h3>
+    <div class="modal-form-row" style="max-width:260px;">${f('rs_share', 'Owner’s share of the gear rental %', Number(s.owner_share_pct), 'number', 'Come With keeps the rest. Never applied to tax, deposits, delivery or work.')}</div>
+    ${ppl ? `<div class="modal-form-row"><label class="modal-label">Who owns what (they split the owner’s share)</label>${pools.map(([k, l]) => `<div class="rw-row" data-pool="${escapeHtml(k)}"><strong style="flex:1 1 130px;">${escapeHtml(l)}</strong><span data-own>${ppl.owners.filter(o => o.pool === k).map(o => own(o)).join('')}</span><span class="muted" data-own-none${ppl.owners.some(o => o.pool === k) ? ' hidden' : ''}>Come With Consulting</span><button type="button" class="hub-mini" data-own-add>+ Owner</button></div>`).join('')}</div>` : ''}`,
     ME.isMaster ? async () => {
       const methods = [...$('kpiModalBody').querySelectorAll('[data-method]')].map(r => ({ key: r.dataset.method, on: r.querySelector('[data-f=on]').checked, details: r.querySelector('[data-f=details]').value.trim(), note: r.querySelector('[data-f=note]').value.trim() }));
       const loc = $('rs_loc').value.trim();
@@ -28142,11 +28298,22 @@ async function openRentalSettings() {
       if (!loc || !$('rs_pt').value || !$('rs_rt').value) { toast('Add the usual times and the pickup location.', 'err'); return; }
       const rate = $('rs_rate').value === '' ? NaN : Number($('rs_rate').value);
       if (!(rate >= 0 && rate <= 20)) { toast('The tax rate has to be between 0 and 20.', 'err'); return; }
-      const { data, error } = await sb.from('rental_settings').update({ tax_on: $('rs_tax').checked, tax_rate: rate, tax_certificate: $('rs_cert').value.trim() || null, tax_delivery: $('rs_taxdel').checked, methods, alert_email: $('rs_alert').value.trim() || null, pickup_time: $('rs_pt').value, return_time: $('rs_rt').value, pickup_location: loc }).eq('id', true).select('id');
+      const share = $('rs_share').value === '' ? NaN : Number($('rs_share').value), now = readOwners();
+      if (!(share >= 0 && share <= 100)) { toast('The gear owner share has to be between 0 and 100.', 'err'); return; }
+      if (!$('rs_company').value.trim() || !$('rs_signer').value.trim()) { toast('Add the renting company and who signs for it.', 'err'); return; }
+      for (const [k, l] of pools) if (now[k].length && (now[k].some(o => !o.actor_id) || Math.abs(now[k].reduce((t, o) => t + o.pct, 0) - 100) > 0.001)) { toast(`${l}: pick each owner, adding up to 100%.`, 'err'); return; }
+      const { data, error } = await sb.from('rental_settings').update({ owner_share_pct: share, company_name: $('rs_company').value.trim(), signer_name: $('rs_signer').value.trim(), signer_title: $('rs_title').value.trim(), tax_on: $('rs_tax').checked, tax_rate: rate, tax_certificate: $('rs_cert').value.trim() || null, tax_delivery: $('rs_taxdel').checked, methods, alert_email: $('rs_alert').value.trim() || null, pickup_time: $('rs_pt').value, return_time: $('rs_rt').value, pickup_location: loc }).eq('id', true).select('id');
       if (error || !data?.length) { toast('Not saved: ' + (error ? (/alert_email/.test(error.message) ? 'check the alert email.' : error.message) : 'only Keith or Martin can change these.'), 'err'); return; }
+      for (const [k] of pools) if (JSON.stringify(now[k]) !== before[k]) await rentalFn({ action: 'owners_set', pool: k, owners: now[k] });
       closeKpi(); toast('Rental settings saved', 'ok'); rentalReminder();
     } : () => closeKpi(), ME.isMaster ? 'Save settings' : 'Close');
   const warn = () => { $('rs_warn').textContent = $('rs_tax').checked && !$('rs_cert').value.trim() ? RENTAL_CERT_WARNING : ''; };
+  const before = Object.fromEntries(Object.entries(readOwners()).map(([k, v]) => [k, JSON.stringify(v)]));
+  $('kpiModalBody').querySelectorAll('[data-pool]').forEach(p => p.addEventListener('click', (e) => {
+    if (e.target.closest('[data-own-add]')) p.querySelector('[data-own]').insertAdjacentHTML('beforeend', own({ pct: p.querySelector('[data-owner]') ? '' : 100 }));
+    const x = e.target.closest('[data-own-del]'); if (x) x.closest('[data-owner]').remove();
+    p.querySelector('[data-own-none]').hidden = !!p.querySelector('[data-owner]');
+  }));
   $('rs_tax').addEventListener('change', warn); $('rs_cert').addEventListener('input', warn); warn();
 }
 // Sales tax: what was collected, by the date it was paid, for filing. It never touches income. Below it, who is exempt.
@@ -28167,14 +28334,14 @@ async function openRentalTax() {
 async function rentalTaxTotals() {
   const from = $('rt_from').value, to = $('rt_to').value, out = $('rt_out');
   if (!from || !to || from > to) { out.innerHTML = '<span class="neg">Pick a start date before the end date.</span>'; return; }
-  const { data: rows, error } = await sbAll(() => sb.from('rental_tax_log').select('agreement_id, sales, taxable, tax_rate, tax, exempt').gte('paid_on', from).lte('paid_on', to), 'agreement_id');
+  const { data: rows, error } = await sbAll(() => sb.from('rental_tax_log').select('id, sales, taxable, tax_rate, tax, exempt').gte('paid_on', from).lte('paid_on', to), 'id');
   if (error) { out.innerHTML = `<span class="neg">Could not load: ${escapeHtml(error.message || '')}</span>`; return; }
   if (!$('rt_out')) return;
   const sum = (k, r = rows) => r.reduce((t, x) => t + Math.round(Number(x[k]) * 100), 0) / 100, by = [...new Set(rows.filter(r => r.tax_rate != null).map(r => Number(r.tax_rate)))].sort((a, b) => a - b);
   out.innerHTML = `<table class="data-table"><tbody>
     <tr><td><strong>Tax collected</strong></td><td class="num"><strong id="rt_total">${money(sum('tax'))}</strong></td></tr>
     ${by.map(p => { const r = rows.filter(x => x.tax_rate != null && Number(x.tax_rate) === p); return `<tr><td class="muted">at ${p}% on ${money(sum('taxable', r))}</td><td class="num">${money(sum('tax', r))}</td></tr>`; }).join('')}
-    <tr><td>Rental sales before tax (${rows.length} paid)</td><td class="num">${money(sum('sales'))}</td></tr><tr><td>Taxable sales</td><td class="num">${money(sum('taxable'))}</td></tr>
+    <tr><td>Rental sales before tax (${rows.length} payment${rows.length === 1 ? '' : 's'}, refunds included)</td><td class="num">${money(sum('sales'))}</td></tr><tr><td>Taxable sales</td><td class="num">${money(sum('taxable'))}</td></tr>
     <tr><td>Sales to tax-exempt customers</td><td class="num">${money(sum('sales', rows.filter(r => r.exempt)))}</td></tr></tbody></table><div class="kpi-hint">By the date you were paid. Deposits are never included.</div>`;
 }
 async function rentalExemptList() {
@@ -28980,7 +29147,7 @@ function renderInvoiceModal() {
     || '<tr><td colspan="5" class="muted" style="padding:8px;">Nothing received yet.</td></tr>';
 
   const iset = invSettingsFor(f.ledger);
-  const noPay = !iset ? ''
+  const noPay = !iset || f.agreement_id ? ''
     : (!(iset.paypal_enabled && iset.paypal_handle) &&
        !(iset.wire_enabled && (iset.wire_account || iset.wire_routing)) &&
        !(Array.isArray(iset.extra_methods) && iset.extra_methods.length))
@@ -29077,6 +29244,13 @@ function renderInvoiceModal() {
     : 'Issued. Lines are locked; payments and sending stay open.', body, null, '');
   kpiWide(true);
   $('kpiModalSubmit').style.display = 'none';
+  if (f.agreement_id) {               // 315: a rental's invoice follows the rental; the database refuses changes from here
+    const b = $('kpiModalBody');
+    b.querySelectorAll('[data-invpayadd], [data-invpaydel], [data-invvoid]').forEach(el => el.remove());
+    b.querySelectorAll('[data-invfield]').forEach(el => { el.disabled = true; });
+    b.insertAdjacentHTML('afterbegin', '<div class="kpi-hint" style="margin-bottom:10px;">This invoice belongs to a rental. Payments, extra charges, refunds and cancelling are on the rental. <button type="button" class="hub-mini" data-inv-rental="' + escapeHtml(f.agreement_id) + '">Open the rental</button></div>');
+    b.querySelector('[data-inv-rental]').addEventListener('click', () => { invDash.open = null; closeKpi(); gotoSource('rental', f.agreement_id); });
+  }
 }
 
 async function invReload() {

@@ -81,6 +81,21 @@ const b64 = (bytes: Uint8Array) => {
   return btoa(s);
 };
 
+async function rentalParts(id: string) {
+  const a = admin();
+  const [{ data: g }, { data: s }, { data: back }] = await Promise.all([
+    a.from("agreements").select("deposit_amount, deposit_received_at, deposit_returned_at").eq("id", id).single(),
+    a.from("rental_settings").select("methods").single(),
+    a.from("rental_payments").select("amount").eq("agreement_id", id).lt("amount", 0),
+  ]);
+  type M = { key: string; on: boolean; details: string; note: string };
+  return {
+    methods: ((s?.methods || []) as M[]).filter((m) => m.on).map((m) => ({ label: m.key, detail: m.details.trim() || "Berky will send payment details.", note: m.note })),
+    deposit: Number(g?.deposit_amount) > 0 ? { amount: Number(g!.deposit_amount), state: g!.deposit_returned_at ? "returned" : g!.deposit_received_at ? "received" : "due at pickup" } : null,
+    refunded: -(back || []).reduce((t: number, p: { amount: number }) => t + Number(p.amount), 0),
+  };
+}
+
 /** Assemble the InvoiceDoc the renderers read. One loader, one shape. */
 async function loadDoc(where: { id?: string; token?: string }): Promise<
   { doc: InvoiceDoc; row: Record<string, unknown> } | null
@@ -112,7 +127,9 @@ async function loadDoc(where: { id?: string; token?: string }): Promise<
         ? a.from("invoice_issuers").select("*").eq("ledger", inv.ledger).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
-  const settings = issuer ? { ...(baseSettings || {}), ...issuer } : baseSettings;
+  // 315: a rental's invoice is FROM the company saved with it, and is paid the way Rental settings say.
+  const rental = inv.agreement_id ? await rentalParts(inv.agreement_id) : null;
+  const settings = rental ? { ...(baseSettings || {}), biz_legal_name: inv.issuer_name || baseSettings?.biz_legal_name, extra_methods: rental.methods } : issuer ? { ...(baseSettings || {}), ...issuer } : baseSettings;
 
   const doc: InvoiceDoc = {
     invoice_no: inv.invoice_no,
@@ -154,6 +171,8 @@ async function loadDoc(where: { id?: string; token?: string }): Promise<
       reference: p.reference as string | null,
     })),
     settings: settings || {},
+    deposit: rental?.deposit || null,
+    refunded: rental?.refunded || 0,
     pay_url: `${SITE_URL}/invoice.html?t=${inv.public_token}`,
   };
   return { doc, row: inv };

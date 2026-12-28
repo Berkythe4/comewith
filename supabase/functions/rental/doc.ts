@@ -3,12 +3,14 @@
 // The public form shows THESE (from the catalog reply), so what is read is what is saved. A change here only affects
 // agreements made afterwards: each one carries its own copy of the terms.
 
-import { dayWord, TAX_NOTE, taxLabel, taxOff, usd } from "./rental-rules.js";
+import { dayWord, TAX_NOTE, taxLabel, taxOff, usd, workAmount } from "./rental-rules.js";
 import { PAGE, Pdf, wrap } from "./pdf.ts";
 export { taxOff, usd };
 export const TAX_SMALL = ` <span style="font-size:13px;font-weight:400;">${TAX_NOTE}</span>`;
 
-export const OWNER = "Berky (Keith Berkman)";
+// Who rents the gear out and who signs for them are Rental settings, saved with each agreement. One made before 315 has no company on it and stays that way.
+const companyOf = (o: { company?: string }) => o.company || "Come With";
+const hours = (n: number) => `${n} hour${n === 1 ? "" : "s"}`;
 export const TERMS: [string, string][] = [
   ["1. Renter responsibilities", "Renter agrees to use all equipment safely and for its intended purpose. Renter assumes full financial liability for any damage, theft, loss, or destruction during the rental period. Equipment must be returned in the same condition as received. Normal wear does not include scratches, dents, liquid damage, or functional impairment."],
   ["2. Late returns", "Equipment not returned by the agreed deadline will incur a late fee of half the daily rental rate for each day late (${LATE_FEE} per day for this rental). If equipment is not returned by the deadline and Come With has not agreed to an extension in writing, Come With may, at its discretion, report the equipment as stolen."],
@@ -39,6 +41,7 @@ const row = (k: string, v: string, strong = false) =>
 export function summaryHtml(o: any, paid = false): string {
   const m = o.money, d = dayWord(m.days);
   return `<h2 style="${H}">Rental</h2>
+  ${o.company ? `<p style="margin:0 0 4px;"><strong>Rented from:</strong> ${esc(o.company)} (“Come With”)</p>` : ""}
   <p style="margin:0 0 4px;"><strong>Renter:</strong> ${esc(o.customer.name)} (${esc(o.customer.email)})</p>
   <p style="margin:0 0 4px;"><strong>Pickup:</strong> ${esc(when(o.pickup_local))}</p>
   <p style="margin:0 0 4px;"><strong>Return by:</strong> ${esc(when(o.return_local))}</p>
@@ -47,6 +50,7 @@ export function summaryHtml(o: any, paid = false): string {
   <table role="presentation" style="width:100%;border-collapse:collapse;">
   ${o.lines.map((l: any) => row(`${esc(l.label)}<br><span style="font-size:13px;color:#6b6156;">${l.detail ? esc(l.detail) + " · " : ""}${usd(l.rate)}/day × ${d}</span>`, usd(l.rate * m.days))).join("")}
   ${m.discount ? row("Discount", "−" + usd(m.discount)) : ""}${o.quote_delivery ? row("Delivery", "To be quoted") : m.delivery_fee ? row("Delivery", usd(m.delivery_fee)) : ""}
+  ${(o.work || []).map((w: any) => row(esc(w.description) + (w.hourly ? `<br><span style="font-size:13px;color:#6b6156;">${usd(w.rate)}/hour × ${hours(w.qty)}</span>` : ""), usd(workAmount(w)))).join("")}
   ${taxOff(m) ? "" : row("Subtotal", usd(m.before_tax)) + (m.tax_exempt ? row("Sales tax", "Exempt") : row(taxLabel(m.tax_rate), usd(m.tax)))}
   ${row((o.quote_delivery ? "Total before delivery" : "Total") + (taxOff(m) && !paid ? "<br>" + TAX_SMALL : ""), usd(m.total), true)}
   ${o.deposit ? row(`Damage deposit<br><span style="font-size:13px;color:#6b6156;">Separate from the total</span>`, usd(o.deposit)) : ""}
@@ -66,7 +70,7 @@ export function signaturesHtml(s: any, counter?: { name: string; at: string } | 
   return `<h2 style="${H}">Signatures</h2>
   <p style="margin:0 0 4px;"><strong>Renter:</strong> ${esc(s.signed.name)}, signed ${esc(stamp(s.signed.at))}</p>
   <p style="margin:0 0 4px;"><strong>Phone:</strong> ${esc(s.signed.phone)} · <strong>Payment:</strong> ${esc(s.signed.payment_method)}</p>
-  <p style="margin:0;"><strong>Come With:</strong> ${counter ? `${esc(counter.name)}, signed ${esc(stamp(counter.at))}` : "not signed yet. The rental is confirmed once Come With signs."}</p>`;
+  <p style="margin:0;"><strong>${esc(companyOf(s))}:</strong> ${counter ? `${esc(counter.name)}, signed ${esc(stamp(counter.at))}` : "not signed yet. The rental is confirmed once Come With signs."}</p>`;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -83,7 +87,7 @@ export function payHtml(m: Method | undefined, key: string): string {
 /** The signed copy as a real PDF, built only from the saved snapshot. */
 // deno-lint-ignore no-explicit-any
 export function agreementPdf(s: any, counter: { name: string; at: string } | null): Uint8Array {
-  const pdf = new Pdf("Equipment Rental Agreement", "Come With"), L = 54, W = PAGE.W - 108, end = PAGE.H - 54, m = s.money;
+  const pdf = new Pdf("Equipment Rental Agreement", companyOf(s)), L = 54, W = PAGE.W - 108, end = PAGE.H - 54, m = s.money;
   let pg = pdf.addPage(), y = 62;
   const room = (h: number) => { if (y + h > end) { pg = pdf.addPage(); y = 62; } };
   const para = (t: string, size = 10, bold = false, color = "#1A1410") => {
@@ -98,6 +102,7 @@ export function agreementPdf(s: any, counter: { name: string; at: string } | nul
   pg.text(L, y, "COME WITH", { size: 20, bold: true, spacing: 1 }); y += 18;
   pg.text(L, y, "Equipment Rental Agreement", { size: 12, color: "#C13B2A" }); y += 8; pg.line(L, y, L + W, y, { w: 1.5 }); y += 8;
   head("Rental");
+  if (s.company) para(`Rented from: ${s.company} ("Come With")`);
   para(`Renter: ${s.customer.name} (${s.customer.email})`); para(`Pickup: ${when(s.pickup_local)}`); para(`Return by: ${when(s.return_local)}`);
   para(`${s.delivery ? "Delivery to" : "Pickup place"}: ${s.delivery || s.pickup_place}`);
   head("Equipment and price");
@@ -105,6 +110,7 @@ export function agreementPdf(s: any, counter: { name: string; at: string } | nul
   for (const l of s.lines as any[]) line(l.label, usd(l.rate * m.days), `${l.detail ? l.detail + " - " : ""}${usd(l.rate)}/day x ${dayWord(m.days)}`);
   if (m.discount) line("Discount", "-" + usd(m.discount));
   if (s.quote_delivery) line("Delivery", "To be quoted"); else if (m.delivery_fee) line("Delivery", usd(m.delivery_fee));
+  for (const w of (s.work || []) as any[]) line(w.description, usd(workAmount(w)), w.hourly ? `${usd(w.rate)}/hour x ${hours(w.qty)}` : "");
   if (!taxOff(m)) { line("Subtotal", usd(m.before_tax)); if (m.tax_exempt) line("Sales tax", "Exempt"); else line(taxLabel(m.tax_rate), usd(m.tax)); }
   line(s.quote_delivery ? "Total before delivery" : "Total", usd(m.total), taxOff(m) ? TAX_NOTE : "", true);
   if (s.deposit) line("Damage deposit", usd(s.deposit), "Separate from the total");
@@ -116,13 +122,26 @@ export function agreementPdf(s: any, counter: { name: string; at: string } | nul
   para(s.consent);
   head("Signatures");
   para(`Renter: ${s.signed.name}, signed ${stamp(s.signed.at)}`); para(`Phone: ${s.signed.phone}    Payment: ${s.signed.payment_method}`);
-  para(`Come With: ${counter ? `${counter.name}, signed ${stamp(counter.at)}` : "not signed yet"}`);
+  para(`${companyOf(s)}: ${counter ? `${counter.name}, signed ${stamp(counter.at)}` : "not signed yet"}`);
   return pdf.build();
+}
+
+/** What the customer owes, from the invoice: every line, tax, total, paid, balance. The deposit stays apart. */
+// deno-lint-ignore no-explicit-any
+export function invoiceTable(m: any): string {
+  const t = m.totals, n = (v: number) => usd(v);
+  return `<h2 style="${H}">Invoice ${esc(m.invoice.no)}</h2><table role="presentation" style="width:100%;border-collapse:collapse;">` +
+    m.lines.map((l: any) => row(esc(l.description) + (l.extra ? ` <span style="font-size:13px;color:#8C2A1C;">added after signing</span>` : "") +
+      (Number(l.qty) !== 1 || l.hourly ? `<br><span style="font-size:13px;color:#6b6156;">${n(l.rate)} × ${l.kind === "work" ? hours(Number(l.qty)) : l.kind === "delivery" ? l.qty : dayWord(Number(l.qty)) + (l.kind === "late_fee" ? " late" : "")}</span>` : "") +
+      (Number(l.discount) ? `<br><span style="font-size:13px;color:#6b6156;">less discount ${n(l.discount)}</span>` : ""), n(l.amount))).join("") +
+    (m.invoice.tax_on ? row(taxLabel(m.invoice.tax_rate), n(t.tax)) : "") + row("Total", n(t.total), true) +
+    (Number(t.paid) ? row("Paid", "−" + n(t.paid)) : "") + (Number(t.refunded) ? row("Refunded to you", n(t.refunded)) : "") + (Number(t.paid) || Number(t.balance) ? row("Balance due", n(t.balance), true) : "") +
+    (Number(m.deposit) ? row(`Damage deposit<br><span style="font-size:13px;color:#6b6156;">Separate from the total · ${{ due: "due at pickup", held: "received", returned: "returned" }[m.deposit_state as string]}</span>`, n(m.deposit)) : "") + "</table>";
 }
 
 export const button = (href: string, label: string) =>
   `<p style="margin:24px 0;"><a href="${esc(href)}" style="display:inline-block;background:#C13B2A;color:#fff;padding:15px 26px;text-decoration:none;font-weight:700;">${esc(label)}</a></p>`;
-export const mail = (title: string, body: string) =>
+export const mail = (title: string, body: string, company = "Come With") =>
   `<!doctype html><html><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;color:#1A1410;line-height:1.55;max-width:600px;margin:20px auto;padding:0 16px;">` +
   `<p style="font-weight:700;letter-spacing:.08em;margin:0 0 14px;">COME WITH</p><h1 style="font-size:22px;line-height:1.25;margin:0 0 14px;">${esc(title)}</h1>${body}` +
-  `<p style="font-size:13px;color:#6b6156;margin-top:30px;">Come With · Brooklyn, NY · berky@comewith.org</p></body></html>`;
+  `<p style="font-size:13px;color:#6b6156;margin-top:30px;">${esc(company)} · Brooklyn, NY · berky@comewith.org</p></body></html>`;

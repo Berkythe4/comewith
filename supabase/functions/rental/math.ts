@@ -1,7 +1,7 @@
 // Checks on what a browser sends. The rules themselves (days, bundles, totals, late fee) are in rental-rules.js, shared
 // with the public form and the dashboard. Prices always come from the catalog the DATABASE returned.
 
-import { countsOf, pickGear, price, rentalDays } from "./rental-rules.js";
+import { countsOf, pickGear, price, rentalDays, WORK_TYPES } from "./rental-rules.js";
 
 export type Line = { key: string; label: string; detail: string | null; rate: number; pool: string; units: number };
 export type Item = Line & { gear: string | null; gear_detail: string | null };
@@ -63,6 +63,20 @@ export function amount(v: unknown, what: string): number {
   return Math.round(n * 100) / 100;
 }
 
+export type Work = { type: string; description: string; hourly: boolean; qty: number; rate: number; taxable: boolean };
+/** Lines of work from the dashboard: hours x rate, or a flat amount (one of them). */
+export function workOf(v: unknown): Work[] {
+  if (v == null) return [];
+  if (!Array.isArray(v) || v.length > 40) throw new Bad("Those work lines could not be read.");
+  return v.map((w) => {
+    const type = String(w?.type ?? ""), name = WORK_TYPES.find(([k]) => k === type)?.[1];
+    if (!name) throw new Bad("Pick a type for each work line.");
+    const hourly = w.hourly === true, qty = hourly ? amount(w.qty, "Hours") : 1, rate = amount(w.rate, hourly ? "The hourly rate" : "The work amount");
+    if (!(qty > 0 && rate > 0)) throw new Bad(`"${String(w.description || name).slice(0, 60)}" needs ${hourly ? "hours and a rate" : "an amount"}.`);
+    return { type, description: String(w.description ?? "").trim().slice(0, 200) || name, hourly, qty, rate, taxable: w.taxable !== false };
+  });
+}
+
 export type Tax = { rate: number; delivery: boolean; exempt: boolean } | null;
 export function taxRate(v: unknown, usual: number): number {
   if (v == null || String(v).trim() === "") return usual;
@@ -70,8 +84,8 @@ export function taxRate(v: unknown, usual: number): number {
   if (!Number.isFinite(n) || n < 0 || n > 20) throw new Bad("The sales tax rate has to be between 0 and 20 percent.");
   return Math.round(n * 1000) / 1000;
 }
-export function total(lines: Line[], days: number, delivery = 0, discount = 0, tax: Tax = null) {
-  const p = price(lines, days, delivery, discount, tax);
+export function total(lines: Line[], days: number, delivery = 0, discount = 0, tax: Tax = null, work: Work[] = []) {
+  const p = price(lines, days, delivery, discount, tax, work);
   if (discount > p.subtotal) throw new Bad("The discount is more than the rental.");
   return p;
 }

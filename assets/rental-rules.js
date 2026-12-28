@@ -30,13 +30,17 @@ export function countsOf(catalog, keys) {
   for (const k of new Set(keys)) { const it = catalog.find((x) => x.key === k); if (it) c[it.pool] = (c[it.pool] || 0) + Number(it.units); }
   return c;
 }
+// WORK (315): lines for delivery, setup, hours... Never discounted, never shared with the gear's owner. Taxed unless switched off.
+export const WORK_TYPES = [['delivery', 'Delivery'], ['setup', 'Setup'], ['breakdown', 'Breakdown'], ['event_hours', 'Event hours'], ['dj', 'DJ'], ['other', 'Other']];
+export const workAmount = (w) => Math.round(Math.round(Number(w.qty) * 100) * Math.round(Number(w.rate) * 100) / 100) / 100;
 /** tax: null = off, or { rate: 8.875, delivery: true, exempt: false }. Whole-number maths, so half a cent always rounds up. */
-export function price(lines, days, delivery = 0, discount = 0, tax = null) {
+export function price(lines, days, delivery = 0, discount = 0, tax = null, work = []) {
   const per_day = cents(lines.reduce((t, l) => t + Number(l.rate), 0)), subtotal = cents(per_day * days);
-  const before = cents(subtotal - discount + delivery), exempt = !!(tax && tax.exempt);
-  const taxable = tax && !exempt ? cents(subtotal - discount + (tax.delivery ? delivery : 0)) : 0;
+  const wk = cents(work.reduce((t, w) => t + workAmount(w), 0)), wkTax = cents(work.reduce((t, w) => t + (w.taxable ? workAmount(w) : 0), 0));
+  const before = cents(subtotal - discount + delivery + wk), exempt = !!(tax && tax.exempt);
+  const taxable = tax && !exempt ? cents(subtotal - discount + (tax.delivery ? delivery : 0) + wkTax) : 0;
   const tax_amount = tax && !exempt ? Math.round(Math.round(taxable * 100) * Math.round(tax.rate * 1000) / 1e5) / 100 : 0;
-  return { days, per_day, subtotal, delivery_fee: delivery, discount, before_tax: before, tax_rate: tax && !exempt ? tax.rate : null, tax_exempt: exempt, taxable, tax: tax_amount,
+  return { days, per_day, subtotal, delivery_fee: delivery, tax_delivery: tax ? !!tax.delivery : true, work: wk, discount, before_tax: before, tax_rate: tax && !exempt ? tax.rate : null, tax_exempt: exempt, taxable, tax: tax_amount,
     total: cents(before + tax_amount), late_fee: cents(per_day / 2) };
 }
 export const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });

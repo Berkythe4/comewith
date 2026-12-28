@@ -27,7 +27,7 @@ OWN_PREFIX = ('dj_', 'listener_')
 
 # Staff with financial_access = 'none' (299) must get zero rows from these.
 MONEY = re.compile(r'^(expenses|income|ticketing|sponsorships|third_party_donations|owner_advances|budget_lines|capital_contributions|'
-                   r'invoice.*|rental_tax_log|plan_.*|kpi_targets|ingest_.*|data_health_.*|v_pl_.*|v_plan_.*|v_capital|v_cash_position|v_contractor_1099|'
+                   r'invoice.*|rental_tax_log|rental_owners|rental_split|rental_payments|rental_payables|plan_.*|kpi_targets|ingest_.*|data_health_.*|v_pl_.*|v_plan_.*|v_capital|v_cash_position|v_contractor_1099|'
                    r'v_tax_year|v_owner_funded|v_payables|v_receivables|v_event_(money|contribution|forecast)|v_expense_health|'
                    r'v_income_invoiced|v_invoice.*|v_ingest_queue|v_pipeline|v_equipment_roi|v_data_health.*|v_metric_.*|'
                    r'v_kpi_(changed|computed|dashboard|prior|event_series|targets_current|content_recent))$')

@@ -95,10 +95,14 @@ export type InvoiceDoc = {
   payments?: Payment[];
   settings: Settings;
   pay_url?: string | null;
+  // Rentals (315). Neither is part of the total: a deposit is held and given back, a refund is money returned after it was paid.
+  deposit?: { amount: number; state: string } | null;
+  refunded?: number;
 };
 
 // ---- money -----------------------------------------------------------------
-const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+// toPrecision drops the float dust first, so half a cent rounds the way Postgres rounds it (1.005 -> 1.01, as in v_invoice_totals).
+const r2 = (n: number) => { const c = Number((Math.abs(n) * 100).toPrecision(13)); return (n < 0 ? -1 : 1) * Math.round(c) / 100 || 0; };
 export const money = (n: number, cur = "USD") => {
   const sign = n < 0 ? "-" : "";
   const v = Math.abs(r2(n)).toFixed(2);
@@ -378,6 +382,8 @@ export function layoutInvoicePdf(doc: InvoiceDoc, scale = 1): Pdf {
     y += 6;
     row("BALANCE DUE", money(t.balance, cur), { bold: true, size: 12, color: t.balance > 0 ? RED : GREEN });
   }
+  if (doc.refunded) row("Refunded", money(doc.refunded, cur));
+  if (doc.deposit) { y += 4; row(`Damage deposit (${doc.deposit.state})`, money(doc.deposit.amount, cur)); page.text(tx, y - 3, "Separate from the total", { size: 7.5, color: MID }); y += 9; }
 
   y += 10;
 
@@ -514,6 +520,8 @@ export function invoiceHtml(doc: InvoiceDoc, opts: { standalone?: boolean; payUr
     totals += totalRow("Paid to date", money(-t.paid, cur), "paid-row");
     totals += totalRow("Balance due", money(t.balance, cur), "grand balance");
   }
+  if (doc.refunded) totals += totalRow("Refunded", money(doc.refunded, cur));
+  if (doc.deposit) totals += totalRow(`Damage deposit, separate from the total (${doc.deposit.state})`, money(doc.deposit.amount, cur), "muted-row");
 
   const payBlocks: string[] = [];
   if (doc.pay_paypal !== false && s.paypal_enabled && s.paypal_handle) {
@@ -676,5 +684,7 @@ table.wire td strong{color:var(--ink);font-variant-numeric:tabular-nums}
   .meta{grid-template-columns:1fr}
   .mast{flex-direction:column}
   .mast-r{text-align:left}
-  table.lines td,table.lines th{padding-left:18px;padding-right:18px}
+  table.lines td,table.lines th{padding-left:5px;padding-right:5px}
+  table.lines tr>:first-child{padding-left:18px}
+  table.lines tr>:last-child{padding-right:18px}
 }`;

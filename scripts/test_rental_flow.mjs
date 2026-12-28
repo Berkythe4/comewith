@@ -1,107 +1,15 @@
 // The equipment rental flow end to end, on a throwaway Postgres (PGlite) and a phone-size browser. Touches nothing real.
 //
-//   node scripts/test_rental_flow.mjs [--shots <dir>]
+//   node scripts/test_rental_flow.mjs [--shots <dir>]     (run it beside test_rental_money.mjs; the setup is rental_test_kit.mjs)
 //
-// REAL: migrations 313 + 314, supabase/functions/rental/*.ts (all but index.ts), rental-agreement.html, sign.html, dashboard.html, equipment-list.html.
-// FAKE: the tables 313 sits on (columns copied from prod 2026-12-28), Resend (emails are captured), the dashboard's Supabase client.
 // Needs @electric-sql/pglite and playwright-core (looked up in the repo, then in RENTAL_TEST_DEPS), and Microsoft Edge.
 import fs from 'node:fs';
-import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dep = async (n) => {
-  for (const base of [ROOT, process.env.RENTAL_TEST_DEPS].filter(Boolean)) {
-    try { return await import(pathToFileURL(createRequire(path.join(base, 'x.js')).resolve(n)).href); } catch { /* next */ }
-  }
-  console.error(`${n} not found: npm i it somewhere and set RENTAL_TEST_DEPS to that folder`); process.exit(2);
-};
-const { PGlite } = await dep('@electric-sql/pglite');
-const pw = await dep('playwright-core'); const chromium = pw.chromium || pw.default.chromium;
-// Laid out the way scripts/deploy_edge_function.py ships it: the function's own files plus everything in shared.txt, side by side.
-const FN = path.join(ROOT, 'supabase/functions/rental'), STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'rental-fn-'));
-for (const f of fs.readdirSync(FN).filter((x) => x.endsWith('.ts'))) fs.copyFileSync(path.join(FN, f), path.join(STAGE, f));
-for (const l of fs.readFileSync(path.join(FN, 'shared.txt'), 'utf8').split(/\r?\n/).filter((x) => x && !x.startsWith('#'))) fs.copyFileSync(path.join(FN, '..', l), path.join(STAGE, path.basename(l)));
-fs.writeFileSync(path.join(STAGE, 'package.json'), '{"type":"module"}');
-const mod = (f) => import(pathToFileURL(path.join(STAGE, f)).href);
-const { handle } = await mod('handler.ts'); const M = await mod('math.ts'); const R = await mod('rental-rules.js'); const D = await mod('doc.ts');
-const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
-if (shots) fs.mkdirSync(shots, { recursive: true });
-
-let failed = 0, n = 0;
-const is = (name, ok, extra = '') => { n++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || extra === '' ? '' : '  -> ' + (typeof extra === 'string' ? extra : JSON.stringify(extra))}`); };
-const throws = async (f) => { try { await f(); return ''; } catch (e) { return e.message; } };
-
-// ------------------------------------------------------------------ database
-const db = new PGlite();
-const OWNER = '00000000-0000-4000-8000-000000000001', JANELLE = '00000000-0000-4000-8000-000000000002';
-await db.exec(`
-create role anon; create role authenticated; create role service_role bypassrls;
-create schema auth; grant usage on schema auth, public to anon, authenticated, service_role;
-create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
-create function gen_random_bytes(int) returns bytea language sql volatile as $$ select decode(substr(replace(gen_random_uuid()::text||gen_random_uuid()::text||gen_random_uuid()::text||gen_random_uuid()::text,'-',''),1,$1*2),'hex') $$;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-create table profiles (id uuid primary key, email text, full_name text, role text, is_owner boolean default false, deleted_at timestamptz);
-create function is_admin() returns boolean language sql stable security definer set search_path=public as $$ select coalesce((select role in ('master_admin','sub_admin') and deleted_at is null from profiles where id = auth.uid()), false) $$;
-create function is_master_admin() returns boolean language sql stable security definer set search_path=public as $$ select coalesce((select role = 'master_admin' and deleted_at is null from profiles where id = auth.uid()), false) $$;
-create function can_see_financials() returns boolean language sql stable security definer set search_path=public as $$ select is_master_admin() $$;
-create table audit_log (id bigserial primary key, table_name text not null, row_id text not null, action text not null, actor_id uuid, old_data jsonb, new_data jsonb);
-create function audit_trigger_function() returns trigger language plpgsql security definer set search_path=public as $$ begin
-  insert into audit_log (table_name,row_id,action,actor_id,old_data,new_data) values (tg_table_name, coalesce(to_jsonb(new)->>'id', to_jsonb(old)->>'id'), tg_op, auth.uid(), to_jsonb(old), to_jsonb(new)); return coalesce(new, old); end $$;
-create table actors (id uuid primary key default gen_random_uuid(), kind text default 'person', display_name text not null, email text, phone text, created_at timestamptz default now(), deleted_at timestamptz);
-create table actor_roles (id uuid primary key default gen_random_uuid(), actor_id uuid references actors(id) on delete cascade, role text not null);
-create unique index idx_actor_roles_unique on actor_roles(actor_id, role);
-create table events (id uuid primary key default gen_random_uuid(), name text, event_date date, end_date date, status text, deleted_at timestamptz);
-create table equipment_inventory (id uuid primary key default gen_random_uuid(), name text not null, category text, brand text, model text, serial_number text,
-  daily_rate numeric, status text not null default 'available', notes text, part text, used_with text[] not null default '{}', deleted_at timestamptz);
-create table agreements (id uuid primary key default gen_random_uuid(), agreement_type text not null check (agreement_type in ('events','rental')),
-  status text not null default 'draft' check (status in ('draft','sent','signed','cancelled','completed')), event_date date, venue_name text,
-  equipment jsonb not null default '[]', subtotal numeric not null default 0, deposit_amount numeric not null default 0, total_amount numeric not null default 0, payment_method text,
-  rental_start timestamptz, rental_return timestamptz, client_signature_url text, client_signed_at timestamptz, admin_signature_url text, admin_signed_at timestamptz,
-  notes text, created_by uuid references profiles(id), created_at timestamptz not null default now(), deleted_at timestamptz, actor_id uuid references actors(id), event_id uuid references events(id));
-create table agreement_links (id uuid primary key default gen_random_uuid(), agreement_id uuid not null references agreements(id) on delete cascade,
-  token text not null unique default encode(gen_random_bytes(24),'hex'), expires_at timestamptz not null default now() + interval '30 days', used_at timestamptz, created_at timestamptz not null default now());
-create table income (id uuid primary key default gen_random_uuid(), date date not null, agreement_id uuid references agreements(id), event_id uuid, amount numeric not null, category text, payment_method text, description text,
-  created_by uuid references profiles(id), actor_id uuid, external_ref text unique, ledger text not null default 'come_with', cash_source text, status text not null default 'received', settled_at timestamptz, event_na boolean not null default false);
-create table equipment_usage (id uuid primary key default gen_random_uuid(), equipment_id uuid references equipment_inventory(id), agreement_id uuid, event_id uuid references events(id), returned_at timestamptz);
-alter table agreements enable row level security; alter table agreement_links enable row level security;
-create policy a on agreements for all using (is_admin()) with check (is_admin()); create policy l on agreement_links for all using (is_admin());
-insert into profiles values ('${OWNER}','owner@example.test','Keith','master_admin',true,null), ('${JANELLE}','j@example.test','Janelle','sub_admin',false,null);
-insert into equipment_inventory (serial_number,name,status,daily_rate,part) values
- ('D002','Pioneer XDJ-AZ','retired',220,null),('D003','CDJ A','retired',220,null),('D006','CDJ C','available',220,'device'),('D007','CDJ D','available',220,'device'),('D008','CDJ E','available',220,'device'),
- ('D009','CDJ F','rented',220,'device'),('D010','V10','available',null,'device'),('D001','FLX4','available',null,null),('D005','Technics','available',null,null),
- ('S003','Sub','available',null,'device'),('S005','KRK','available',null,'device'),('S007','Wave C','available',72,'device'),('S008','Wave D','available',72,'device'),('A006','Generator','available',null,null),
- (null,'Pioneer CDJ-3000 (Pair)','retired',440,null),(null,'Pioneer CDJ-3000 (Pair)','available',440,'listing'),(null,'Alpha Theta Wave 8 Speaker (Pair)','available',132,'listing'),
- (null,'Alpha Theta Wave 8 Speaker (Pair)','retired',132,null),(null,'DJ Headphones','available',28,'headphones');
-insert into agreements (agreement_type,status,total_amount,subtotal) values ('rental','draft',144,144);   -- the July draft that exists in prod
-insert into events (name,event_date,status) values ('NYE show','2030-12-31','planning');
-insert into equipment_usage (equipment_id,event_id) select e.id, (select id from events) from equipment_inventory e where serial_number in ('D006','D007','D008','D010');`);
-for (const m of ['313_rental_flow', '314_rental_tax_log_id']) await db.exec(fs.readFileSync(path.join(ROOT, `supabase/migrations/${m}.sql`), 'utf8'));
-
-const q = async (s, a = []) => (await db.query(s, a)).rows;
-const rpc = async (fn, args = {}) => {
-  const k = Object.keys(args).filter((x) => args[x] !== undefined);
-  const vals = k.map((x) => (args[x] && typeof args[x] === 'object' && !Array.isArray(args[x]) ? JSON.stringify(args[x]) : args[x]));
-  await db.query('set role service_role');
-  try { return (await db.query(`select ${fn}(${k.map((x, i) => `${x} => $${i + 1}`).join(', ')}) as r`, vals)).rows[0]?.r; } finally { await db.query('reset role'); }
-};
-const as = async (role, uid, sql) => {
-  await db.query(`select set_config('request.uid', $1, false)`, [uid || '']); await db.query(`set role ${role}`);
-  try { return (await db.query(sql)).rows; } finally { await db.query('reset role'); await db.query(`select set_config('request.uid', '', false)`); }
-};
-
-// ------------------------------------------------------------------ function
-let mails = [], mailDown = false, chain = Promise.resolve();
-const STAFF = { id: OWNER, name: 'Keith', is_owner: true, is_master: true };
-const call = (body, staff = null) => {       // one at a time: PGlite is a single connection
-  const run = () => handle(body, { rpc, staff: async () => staff, site: 'https://comewith.org', ip: '203.0.113.9', agent: 'test',
-    email: async (m) => { if (mailDown) throw new Error('mail is down'); mails.push(m); } });
-  const p = chain.then(run); chain = p.catch(() => {}); return p;
-};
+import { as, call as run, D, db, errs, finish, fits, is, JANELLE, M, mail, open, openDash, OWNER, PHONE, q, R, ROOT, rpc, shot, shots, STAFF, throws, URL0 } from './rental_test_kit.mjs';
+let mails = [], mailDown = false;
+const call = (b, s) => { mail.down = mailDown; return run(b, s); };
+const SIGNER = 'Keith Berkman, Member, Come With LLC';
 const ME = 'renter@example.test';
 const base = { name: 'Sam Renter', email: ME, items: ['cdj_pair'], pickup: '2030-06-07T18:00', return: '2030-06-09T18:00' };
 
@@ -176,28 +84,6 @@ is('nobody can sign a rental without its terms (old mark-signed path)', /without
 is('guessing a token gets nothing', (await call({ action: 'view', token: 'a'.repeat(48) })).status === 404 && (await call({ action: 'view', token: "' or 1=1" })).status === 404);
 
 // ------------------------------------------------------------------ 4. the pages
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png' };
-const srv = http.createServer((rq, rs) => {
-  const f = path.join(ROOT, decodeURIComponent(new URL(rq.url, 'http://x').pathname));
-  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { rs.writeHead(404).end(); return; }
-  rs.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }).end(fs.readFileSync(f));
-});
-await new Promise((ok) => srv.listen(0, ok)); const URL0 = `http://localhost:${srv.address().port}`;
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const errs = [];
-async function open(opts, staff) {
-  const c = await browser.newContext(opts); const p = await c.newPage(); p.setDefaultTimeout(15000);
-  p.on('pageerror', (e) => errs.push(e.message));
-  await p.route('**/functions/v1/**', async (rt) => {
-    if (rt.request().method() === 'OPTIONS') return rt.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
-    const b = rt.request().postDataJSON(); const x = await call(b, staff);
-    return rt.fulfill({ status: x.status, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify(x.body) });
-  });
-  return p;
-}
-const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
-const fits = async (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-const shot = (p, name, full = true) => (shots ? p.screenshot({ path: path.join(shots, name + '.png'), fullPage: full }) : null);
 const phone = await open(PHONE, null);
 
 const setCfg = (s, a = []) => db.query(`update rental_settings set ${s}`, a);
@@ -232,7 +118,7 @@ is('settings show on the form: methods, times, place', (await phone.innerText('#
 is('payment details never reach the page before signing', wire.length > 500 && !/secret/.test(wire));
 
 // one visit, counting taps
-await phone.evaluate(() => { window.__taps = 0; }); mails = [];
+await phone.evaluate(() => { window.__taps = 0; }); mails = mail.out = [];
 await flip('sub'); await phone.tap('#pd'); await phone.fill('#pd', '2030-07-12'); await phone.tap('#rd'); await phone.fill('#rd', '2030-07-14');
 await phone.tap('#nm'); await phone.fill('#nm', 'Riley <b>Test</b>'); await phone.tap('#em'); await phone.fill('#em', ME); await phone.tap('#ph'); await phone.fill('#ph', '718 555 0100'); await settle();
 await db.query(`update equipment_inventory set daily_rate = 105 where serial_number='S003'`);
@@ -254,11 +140,11 @@ is('server refuses: made-up price, old terms, method that is off, booked gear, s
 for (let i = 0; i < 2; i++) await call(pubBody);
 is('fourth form from one address in a day is stopped', (await call(pubBody)).status === 429);
 is('a bot that fills the hidden field is ignored', (await call({ ...pubBody, email: 'bot@example.test', website: 'x' })).status === 200 && !(await q(`select 1 from agreements where customer_email='bot@example.test'`)).length);
-mails = []; r = await call({ action: 'countersign', id: pubA.id }, STAFF);
+mails = mail.out = []; r = await call({ action: 'countersign', id: pubA.id }, STAFF);
 const fin = mails.find((m) => m.to === ME);
 is('countersign: final signed PDF to both, with how to pay in the email', r.status === 200 && mails.length === 2 && mails.every((m) => /^JVBERi0/.test(m.attachments?.[0]?.content || '')) && /@secret-handle/.test(fin.html));
 const pt = pdfText(fin).replace(/\s+/g, ' ');
-is('the PDF has everything: items, total, six clauses, both signatures, no payment details', ['Mackie Thump118S', '$99/day x 2 days', '$198', 'plus sales tax if applicable', D.OWNER, 'Riley <b>Test</b>, signed', '($49.50 per day for this rental)'].every((x) => pt.includes(x)) && D.TERMS.every(([h]) => pt.includes(h)) && pt.includes(D.TERMS[5][1]) && !pt.includes('secret'), pt.slice(0, 300));
+is('the PDF has everything: items, total, six clauses, both signatures, no payment details', ['Mackie Thump118S', '$99/day x 2 days', '$198', 'plus sales tax if applicable', SIGNER, 'Riley <b>Test</b>, signed', '($49.50 per day for this rental)'].every((x) => pt.includes(x)) && D.TERMS.every(([h]) => pt.includes(h)) && pt.includes(D.TERMS[5][1]) && !pt.includes('secret'), pt.slice(0, 300));
 if (shots) fs.writeFileSync(path.join(shots, 'agreement.pdf'), Buffer.from(fin.attachments[0].content, 'base64'));
 r = await call({ action: 'countersign', id: second }, STAFF);
 is('availability is checked again at the countersignature', r.status === 409 && /0 of 1 free/.test(r.body.error) && !(await q('select admin_signed_at from agreements where id=$1', [second]))[0].admin_signed_at, r.body);
@@ -277,41 +163,8 @@ const [draft] = await q(`select * from agreements where source='public' and deli
 is('tax rate and amount are saved with the signature', Number(draft.tax_rate) === 8.875 && Number(draft.tax_amount) === 34.08 && draft.signed_snapshot.money.tax === 34.08);
 is('delivery asked for: cannot be countersigned before the fee is approved', (await call({ action: 'countersign', id: draft.id }, STAFF)).status === 409);
 
-// dashboard: real page, stub Supabase client that reads agreements from this database
-const FAKE = `export function createClient(){
-  const post=async(p,b)=>(await fetch('/__sb/'+p,{method:'POST',body:JSON.stringify(b||{})})).json();
-  const session={access_token:'t',user:{id:'${OWNER}',email:'owner@example.test'}};
-  const from=(table)=>{const s={table};const h={get(_,k){ if(k==='then')return(ok,no)=>post('q',s).then(ok,no);
-    return(...a)=>{ if(k==='single'||k==='maybeSingle')s.single=true; if(k==='eq')(s.eq=s.eq||[]).push(a); if(k==='update')s.update=a[0]; if(k==='insert')s.insert=a[0]; if(k==='gte'||k==='lte'||k==='is')(s[k]=s[k]||[]).push(a); if(k==='select'&&(s.update||s.insert))s.ret=true; return px; }; }}; const px=new Proxy({},h); return px;};
-  const ch={on(){return ch},subscribe(){return ch},unsubscribe(){},track(){}};
-  return {auth:{getSession:async()=>({data:{session}}),getUser:async()=>({data:{user:session.user}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({}),mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{}})}},
-    from, rpc:(fn,a)=>{const s={rpc:fn};const px=new Proxy({},{get(_,k){return k==='then'?(ok,no)=>Promise.resolve({data:null,error:null}).then(ok,no):()=>px}});return px;}, channel:()=>ch, removeChannel(){}, realtime:{setAuth(){}},
-    storage:{from:()=>({upload:async(p)=>{window.__up=(window.__up||[]).concat(p);return{data:{path:p},error:null}},remove:async()=>({}),createSignedUrl:async()=>({data:null}),getPublicUrl:()=>({data:{publicUrl:''}}),list:async()=>({data:[]})})},
-    functions:{invoke:async(name,{body})=>{const r=await fetch('/functions/v1/'+name,{method:'POST',body:JSON.stringify(body)}); if(r.ok)return{data:await r.json(),error:null}; return{data:null,error:{message:'non-2xx',context:r}};}}};}`;
-const dash = await open({ viewport: { width: 1200, height: 900 } }, STAFF);
-await dash.route('**/@supabase/supabase-js@2/**', (rt) => rt.fulfill({ contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: FAKE }));
-await dash.route('**/__sb/q', async (rt) => {
-  const s = JSON.parse(rt.request().postData()); let data = [];
-  if (s.table === 'profiles') data = [{ id: OWNER, full_name: 'Keith', role: 'master_admin', email: 'owner@example.test', staff_role: 'full', financial_access: 'all', is_owner: true }];
-  if (s.table === 'module_registry') data = [{ key: 'agreements', label: 'Agreements', nav_group: 'Workflow', signed_off: true, built: true, master_only: false, default_roles: [], sort_order: 1 }];
-  if (s.table === 'agreements') {
-    if (s.update) { try { await db.query(`update agreements set status = coalesce($2, status), deleted_at = $3 where id = $1`, [s.eq[0][1], s.update.status ?? null, s.update.deleted_at ?? null]); } catch (e) { return rt.fulfill({ json: { data: null, error: { message: e.message } } }); } }
-    data = await q(`select a.*, (select jsonb_build_object('display_name', x.display_name, 'email', x.email) from actors x where x.id = a.actor_id) actor, null event,
-      (select coalesce(jsonb_agg(jsonb_build_object('token', l.token, 'expires_at', l.expires_at)), '[]') from agreement_links l where l.agreement_id = a.id) links from agreements a where deleted_at is null order by created_at desc`);
-  }
-  if (/^rental_/.test(s.table)) {          // as the signed-in owner, so the real grants and policies decide
-    const cols = Object.keys(s.update || s.insert || {}), rec = `jsonb_populate_record(null::${s.table}, $1::jsonb)`, w = [], v = cols.length ? [JSON.stringify(s.update || s.insert)] : [];
-    for (const [k, op] of [['eq', '='], ['gte', '>='], ['lte', '<=']]) for (const [c, x] of s[k] || []) { v.push(x); w.push(`${c} ${op} $${v.length}`); }
-    for (const [c] of s.is || []) w.push(`${c} is null`);
-    const where = w.length ? ' where ' + w.join(' and ') : '';
-    const sql = s.insert ? `insert into ${s.table} (${cols}) select ${cols} from ${rec}` : s.update ? `update ${s.table} set (${cols}) = (select ${cols} from ${rec})${where} returning id` : `select * from ${s.table}${where}`;
-    const run = async () => { await db.query(`select set_config('request.uid', '${OWNER}', false)`); await db.query('set role authenticated'); try { return (await db.query(sql, v)).rows; } finally { await db.query('reset role'); await db.query(`select set_config('request.uid', '', false)`); } };
-    const pr = chain.then(run); chain = pr.catch(() => {});
-    try { data = JSON.parse(JSON.stringify(await pr)).map((x) => (x.paid_on ? { ...x, paid_on: x.paid_on.slice(0, 10) } : x)); } catch (e) { return rt.fulfill({ json: { data: null, error: { message: e.message } } }); }
-  }
-  return rt.fulfill({ json: { data: s.single ? data[0] ?? null : data, error: null } });
-});
-dash.on('dialog', (x) => x.accept());
+// dashboard
+const dash = await openDash();
 await dash.goto(`${URL0}/dashboard.html?goto=rental&id=${draft.id}`);
 await dash.waitForSelector('#kpiModalBody [data-rental-do=edit]'); await dash.click('#kpiModalBody [data-rental-do=edit]');
 await dash.waitForSelector('#rentalQuote strong');
@@ -319,7 +172,7 @@ is('the email button opens it, filled in', (await dash.inputValue('#rf_email')) 
 await dash.fill('#rf_delivery_fee', '50'); await dash.fill('#rf_delivery_address', '1 Test St, Hoboken'); await dash.fill('#rf_deposit', '300'); await dash.fill('#rf_discount', '34'); await dash.fill('#rf_tax_rate', '6.625');
 await dash.waitForFunction(() => /Total \$426\.50/.test(document.querySelector('#rentalQuote').innerText));
 is('dashboard: ($384 - $34 + $50) + 6.625% out-of-town tax = $426.50, deposit untaxed', /26\.50 sales tax \(6\.625%\)/.test(await dash.innerText('#rentalQuote'))); await shot(dash, '2-dashboard-form', false);
-mails = []; await dash.click('#kpiModalSubmit'); await dash.waitForSelector('[data-rental-copy]');
+mails = mail.out = []; await dash.click('#kpiModalSubmit'); await dash.waitForSelector('[data-rental-copy]');
 const link = await dash.getAttribute('[data-rental-copy]', 'data-rental-copy');
 is('"Send rental form" emails the renter and gives a copyable link', mails.length === 1 && mails[0].to === ME && mails[0].html.includes(link));
 is('the finished dialog says Done, not Send again', (await dash.innerText('#kpiModalSubmit')).toLowerCase() === 'done'); await shot(dash, '3-dashboard-sent', false); await dash.click('#kpiModalSubmit');
@@ -343,7 +196,7 @@ const token2 = (await q('select token from agreement_links where agreement_id=$1
 is('an out-of-date screen cannot sign new terms', (await call({ action: 'sign', token: token2, rev: 1, name: 'Riley Test', phone: '7185550100', payment: 'Zelle' })).body.code === 'RENTAL_CHANGED');
 await phone.goto(`${URL0}/sign.html?rental=${token2}`); await phone.waitForSelector('#rentalForm');
 await phone.fill('#rPhone', '718 555 0100'); await phone.locator('.pay label', { hasText: 'Zelle' }).tap(); await phone.fill('#rName', 'Riley Q. Test');
-mails = []; await phone.tap('#rBtn'); await phone.waitForSelector('.state.ok');
+mails = mail.out = []; await phone.tap('#rBtn'); await phone.waitForSelector('.state.ok');
 is('signed on the phone, with no login, PDF or printing', /Signed\. Thank you/.test(await phone.innerText('.state.ok'))); console.log(`      (scripted phone time from first view to signed: ${((Date.now() - t0) / 1000).toFixed(1)}s)`);
 await shot(phone, '5-signed');
 is('both sides are emailed the full terms', mails.length === 2 && [ME, 'owner@example.test'].every((a) => mails.some((m) => m.to === a)) && mails.every((m) => D.TERMS.every(([, t]) => m.html.includes(D.esc(t.replace('${LATE_FEE}', '$96'))))));
@@ -360,17 +213,17 @@ is('a sub admin cannot countersign', (await call({ action: 'countersign', id: pr
 // ---- countersign, pickup, return, from the dashboard
 const rowBtn = (w) => dash.locator(`#agrTable [data-rental-do="${w}"][data-id="${priv.id}"]`);
 await dash.goto(`${URL0}/dashboard.html?goto=rental&id=${priv.id}`); await dash.waitForSelector('#kpiModalBody [data-rental-do=countersign]'); await shot(dash, '6-countersign', false);
-mails = []; await dash.click('#kpiModalBody [data-rental-do=countersign]'); await rowBtn('picked_up').waitFor();
-is('one click countersigns; both get the final copy', mails.length === 2 && mails.every((m) => m.html.includes(D.OWNER) && !m.html.includes('not signed yet')) && /confirmed/i.test(mails.find((m) => m.to === ME).subject));
-await phone.reload(); await phone.waitForSelector('.state.ok'); is('his link now shows it confirmed', /Both sides have signed/.test(await phone.innerText('.state.ok')) && (await phone.innerText('.rental')).includes(D.OWNER));
+mails = mail.out = []; await dash.click('#kpiModalBody [data-rental-do=countersign]'); await rowBtn('picked_up').waitFor();
+is('one click countersigns; both get the final copy', mails.length === 2 && mails.every((m) => m.html.includes(SIGNER) && !m.html.includes('not signed yet')) && /confirmed/i.test(mails.find((m) => m.to === ME).subject));
+await phone.reload(); await phone.waitForSelector('.state.ok'); is('his link now shows it confirmed', /Both sides have signed/.test(await phone.innerText('.state.ok')) && (await phone.innerText('.rental')).includes(SIGNER));
 // mark paid: income without the tax, the tax on its own, the deposit apart
-mails = []; await rowBtn('paid').click(); await dash.waitForSelector('#rp_src'); await dash.selectOption('#rp_src', 'bank'); await dash.check('#rp_dep'); await shot(dash, '7-mark-paid', false); await dash.click('#kpiModalSubmit'); await rowBtn('paid').waitFor({ state: 'detached' });
+mails = mail.out = []; await rowBtn('paid').click(); await dash.waitForSelector('#rp_src'); await dash.selectOption('#rp_src', 'bank'); await dash.check('#rp_dep'); await shot(dash, '7-mark-paid', false); await dash.click('#kpiModalSubmit'); await rowBtn('paid').waitFor({ state: 'detached' });
 const inc = await q('select * from income where agreement_id=$1', [priv.id]), [lg] = await q('select * from rental_tax_log where agreement_id=$1', [priv.id]);
-is('Mark paid: one income row of $444, before tax and without the deposit', inc.length === 1 && Number(inc[0].amount) === 444 && inc[0].category === 'Equipment rental' && inc[0].ledger === 'come_with' && inc[0].cash_source === 'bank' && inc[0].event_na === true);
+is('Mark paid: $444 of income before tax and without the deposit, gear and delivery apart', inc.length === 2 && Number(inc.find((x) => x.category === 'Equipment rental').amount) === 384 && Number(inc.find((x) => x.category === 'Rental delivery').amount) === 60 && inc.every((x) => x.ledger === 'come_with' && x.cash_source === 'bank' && x.event_na === true && x.event_id === null), inc);
 is('the tax is recorded apart from income', Number(lg.tax) === 29.42 && Number(lg.taxable) === 444 && Number(lg.sales) === 444 && Number(lg.tax_rate) === 6.625);
 is('receipt emailed: amount, tax line, deposit listed separately', mails.length === 1 && mails[0].to === ME && /Receipt: \$473\.42/.test(mails[0].subject) && /Sales tax \(6\.625%\)/.test(mails[0].html) && /\$300 damage deposit<\/strong>\. It is separate/.test(mails[0].html));
 r = await call({ action: 'paid', id: priv.id, date: '2026-12-28', method: 'Cash', cash_source: 'bank' }, STAFF);
-is('marking paid twice records nothing more; a sub admin cannot', r.body.did === false && (await q('select 1 from income where agreement_id=$1', [priv.id])).length === 1 && (await call({ action: 'paid', id: priv.id }, { id: JANELLE, name: 'J', is_owner: false, is_master: false })).status === 403);
+is('marking paid twice records nothing more; a sub admin cannot', r.body.did === false && (await q('select 1 from income where agreement_id=$1', [priv.id])).length === 2 && (await call({ action: 'paid', id: priv.id }, { id: JANELLE, name: 'J', is_owner: false, is_master: false })).status === 403);
 await dash.click('#panel-agreements [data-rental-tax]'); await dash.waitForSelector('#rt_total');
 is('tax total for filing, by date range', (await dash.innerText('#rt_total')) === '$29.42' && (await dash.fill('#rt_from', '2020-01-01'), await dash.fill('#rt_to', '2020-02-01'), await dash.dispatchEvent('#rt_to', 'change'), await dash.waitForFunction(() => document.querySelector('#rt_total')?.textContent === '$0.00'), true));
 await dash.fill('#rx_name', 'Some Charity'); await dash.fill('#rx_email', 'Charity@Example.test'); await dash.click('#rx_add'); await dash.waitForTimeout(150);
@@ -393,18 +246,15 @@ await phone.goto(URL0 + '/rental-agreement.html'); await phone.waitForSelector('
 is('saved settings are on the form straight away, tax off again', (await phone.innerText('#pay')).replace(/\s+/g, ' ') === 'Venmo Zelle' && /Ridgewood, Queens/.test(await phone.innerText('#how')) && /if applicable/.test(await phone.innerText('#fees .tot')));
 const [log] = await q(`select * from audit_log where table_name='rental_settings' order by id desc limit 1`);
 is('settings changes are logged: who, old and new', log.actor_id === OWNER && log.old_data.pickup_location === 'Bushwick, Brooklyn' && log.new_data.pickup_location === 'Ridgewood, Queens');
-mails = []; await call({ ...pubBody, gear: { krk: 1 }, email: 'alert@example.test', expect: 56, pickup: '2030-10-11T12:00', return: '2030-10-13T12:00' });
+mails = mail.out = []; await call({ ...pubBody, gear: { krk: 1 }, email: 'alert@example.test', expect: 56, pickup: '2030-10-11T12:00', return: '2030-10-13T12:00' });
 is('alerts go to the address in settings', mails.some((m) => m.to === 'alerts@example.test') && !mails.some((m) => m.to === 'owner@example.test'));
 await setCfg('alert_email = null'); await dash.goto(`${URL0}/dashboard.html?goto=rental&id=${priv.id}`); await dash.waitForSelector('#kpiModalOverlay.show'); await dash.click('#kpiModalSubmit');
 await rowBtn('picked_up').click(); await rowBtn('returned').waitFor(); await rowBtn('returned').click(); await rowBtn('deposit_returned').click(); await dash.waitForFunction((id) => !document.querySelector(`#agrTable [data-rental-do][data-id="${id}"]`), priv.id);
-is('the deposit is tracked in and out, never as income', (({ deposit_received_at: a, deposit_returned_at: b }) => !!a && !!b)((await q('select * from agreements where id=$1', [priv.id]))[0]) && Number((await q('select sum(amount) s from income'))[0].s) === 444);
+is('the deposit is tracked in and out, never as income', (({ deposit_received_at: a, deposit_returned_at: b }) => !!a && !!b)((await q('select * from agreements where id=$1', [priv.id]))[0]) && Number((await q('select sum(amount) s from income where agreement_id is not null'))[0].s) === 444);
 is('picked up, then returned, frees the gear', (await q('select status, returned_at from agreements where id=$1', [priv.id]))[0].status === 'completed' && (await call({ action: 'quote', ...base, items: ['wave8_pair'], pickup: '2030-07-05T12:00', return: '2030-07-07T12:00' }, STAFF)).body.conflicts.length === 0);
 await shot(dash, '7-list', false);
 mailDown = true; r = await call({ action: 'send', ...base, items: ['krk5'], email: 'down@example.test' }, STAFF);
 is('email down: the form is still made, and says so', r.status === 200 && r.body.emailed === false && !!r.body.link);
 r = await call({ action: 'sign', token: r.body.link.slice(-48), rev: 1, name: 'Down Test', phone: '7185550100', payment: 'Zelle' });
 is('email down: the signature is still saved', r.status === 200 && r.body.customer_emailed === false && (await q(`select client_signed_at from agreements where customer_email='down@example.test'`))[0].client_signed_at !== null);
-const real = errs.filter((m) => !/ServiceWorker|Leaflet|fetch/i.test(m)); is('no page errors on any page', !real.length, real.slice(0, 5));
-
-await browser.close(); srv.close(); await db.close(); fs.rmSync(STAGE, { recursive: true, force: true });
-console.log(`\n${n - failed} of ${n} passed`); process.exit(failed ? 1 : 0);
+await finish();

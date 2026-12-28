@@ -34,15 +34,16 @@ Deno.serve(async (req) => {
       return data;
     },
     staff: async () => {
-      if (bearer && bearer === SRK) return { id: null, name: "Come With", is_owner: true, is_master: true };
+      if (bearer && bearer === SRK) return { id: null, name: "Come With", is_owner: true, is_master: true, sees_money: true };
       if (!bearer) return null;
       const asUser = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
       const { data: { user } } = await asUser.auth.getUser(bearer);
       if (!user) return null;
       const { data: may } = await asUser.rpc("user_can_access_module", { p_key: "agreements" });
       if (may !== true) return null;
+      const { data: sees } = await asUser.rpc("can_see_financials");
       const { data: p } = await admin.from("profiles").select("full_name, role, is_owner").eq("id", user.id).single();
-      return p ? { id: user.id, name: p.full_name || "Come With", is_owner: !!p.is_owner, is_master: p.role === "master_admin" } : null;
+      return p ? { id: user.id, name: p.full_name || "Come With", is_owner: !!p.is_owner, is_master: p.role === "master_admin", sees_money: sees === true } : null;
     },
     email: async (m) => {
       const key = Deno.env.get("RESEND_API_KEY"), from = Deno.env.get("FROM_EMAIL");
