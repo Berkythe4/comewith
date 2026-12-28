@@ -3815,3 +3815,23 @@ hours twice the moment anyone added them up; the next block now starts empty. To
 
 A render on `change` swaps the DOM between mousedown and click, so "type minutes, press ◐" lost the click. The value is now taken at once and the
 re-render waits 250 ms. The e2e does exactly that sequence.
+
+---
+
+## 177. A test stand-in must be as strict as prod, or it passes the bug (313-314, 2026-12-28)
+
+All 128 local rental checks passed and Mark paid failed on prod. The new `rental_tax_log` was keyed by `agreement_id` with no `id`; the audit trigger reads
+`row_id` from `id` or `key`, and prod's `audit_log.row_id` is NOT NULL. The test's hand-written `audit_log` had left NOT NULL off. The migration dry run could
+not see it either: creating a table does not insert into it. Income, tax and the paid stamp are one transaction, so it failed with nothing half-written.
+
+So: copy constraints as well as columns into a stand-in, dry-run the new FUNCTIONS and not just the DDL, and press every button once live.
+
+---
+
+## 178. A public signature is an offer, not a booking (313, 2026-12-28)
+
+Anyone can sign the public rental form, so it holds no gear; otherwise a stranger could block every CDJ for a year. Gear is held by a form we sent, or by our
+countersignature, which re-checks the dates. If we change the money after they signed, that is a new agreement for them to sign, never an edit to the old one.
+An exemption is applied only from our side for the same reason: anyone can type an exempt customer's email.
+
+Tax collected is the state's money, so it stays out of income and out of the cash view, and the filing total goes by date paid.

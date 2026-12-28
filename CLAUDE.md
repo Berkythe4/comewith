@@ -95,6 +95,21 @@ Four Come-With-specific rules on top of whichever variant you run:
 - **Cables that belong to one unit are bundled to it** (`equipment_components`: each CDJ's power / RCA / ethernet / case, each
   mixer's power / case) and get ticked with it. Speaker power cables and XLRs are a shared pool, counted, never bundled.
 
+## Equipment rentals (313-314) — added 2026-12-28
+
+- **One rules file: `assets/rental-rules.js`** (days, bundle price, late days, tax, wording). The public form, sign.html, the dashboard and the
+  `rental` function all use it; `rental/shared.txt` ships it, so a change there means redeploying `rental` too.
+- **Days are CALENDAR dates** (Fri to Sun = 2, same day = 1; times never add a day). **Late fee = half the daily rate of everything rented, per day late.**
+- **equipment-list.html is the price list**; `rental_items` is what gets charged. Change one, change the other. Prices are always recalculated on the server.
+- **A public signature holds no gear**; a sent private form does, and countersigning re-checks. Capacity is `equipment_inventory.rental_pool`, enforced by
+  trigger against rentals AND our own events. A deleted event releases its gear.
+- **A signed rental is frozen by trigger** (terms, items, prices, tax rate). Delivery, deposit, discount or an exemption = a new private form to sign.
+- **`rental_*` functions are service_role only**; every read or write goes through the `rental` edge function. Countersign, Mark paid and settings are master_admin only.
+- **Payment details never appear before signing.** They, the alert email, times, pickup text and sales tax live in Rental settings, never in code.
+- **Sales tax and deposits are not income.** Tax goes to `rental_tax_log` (by date paid), the deposit stays on the agreement. Discount before tax; never tax a deposit.
+- After any change: `RENTAL_TEST_DEPS=<folder with playwright-core + pglite> node scripts/test_rental_flow.mjs` (tax on and off). Test Mark paid live too (§177).
+- **An audited table needs an `id` (or `key`) column**: `audit_log.row_id` is NOT NULL and the trigger reads it from there.
+
 ## Database / Supabase migrations
 
 - **Project:** prod is `yaytdosxfhcqatmhctzk` (`comewith-prod`). The CLI is linked

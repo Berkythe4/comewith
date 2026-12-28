@@ -2164,3 +2164,7 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 **Done - 310 (same day): stages added by artists wait for approval (Venues -> Stages to approve). Hand-typed venues stay with the artist.** LEARNINGS §173. **Backlog (in Notes, open):** stages on our own events; merge for back-end actors.
 **Done - 311 (same day): stages on our own events, info icons and the "How it works" map in the DJ tool, notes with their results.** LEARNINGS §174. **Backlog:** merge for back-end actors (open in Notes).
 **Done - 312 (same day): merge two actors in the dashboard, with a preview and likely duplicates.** LEARNINGS §175.
+
+### 2026-12-28 (keith-comewith, equipment rentals)
+**Done - 313-314: one-visit rental form, private form, signed PDF, countersign, pickup / return, Mark paid + receipt, Rental settings, sales tax.** LEARNINGS §177-178.
+**Backlog:** late fees and damage are not billed automatically; cancelling does not email the renter; tax held for the state is not shown beside the cash figure.

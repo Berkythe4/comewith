@@ -1,3 +1,26 @@
+# Carryover - 2026-12-28 Equipment rentals live: form, countersign, Mark paid, settings, sales tax (keith-comewith machine, Standard close)
+
+On `master`, deployed; nothing parked. Migrations **313 + 314** (repo = prod = 314). LEARNINGS ends at **§178**. `rental` v1, `send-agreement` v35,
+`get-agreement-by-token` v33. post_apply no FAIL; five financial views anon 401; anon sweep clean; signed-in sweep PASS.
+Rental tests 128/128 locally (tax on and off); live run all PASS, test data deleted, money totals identical before and after. Narrative: `reviews/session_2026-12-28.md`.
+
+## This session shipped
+- **Public:** `equipment-list.html` (the price list) and `rental-agreement.html` (pick gear, dates, sign; 7 taps). Unlisted: do not link them from the site.
+- **Dashboard -> Agreements:** Send rental form, Countersign, Add delivery fee, Mark paid, Picked up, Returned, Deposit returned, Rental settings, Sales tax.
+- **Rates:** CDJ-3000 $198 / $396 pair / $550 all three; V10 $154; the rest as on the list.
+
+## Open for Keith
+1. **Payment details are blank** in Rental settings: renters see "Berky will send payment details" until they are filled in.
+2. **Gmail not tested.** Mail was proven with Resend's test inbox. Fill in the form with a Gmail address, countersign, then delete that rental.
+3. **12/31 is open for rentals.** The RainbowTuTu event is soft-deleted, so its CDJs and V10 are free. Restore it if the show is on.
+4. Sales tax is OFF. Before turning it on: the Certificate of Authority number, and confirm the rate with the accountant.
+5. First signed-in use of Rental settings, Sales tax and Send rental form (tested on a local copy only).
+6. Gear from the 12/23 event was never marked loaded in.
+7. The handoff files in OneDrive (`ComeWith_Equipment_Rates_Handoff.*`) hold the OLD rates.
+- `backups/rental-form-one-page.html` is Keith's design file: leave it uncommitted.
+
+---
+
 # Carryover - 2026-12-26 (8) Block Planner: ◐ closes the task and logs the time (keith-comewith machine)
 
 On `master`, deployed; nothing parked. No migration (repo = prod = 312). LEARNINGS ends at **§176**.
