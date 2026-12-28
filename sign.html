@@ -230,7 +230,7 @@ function renderRental(r, notice) {
   if (r.signed) {
     showContent(`<div class="rental">
       <div class="state ok">${r.countersigned ? 'Confirmed. Both sides have signed.' : 'Signed. Thank you! A copy is on its way to your email. The rental is confirmed once Come With signs, and you will get the final copy then.'}</div>
-      ${r.summary}${r.terms}${r.signatures}</div>`);
+      ${r.pay || ''}${r.summary}${r.terms}${r.signatures}</div>`);
     return;
   }
   showContent(`<div class="rental">
@@ -241,13 +241,13 @@ function renderRental(r, notice) {
         <label class="f" for="rPhone">Phone number</label>
         <input class="field-input" id="rPhone" type="tel" inputmode="tel" autocomplete="tel" value="${escapeHtml(r.phone)}">
         <label class="f" id="payLbl">How will you pay?</label>
-        <div class="pay" role="radiogroup" aria-labelledby="payLbl">${r.payments.map(p => `<label><input type="radio" name="pay" value="${escapeHtml(p)}">${escapeHtml(p)}</label>`).join('')}</div>
+        <div class="pay" role="radiogroup" aria-labelledby="payLbl">${r.payments.map(p => `<label><input type="radio" name="pay" value="${escapeHtml(p)}"${p === r.payment ? ' checked' : ''}>${escapeHtml(p)}</label>`).join('')}</div>
       </div>
       ${r.terms}
       <div class="step"><h2>Sign</h2>
         <label class="f" for="rName">Type your full legal name</label>
         <input class="field-input" id="rName" type="text" autocomplete="name" autocapitalize="words">
-        <button class="sign-btn" type="submit" id="rBtn">Sign · ${escapeHtml(r.total)}</button>
+        <button class="sign-btn" type="submit" id="rBtn">Sign · ${escapeHtml(r.total)}</button>${r.tax_off ? '<div style="font-size:.85rem;margin-top:6px;text-align:center;">plus sales tax if applicable</div>' : ''}
         <div class="msg" id="rMsg" role="alert"></div>
       </div>
     </form></div>`);

@@ -1,12 +1,13 @@
-// Pure rules for an equipment rental: what is picked, how many days, what it costs. No I/O.
-// Prices always come from the catalog the DATABASE returned, never from the browser.
+// Checks on what a browser sends. The rules themselves (days, bundles, totals, late fee) are in rental-rules.js, shared
+// with the public form and the dashboard. Prices always come from the catalog the DATABASE returned.
 
-export type Item = { key: string; label: string; detail: string | null; rate: number; pool: string; units: number };
-export type Line = { key: string; label: string; detail: string | null; rate: number };
+import { countsOf, pickGear, price, rentalDays } from "./rental-rules.js";
+
+export type Line = { key: string; label: string; detail: string | null; rate: number; pool: string; units: number };
+export type Item = Line & { gear: string | null; gear_detail: string | null };
 export class Bad extends Error {}
 
 const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
-const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** "2027-01-08T18:00" as a clock reading, ignoring time zones. */
 export function wall(s: unknown): number {
@@ -30,36 +31,47 @@ export function nyToUtc(local: string): string {
   return new Date(w - offset(first)).toISOString();
 }
 
-/** A rental day is 24 hours on the clock; part of a day counts as a day. (Clock time, so the November change never adds one.) */
-export function rentalDays(pickup: string, ret: string): number {
-  const h = (wall(ret) - wall(pickup)) / 36e5;
-  if (h <= 0) throw new Bad("The return has to be after the pickup.");
-  const d = Math.ceil(h / 24);
+export function daysOf(pickup: string, ret: string): number {
+  if (wall(ret) <= wall(pickup)) throw new Bad("The return has to be after the pickup.");
+  const d = rentalDays(pickup, ret);
   if (d > 60) throw new Bad("For rentals over 60 days, please email us.");
   return d;
 }
 
-/** Each thing once; a pair plus a single IS all three, at the bundle rate. */
-export function pickItems(keys: unknown, catalog: Item[]): Line[] {
-  if (!Array.isArray(keys) || !keys.length) throw new Bad("Please pick at least one item.");
-  let k = [...new Set(keys.map(String))];
-  if (k.includes("cdj_pair") && k.includes("cdj_single") && !k.includes("cdj_trio")) {
-    k = k.filter((x) => x !== "cdj_pair" && x !== "cdj_single").concat("cdj_trio");
+/** `gear` = { cdj: 3 } from the public form, or `items` = catalog keys from the dashboard. A pair plus a single IS all three. */
+export function linesOf(b: { gear?: unknown; items?: unknown }, catalog: Item[]): Line[] {
+  let counts: Record<string, number> = {};
+  if (Array.isArray(b.items)) {
+    for (const k of b.items) if (!catalog.some((c) => c.key === k)) throw new Bad("One of those items is not available to rent.");
+    counts = countsOf(catalog, b.items);
+  } else if (b.gear && typeof b.gear === "object") {
+    for (const [k, v] of Object.entries(b.gear)) if (Number(v) > 0) counts[k] = Number(v);
   }
-  for (const x of k) if (!catalog.some((c) => c.key === x)) throw new Bad("One of those items is not available to rent.");
-  return catalog.filter((c) => k.includes(c.key)).map(({ key, label, detail, rate }) => ({ key, label, detail, rate: Number(rate) }));
+  const { lines, missing } = pickGear(catalog, counts);
+  if (missing.length) {
+    const c = catalog.filter((x) => x.pool === missing[0]);
+    throw new Bad(c.length ? `We only have ${Math.max(...c.map((x) => Number(x.units)))} of the ${c[0].gear || c[0].label}.` : "One of those items is not available to rent.");
+  }
+  if (!lines.length) throw new Bad("Please pick at least one item.");
+  return lines as Line[];
 }
 
 export function amount(v: unknown, what: string): number {
   if (v == null || v === "") return 0;
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0 || n > 100000) throw new Bad(`${what} has to be a dollar amount.`);
-  return cents(n);
+  return Math.round(n * 100) / 100;
 }
 
-export function price(lines: Line[], days: number, delivery = 0, discount = 0) {
-  const perDay = cents(lines.reduce((t, l) => t + l.rate, 0));
-  const subtotal = cents(perDay * days);
-  if (discount > subtotal) throw new Bad("The discount is more than the rental.");
-  return { days, per_day: perDay, subtotal, delivery_fee: delivery, discount, total: cents(subtotal - discount + delivery), late_fee: perDay };
+export type Tax = { rate: number; delivery: boolean; exempt: boolean } | null;
+export function taxRate(v: unknown, usual: number): number {
+  if (v == null || String(v).trim() === "") return usual;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 20) throw new Bad("The sales tax rate has to be between 0 and 20 percent.");
+  return Math.round(n * 1000) / 1000;
+}
+export function total(lines: Line[], days: number, delivery = 0, discount = 0, tax: Tax = null) {
+  const p = price(lines, days, delivery, discount, tax);
+  if (discount > p.subtotal) throw new Bad("The discount is more than the rental.");
+  return p;
 }

@@ -3,7 +3,7 @@
 // Deployed --no-verify-jwt: a renter has no login. Public actions are listed in handler.ts; a renter is known only by the
 // 192-bit token in their link; staff actions check the caller here (service key, or a signed-in user with the Agreements module).
 // Every database call is a service-role-only rental_* function.
-// Secrets: RESEND_API_KEY + FROM_EMAIL (either missing = the rental still saves and the reply says the email failed), SITE_URL.
+// Secrets: RESEND_API_KEY + FROM_EMAIL (either missing = the rental still saves and the reply says the email failed). The email that gets alerts is in rental_settings.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handle } from "./handler.ts";
@@ -44,7 +44,6 @@ Deno.serve(async (req) => {
       const { data: p } = await admin.from("profiles").select("full_name, role, is_owner").eq("id", user.id).single();
       return p ? { id: user.id, name: p.full_name || "Come With", is_owner: !!p.is_owner, is_master: p.role === "master_admin" } : null;
     },
-    ownerEmail: async () => (await admin.from("profiles").select("email").eq("is_owner", true).maybeSingle()).data?.email ?? null,
     email: async (m) => {
       const key = Deno.env.get("RESEND_API_KEY"), from = Deno.env.get("FROM_EMAIL");
       if (!key || !from) throw new Error("email not configured");

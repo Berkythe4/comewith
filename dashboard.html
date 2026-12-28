@@ -1856,6 +1856,8 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
       </div>
       <div class="panel" id="panel-agreements">
         <button class="add-btn" data-rental-new>Send rental form</button>
+        <button class="add-btn" data-rental-settings>Rental settings</button>
+        <button class="add-btn" data-rental-tax>Sales tax</button>
         <button class="add-btn" data-add="agreement">+ Add agreement</button>
         <div id="agreementsBody"></div>
       </div>
@@ -2130,6 +2132,7 @@ import { parseCsv, classifyExport, buildImportPlan, TYPE_LABELS } from './assets
 import { BUZZ_W, BUZZ_ANCHOR, buzzAnchor, scScoreArtist, buzzSort } from './assets/buzz.js';
 import { mountArtGallery } from './assets/radio-art.js';
 import { eventRoster } from './assets/control-center.js';
+import { dayWord, lateDays, TAX_NOTE, taxLabel, taxOff } from './assets/rental-rules.js';
 import { GEAR_GROUPS, GEAR_PARTS, SIGNAL_IN, gearNeeds, needsFor, fillNeeds, gearSearch } from './assets/gear-needs.js';
 
 // PUBLIC values — safe to embed in frontend per the env contract.
@@ -25518,6 +25521,7 @@ async function convManageAcl() {
     }, 'Save access');
 }
 function gotoSource(kind, id) {
+  if (kind === 'rental-settings') { activateTab('agreements'); openRentalSettings(); return; }
   if (!id) return;
   if (kind === 'actor') activateTab('actors');
   else if (kind === 'venue') activateTab('venues');
@@ -27838,7 +27842,7 @@ async function loadAgreements() {
   $('agreementsBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading agreements…</div>';
   const [{ data, error }, evs] = await Promise.all([
     sb.from('agreements')
-      .select('id, agreement_type, status, event_date, subtotal, deposit_amount, total_amount, venue_name, payment_method, notes, created_at, event_id, source, customer_name, customer_email, customer_phone, delivery_address, delivery_fee, discount, equipment, rental_start, rental_return, late_fee_per_day, offer, client_signed_at, admin_signed_at, picked_up_at, returned_at, email_log, actor:actors(display_name, email), event:events(name), links:agreement_links(token, expires_at)')
+      .select('id, agreement_type, status, event_date, subtotal, deposit_amount, total_amount, venue_name, payment_method, notes, created_at, event_id, source, customer_name, customer_email, customer_phone, delivery_address, delivery_fee, discount, equipment, rental_start, rental_return, late_fee_per_day, offer, client_signed_at, admin_signed_at, picked_up_at, returned_at, paid_at, deposit_received_at, deposit_returned_at, tax_rate, tax_amount, tax_exempt, email_log, actor:actors(display_name, email), event:events(name), links:agreement_links(token, expires_at)')
       .is('deleted_at', null).order('created_at', { ascending: false }).limit(1000),
     loadCachedEvents(),
   ]);
@@ -27846,6 +27850,7 @@ async function loadAgreements() {
   agrDash.rows = data || [];
   agrDash.events = evs || [];
   renderAgreements();
+  rentalReminder();
 }
 function agrFiltered() {
   const s = agrDash, ql = s.q.toLowerCase();
@@ -27857,6 +27862,7 @@ function agrFiltered() {
 function renderAgreements() {
   const s = agrDash;
   $('agreementsBody').innerHTML = `
+    <div id="rentalRemind"></div>
     <div id="agrAgg"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0;">
       <input class="modal-input" data-agrq placeholder="Search client / venue / note…" style="max-width:220px;" value="${escapeHtml(s.q)}">
@@ -27865,7 +27871,7 @@ function renderAgreements() {
       <button class="hub-mini" data-agrclear>clear</button>
     </div>
     <div id="agrTable"></div>
-    <div class="kpi-hint" style="margin-top:8px;">Rentals: <strong>Send rental form</strong>, then Countersign, Picked up and Returned appear on the row as each step is due. Events: set status inline; <strong>Send</strong> emails the signable link. Click a row for full details.</div>`;
+    <div class="kpi-hint" style="margin-top:8px;">Rentals: customers sign on the public form, or use <strong>Send rental form</strong>. Countersign, Mark paid, Picked up and Returned appear on the row as each step is due. Events: set status inline; <strong>Send</strong> emails the signable link. Click a row for full details.</div>`;
   renderAgreementsBody();
 }
 function renderAgreementsBody() {
@@ -27937,6 +27943,8 @@ $('panel-agreements').addEventListener('click', async (e) => {
   const dl = e.target.closest('[data-agrdel]'); if (dl) { if (!confirm('Delete this agreement? A rental form that is out stops working and its gear is free again.')) return; const { error: delErr } = await sb.from('agreements').update({ deleted_at: new Date().toISOString() }).eq('id', dl.dataset.agrdel); if (delErr) { toast('Could not delete: ' + delErr.message, 'err'); return; } agrDash.rows = agrDash.rows.filter(r => r.id !== dl.dataset.agrdel); toast('Deleted', 'ok'); renderAgreementsBody(); return; }
   if (e.target.closest('[data-send-agreement]')) return; // handled by the global send handler
   if (e.target.closest('[data-rental-new]')) { openRentalForm(); return; }
+  if (e.target.closest('[data-rental-settings]')) { openRentalSettings(); return; }
+  if (e.target.closest('[data-rental-tax]')) { openRentalTax(); return; }
   const rb = e.target.closest('[data-rental-do]'); if (rb) { rentalDo(rb); return; }
   const vw = e.target.closest('[data-agrview]'); if (vw && !e.target.closest('select, button, option')) { viewAgreement(vw.dataset.agrview); }
 });
@@ -27953,38 +27961,41 @@ async function rentalFn(body) {
   throw new Error(m);
 }
 const rentalLink = (x) => (x.links && x.links[0] ? `https://comewith.org/sign.html?rental=${x.links[0].token}` : '');
-function rentalLate(x) {   // whole days past the deadline; part of a day counts, like the rental itself
-  if (!x.rental_return || !x.picked_up_at) return 0;
-  const over = (x.returned_at ? new Date(x.returned_at) : new Date()) - new Date(x.rental_return);
-  return over > 0 ? Math.ceil(over / 864e5) : 0;
-}
+const nyDate = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const rentalLate = (x) => (x.rental_return && x.picked_up_at ? lateDays(nyDate(x.rental_return), nyDate(x.returned_at || Date.now())) : 0);   // by date, like the rental itself
+const rentalNeedsFee = (x) => x.source === 'public' && !!x.offer?.quote_delivery;   // they asked for delivery: nothing to countersign until it is priced
 function rentalStage(x) {
-  const late = rentalLate(x), fee = late ? ` · ${late} day${late === 1 ? '' : 's'} late, ${money(late * Number(x.late_fee_per_day || 0))}` : '';
+  const late = rentalLate(x), fee = late ? ` · ${dayWord(late)} late, ${money(late * Number(x.late_fee_per_day || 0))}` : '';
   const expired = x.links?.[0] && new Date(x.links[0].expires_at) < new Date();
   const [s, c] = x.status === 'cancelled' ? ['cancelled', 'muted']
     : x.returned_at ? ['returned' + fee, late ? 'neg' : 'pos']
     : x.picked_up_at ? ['out with renter' + fee, late ? 'neg' : '']
     : x.admin_signed_at ? ['confirmed', 'pos']
-    : x.client_signed_at ? ['signed: countersign', 'neg']
+    : x.client_signed_at ? [rentalNeedsFee(x) ? 'signed by customer: add delivery fee' : 'signed by customer', 'neg']
     : x.status === 'sent' ? [expired ? 'link expired' : 'waiting for signature', expired ? 'neg' : '']
-    : x.source === 'request' ? ['new request', 'neg'] : ['draft', 'muted'];
+    : ['draft', 'muted'];
   const mailFail = Object.values(x.email_log || {}).some(v => v && v.ok === false);
-  return `<span class="${c}">${escapeHtml(s)}</span>${mailFail ? ' <span class="neg" title="Open the row for details">✉ failed</span>' : ''}`;
+  const paid = x.admin_signed_at && x.status !== 'cancelled' ? (x.paid_at ? ' <span class="pos">· paid</span>' : ' <span class="neg">· not paid</span>') : '';
+  const dep = x.deposit_received_at && !x.deposit_returned_at ? ' <span class="muted">· holding deposit</span>' : '';
+  return `<span class="${c}">${escapeHtml(s)}</span>${paid}${dep}${mailFail ? ' <span class="neg" title="Open the row for details">✉ failed</span>' : ''}`;
 }
 function rentalButtons(x) {
   const b = (what, label) => `<button class="row-btn" data-rental-do="${what}" data-id="${escapeHtml(x.id)}">${label}</button> `;
-  if (x.status === 'cancelled' || x.returned_at) return '';
-  if (x.picked_up_at) return b('returned', 'Returned');
-  if (x.admin_signed_at) return b('picked_up', 'Picked up');
+  const money2 = (x.admin_signed_at && !x.paid_at && x.status !== 'cancelled' && ME.isMaster ? b('paid', 'Mark paid') : '') + (x.returned_at && x.deposit_received_at && !x.deposit_returned_at ? b('deposit_returned', 'Deposit returned') : '');
+  if (x.status === 'cancelled' || x.returned_at) return money2;
+  if (x.picked_up_at) return b('returned', 'Returned') + money2;
+  if (x.admin_signed_at) return b('picked_up', 'Picked up') + money2;
+  if (x.client_signed_at && rentalNeedsFee(x)) return b('edit', 'Add delivery fee');
   if (x.client_signed_at) return ME.isMaster ? b('countersign', 'Countersign') : '<span class="muted">waiting for Keith</span> ';
   return b('edit', x.status === 'sent' ? 'Edit / resend' : 'Review & send') + (rentalLink(x) ? b('copy', 'Copy link') : '');
 }
 async function rentalDo(btn) {
   const what = btn.dataset.rentalDo, id = btn.dataset.id, x = agrDash.rows.find(r => r.id === id); if (!x) return;
   if (what === 'edit') { openRentalForm(x); return; }
+  if (what === 'paid') { openRentalPaid(x); return; }
   if (what === 'copy') { rentalCopy(rentalLink(x)); return; }
   if (what === 'cancel') {
-    if (!confirm('Cancel this rental? The gear is free again and the link stops working. The renter is not emailed.')) return;
+    if (!confirm('Cancel this rental? The gear is free again and the link stops working. The renter is not emailed.' + (x.paid_at ? ' It is marked paid: the income stays in the books until you remove it there.' : ''))) return;
     const { error } = await sb.from('agreements').update({ status: 'cancelled' }).eq('id', id);
     if (error) { toast('Failed: ' + error.message, 'err'); return; }
     closeKpi(); toast('Rental cancelled. Let the renter know.', 'ok'); loadAgreements(); return;
@@ -27993,7 +28004,7 @@ async function rentalDo(btn) {
   try {
     const r = await rentalFn({ action: what, id });
     const mail = r.customer_emailed === undefined ? '' : r.customer_emailed && r.owner_emailed ? ' Copies emailed to both of you.' : ' But an email failed: open the row and press Resend copies.';
-    toast({ countersign: 'Countersigned.', picked_up: 'Marked picked up.', returned: 'Marked returned.', resend_copy: 'Done.' }[what] + mail, r.customer_emailed === false || r.owner_emailed === false ? 'err' : 'ok');
+    toast({ countersign: 'Countersigned.', picked_up: 'Marked picked up.', returned: 'Marked returned.', deposit_returned: 'Deposit marked returned.', resend_copy: 'Done.' }[what] + mail, r.customer_emailed === false || r.owner_emailed === false ? 'err' : 'ok');
     closeKpi(); await loadAgreements();
   } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = label; }
 }
@@ -28017,36 +28028,40 @@ function viewRental(x) {
     <div class="modal-form-row"><label class="modal-label">Renter</label><div>${escapeHtml([x.customer_email || x.actor?.email, x.customer_phone].filter(Boolean).join(' · ') || '—')}</div></div>
     <div class="modal-form-row"><label class="modal-label">Items</label><div>${(x.equipment || []).map(l => `${escapeHtml(l.label || '')} · ${money(l.rate)}/day`).join('<br>') || '—'}</div></div>
     <div class="modal-form-row"><label class="modal-label">Dates</label><div>${escapeHtml(rentalWhen(x.rental_start))} → ${escapeHtml(rentalWhen(x.rental_return))}</div></div>
-    <div class="modal-form-row"><label class="modal-label">Money</label><div><strong>Total ${money(x.total_amount)}</strong> · Deposit ${money(x.deposit_amount)} · Late fee ${money(x.late_fee_per_day)}/day · Pays by ${escapeHtml(x.payment_method || '—')}</div></div>
+    <div class="modal-form-row"><label class="modal-label">Money</label><div><strong>Total ${money(x.total_amount)}</strong>${x.tax_exempt ? ' (tax-exempt)' : Number(x.tax_amount) ? ` (incl. ${money(x.tax_amount)} ${taxLabel(x.tax_rate).toLowerCase()})` : ''} · Deposit ${money(x.deposit_amount)} · Late fee ${money(x.late_fee_per_day)}/day · Pays by ${escapeHtml(x.payment_method || '—')}</div></div>
     ${x.notes ? `<div class="modal-form-row"><label class="modal-label">Message / notes</label><div style="white-space:pre-wrap;">${escapeHtml(x.notes)}</div></div>` : ''}
-    <table class="data-table"><tbody>${step('Renter signed', x.client_signed_at)}${step('Countersigned', x.admin_signed_at)}${step('Picked up', x.picked_up_at)}${step('Returned', x.returned_at)}${mails}</tbody></table>
-    <div class="modal-form-row" style="margin-top:12px;">${rentalButtons(x)}${rentalLink(x) ? `<a class="hub-mini" href="${escapeHtml(rentalLink(x))}" target="_blank" rel="noopener">${x.client_signed_at ? 'Open signed copy' : 'Open the form'}</a> ` : ''}${x.client_signed_at ? b('resend_copy', 'Resend copies') : ''}${x.status !== 'cancelled' && !x.picked_up_at ? b('cancel', 'Cancel rental', 'danger') : ''}</div>`,
+    <table class="data-table"><tbody>${step('Renter signed', x.client_signed_at)}${step('Countersigned', x.admin_signed_at)}${step('Picked up', x.picked_up_at)}${step('Returned', x.returned_at)}${step('Paid', x.paid_at)}${x.deposit_received_at ? step('Deposit received (not income)', x.deposit_received_at) + step('Deposit returned', x.deposit_returned_at) : ''}${mails}</tbody></table>
+    <div class="modal-form-row" style="margin-top:12px;">${rentalButtons(x)}${rentalLink(x) ? `<a class="hub-mini" href="${escapeHtml(rentalLink(x))}" target="_blank" rel="noopener">${x.client_signed_at ? 'Open signed copy' : 'Open the form'}</a> ` : ''}${x.client_signed_at ? b('resend_copy', 'Resend copies') : ''}${x.source === 'public' && x.client_signed_at && !x.admin_signed_at && x.status !== 'cancelled' && !rentalNeedsFee(x) ? b('edit', 'Add delivery, deposit or discount') : ''}${x.status !== 'cancelled' && !x.picked_up_at ? b('cancel', 'Cancel rental', 'danger') : ''}</div>`,
     () => closeKpi(), 'Close');
 }
-let rentalCatalog = null, rentalQuoteSeq = 0;
+let rentalCatalog = null, rentalDefaults = {}, rentalQuoteSeq = 0;
 async function openRentalForm(x = null) {
-  if (!rentalCatalog) { try { rentalCatalog = (await rentalFn({ action: 'catalog' })).items; } catch (e) { toast('Could not load the rental list: ' + e.message, 'err'); return; } }
+  try { rentalDefaults = await rentalFn({ action: 'catalog' }); rentalCatalog = rentalDefaults.items; } catch (e) { toast('Could not load the rental list: ' + e.message, 'err'); return; }
   const o = x?.offer || {}, on = new Set((x?.equipment || []).map(l => l.key));
   const ny = (iso) => { if (!iso) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)).map(q => [q.type, q.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
   const inp = (n, l, v, type = 'text', extra = '') => `<div><label class="modal-label" for="rf_${n}">${l}</label><input class="modal-input" id="rf_${n}" name="${n}" type="${type}" value="${escapeHtml(v ?? '')}" ${extra}></div>`;
   const amt = 'min="0" step="0.01" inputmode="decimal"';
-  openKpi(x ? 'Rental form: ' + (x.customer_name || x.actor?.display_name || '') : 'Send rental form', x?.status === 'sent' ? 'Sending again replaces the old link.' : 'Emails the renter a private link to sign on their phone.', `
-    ${x?.source === 'request' && x.notes ? `<div class="modal-form-row"><label class="modal-label">Their message</label><div style="white-space:pre-wrap;">${escapeHtml(x.notes)}</div></div>` : ''}
+  openKpi(x ? 'Rental form: ' + (x.customer_name || x.actor?.display_name || '') : 'Send rental form', x?.client_signed_at ? 'They approve and sign the new total before you countersign. This replaces the form they signed.' : x?.status === 'sent' ? 'Sending again replaces the old link.' : 'Emails the renter a private link to sign on their phone.', `
+    ${x?.source === 'public' && x.notes ? `<div class="modal-form-row"><label class="modal-label">Their message</label><div style="white-space:pre-wrap;">${escapeHtml(x.notes)}</div></div>` : ''}
     <div class="modal-form-row half-row">${inp('name', 'Customer', x?.customer_name || x?.actor?.display_name, 'text', 'autocomplete="off"')}${inp('email', 'Email', x?.customer_email || x?.actor?.email, 'email', 'autocomplete="off"')}</div>
     <div class="modal-form-row"><label class="modal-label">Items</label><div>${rentalCatalog.map(i => `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer;"><input type="checkbox" name="item" value="${escapeHtml(i.key)}"${on.has(i.key) ? ' checked' : ''}><span style="flex:1;">${escapeHtml(i.label)}</span><span>${money(i.rate)}</span></label>`).join('')}</div></div>
     <div class="modal-form-row half-row">${inp('pickup', 'Pickup', o.pickup_local || ny(x?.rental_start), 'datetime-local')}${inp('return', 'Return', o.return_local || ny(x?.rental_return), 'datetime-local')}</div>
     <div class="modal-form-row half-row">${inp('delivery_fee', 'Delivery fee $', Number(x?.delivery_fee) || '', 'number', amt)}${inp('delivery_address', 'Delivery address', x?.delivery_address)}</div>
     <div class="modal-form-row half-row">${inp('deposit', 'Deposit $', Number(x?.deposit_amount) || '', 'number', amt)}${inp('discount', 'Discount $ (optional)', Number(x?.discount) || '', 'number', amt)}</div>
+    ${rentalDefaults.tax ? `<div class="modal-form-row">${inp('tax_rate', 'Sales tax rate %', x?.tax_rate ?? rentalDefaults.tax.rate, 'number', 'min="0" max="20" step="0.001" inputmode="decimal"')}<div class="kpi-hint">Change it for a delivery outside NYC. Tax-exempt customers are not charged (Sales tax → Tax-exempt customers).</div></div>` : ''}
     <div class="modal-form-row">${inp('note', 'Note on the agreement (optional, the renter sees it)', o.note)}</div>
     <div class="modal-form-row" id="rentalQuote" aria-live="polite"></div>`,
     () => rentalSend(x?.id || null), 'Send rental form');
   $('rentalQuote').dataset.id = x?.id || '';
+  for (const [n, time] of [['pickup', rentalDefaults.pickup_time], ['return', rentalDefaults.return_time]]) {   // picking a date fills in the usual time
+    $('rf_' + n).addEventListener('focus', (e) => { if (!e.target.value && time) e.target.value = nyDate(Date.now() + (n === 'return' ? 1728e5 : 864e5)) + 'T' + time; });
+  }
   rentalQuote();
 }
 function rentalFormBody() {
   const box = $('kpiModalBody'), v = (n) => box.querySelector(`[name="${n}"]`)?.value.trim() || '';
   return { id: $('rentalQuote').dataset.id || null, items: [...box.querySelectorAll('[name="item"]:checked')].map(c => c.value), name: v('name'), email: v('email'), pickup: v('pickup'), return: v('return'),
-    delivery_fee: v('delivery_fee'), delivery_address: v('delivery_address'), deposit: v('deposit'), discount: v('discount'), note: v('note') };
+    delivery_fee: v('delivery_fee'), delivery_address: v('delivery_address'), deposit: v('deposit'), discount: v('discount'), tax_rate: v('tax_rate'), note: v('note') };
 }
 async function rentalQuote() {
   const el = $('rentalQuote'); if (!el) return;
@@ -28055,7 +28070,7 @@ async function rentalQuote() {
   let html;
   try {
     const q = await rentalFn({ ...b, action: 'quote' }), m = q.money;
-    html = `<strong>${m.days} day${m.days === 1 ? '' : 's'} × ${money(m.per_day)} = ${money(m.subtotal)}</strong>${m.discount ? ` − ${money(m.discount)}` : ''}${m.delivery_fee ? ` + ${money(m.delivery_fee)} delivery` : ''} → <strong>Total ${money(m.total)}</strong>${q.deposit ? ` · deposit ${money(q.deposit)}` : ''}<br><span class="muted">Late fee ${money(m.late_fee)} per day</span>`
+    html = `<strong>${dayWord(m.days)} × ${money(m.per_day)} = ${money(m.subtotal)}</strong>${m.discount ? ` − ${money(m.discount)}` : ''}${m.delivery_fee ? ` + ${money(m.delivery_fee)} delivery` : ''}${m.tax_exempt ? ' · tax-exempt' : m.tax_rate != null ? ` + ${money(m.tax)} ${taxLabel(m.tax_rate).toLowerCase()}` : ''} → <strong>Total ${money(m.total)}</strong>${taxOff(m) ? ` <span class="muted">${TAX_NOTE}</span>` : ''}${q.deposit ? ` · deposit ${money(q.deposit)}` : ''}<br><span class="muted">Late fee ${money(m.late_fee)} per day</span>`
       + q.conflicts.map(c => `<div class="neg">Already booked: ${escapeHtml(c.label)}. ${c.free} of ${c.have} free${c.with.length ? ' (' + escapeHtml(c.with.join(', ')) + ')' : ''}.</div>`).join('');
   } catch (e) { html = `<span class="neg">${escapeHtml(e.message)}</span>`; }
   if (seq === rentalQuoteSeq && $('rentalQuote')) $('rentalQuote').innerHTML = html;
@@ -28073,7 +28088,119 @@ async function rentalSend(id) {
     <div class="modal-form-row"><button type="button" class="add-btn" data-rental-copy="${escapeHtml(r.link)}">Copy link</button></div>
     <div class="kpi-hint">The gear is held until ${escapeHtml(rentalWhen(r.expires_at))}. You get an email when they sign.</div>`, () => closeKpi(), 'Done'), 0);   // after the modal has put its own button back
 }
+// Paid: one income row for the agreement total, a receipt to the renter. A deposit is only stamped; it is not income.
+function openRentalPaid(x) {
+  const opt = (list, on) => list.map(([v, l]) => `<option value="${v}"${v === on ? ' selected' : ''}>${l}</option>`).join('');
+  openKpi('Mark paid: ' + (x.customer_name || ''), 'Records the income and emails the renter a receipt.', `
+    <div class="modal-form-row"><label class="modal-label">Amount</label><div><strong>${money(x.total_amount)}</strong> <span class="muted">${Number(x.tax_amount) ? `${money(x.total_amount - x.tax_amount)} is recorded as Equipment rental income, ${money(x.tax_amount)} as sales tax held for the state` : 'the agreement total, recorded as Equipment rental'}</span></div></div>
+    <div class="modal-form-row half-row"><div><label class="modal-label" for="rp_date">Paid on</label><input class="modal-input" id="rp_date" type="date" value="${nyDate(Date.now())}"></div>
+      <div><label class="modal-label" for="rp_method">Paid by</label><select class="modal-select" id="rp_method">${opt([['Venmo', 'Venmo'], ['Zelle', 'Zelle'], ['Cash', 'Cash']], x.payment_method)}</select></div></div>
+    <div class="modal-form-row"><label class="modal-label" for="rp_src">Where the money landed</label><select class="modal-select" id="rp_src">${opt([['', 'Pick one'], ['bank', 'Come With bank'], ['personal', 'Your personal account'], ['paypal', 'PayPal'], ['other', 'Cash on hand / other']], '')}</select></div>
+    ${Number(x.deposit_amount) > 0 ? `<div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="rp_dep"> I also received the ${money(x.deposit_amount)} deposit (kept separate, not income)</label></div>` : ''}`,
+    async () => {
+      const btn = $('kpiModalSubmit'); btn.disabled = true;
+      try {
+        const r = await rentalFn({ action: 'paid', id: x.id, date: $('rp_date').value, method: $('rp_method').value, cash_source: $('rp_src').value, deposit: !!$('rp_dep')?.checked });
+        closeKpi(); toast(!r.did ? 'It was already marked paid.' : r.receipt_emailed ? 'Income recorded. Receipt emailed.' : 'Income recorded, but the receipt email failed.', r.did && !r.receipt_emailed ? 'err' : 'ok'); loadAgreements();
+      } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
+    }, 'Mark paid');
+}
+// Rental settings: read live by the public form, so a save shows up there straight away. Signed agreements keep their own copy.
+const RENTAL_CERT_WARNING = 'Sales tax is on, but there is no Certificate of Authority number. New York requires the certificate before you collect tax.';
+async function loadRentalSettings() {
+  const { data, error } = await sb.from('rental_settings').select('methods, alert_email, pickup_time, return_time, pickup_location, tax_on, tax_rate, tax_certificate, tax_delivery').single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+async function rentalReminder() {
+  let s; try { s = await loadRentalSettings(); } catch (_) { return; }
+  const blank = (s?.methods || []).filter(m => m.on && !m.details.trim()).map(m => m.key), el = $('rentalRemind');
+  const noCert = s?.tax_on && !(s.tax_certificate || '').trim();
+  if (el) el.innerHTML = (noCert ? `<div class="panel-state err" style="margin:12px 0;padding:10px 12px;text-align:left;">${RENTAL_CERT_WARNING} <button class="hub-mini" data-rental-settings>Open settings</button></div>` : '') + (blank.length ? `<div class="panel-state" style="margin:12px 0;padding:10px 12px;text-align:left;"><strong>${escapeHtml(blank.join(', '))}</strong> ${blank.length === 1 ? 'has' : 'have'} no payment details, so renters see “Berky will send payment details”. <button class="hub-mini" data-rental-settings>Add them</button></div>` : '');
+}
+async function openRentalSettings() {
+  let s; try { s = await loadRentalSettings(); } catch (e) { toast('Could not load the rental settings: ' + e.message, 'err'); return; }
+  const off = ME.isMaster ? '' : ' disabled', ph = { Venmo: '@handle', Zelle: 'email or phone', Cash: 'e.g. exact cash at pickup' };
+  const f = (id, l, v, type, hint) => `<div><label class="modal-label" for="${id}">${l}</label><input class="modal-input" id="${id}" type="${type}" value="${escapeHtml(v ?? '')}"${off}>${hint ? `<div class="kpi-hint">${hint}</div>` : ''}</div>`;
+  openKpi('Rental settings', ME.isMaster ? 'Saved changes are live on the rental form right away. Signed agreements never change.' : 'Only Keith or Martin can change these.', `
+    ${s.methods.map(m => `<div class="modal-form-row" data-method="${escapeHtml(m.key)}">
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" data-f="on"${m.on ? ' checked' : ''}${off}><strong>${escapeHtml(m.key)}</strong> <span class="muted">offer this on the form</span></label>
+      <div class="half-row" style="margin-top:6px;"><div><label class="modal-label">Details</label><input class="modal-input" data-f="details" aria-label="${escapeHtml(m.key)} details" placeholder="${ph[m.key] || ''}" maxlength="200" value="${escapeHtml(m.details)}"${off}></div>
+      <div><label class="modal-label">Note (optional)</label><input class="modal-input" data-f="note" aria-label="${escapeHtml(m.key)} note" maxlength="300" value="${escapeHtml(m.note)}"${off}></div></div></div>`).join('')}
+    <div class="kpi-hint">Renters see details only after they sign. Until then the form shows just the names.</div>
+    <div class="modal-form-row" style="margin-top:12px;">${f('rs_alert', 'Send rental alerts to', s.alert_email, 'email', 'Blank = the site owner’s email.')}</div>
+    <div class="modal-form-row half-row">${f('rs_pt', 'Usual pickup time', String(s.pickup_time).slice(0, 5), 'time')}${f('rs_rt', 'Usual return time', String(s.return_time).slice(0, 5), 'time')}</div>
+    <div class="modal-form-row">${f('rs_loc', 'Pickup location', s.pickup_location, 'text', 'Shown to everyone on the public form.')}</div>
+    <div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" id="rs_tax"${s.tax_on ? ' checked' : ''}${off}><strong>Charge sales tax</strong> <span class="muted">off = totals say “${TAX_NOTE}”</span></label></div>
+    <div class="modal-form-row half-row"><div><label class="modal-label" for="rs_rate">Tax rate %</label><input class="modal-input" id="rs_rate" type="number" min="0" max="20" step="0.001" inputmode="decimal" value="${Number(s.tax_rate)}"${off}></div>${f('rs_cert', 'Certificate of Authority number', s.tax_certificate, 'text')}</div>
+    <div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" id="rs_taxdel"${s.tax_delivery ? ' checked' : ''}${off}> Delivery fees are taxable</label></div>
+    <div class="neg" id="rs_warn" role="status"></div>`,
+    ME.isMaster ? async () => {
+      const methods = [...$('kpiModalBody').querySelectorAll('[data-method]')].map(r => ({ key: r.dataset.method, on: r.querySelector('[data-f=on]').checked, details: r.querySelector('[data-f=details]').value.trim(), note: r.querySelector('[data-f=note]').value.trim() }));
+      const loc = $('rs_loc').value.trim();
+      if (!methods.some(m => m.on)) { toast('Keep at least one way to pay switched on.', 'err'); return; }
+      if (!loc || !$('rs_pt').value || !$('rs_rt').value) { toast('Add the usual times and the pickup location.', 'err'); return; }
+      const rate = $('rs_rate').value === '' ? NaN : Number($('rs_rate').value);
+      if (!(rate >= 0 && rate <= 20)) { toast('The tax rate has to be between 0 and 20.', 'err'); return; }
+      const { data, error } = await sb.from('rental_settings').update({ tax_on: $('rs_tax').checked, tax_rate: rate, tax_certificate: $('rs_cert').value.trim() || null, tax_delivery: $('rs_taxdel').checked, methods, alert_email: $('rs_alert').value.trim() || null, pickup_time: $('rs_pt').value, return_time: $('rs_rt').value, pickup_location: loc }).eq('id', true).select('id');
+      if (error || !data?.length) { toast('Not saved: ' + (error ? (/alert_email/.test(error.message) ? 'check the alert email.' : error.message) : 'only Keith or Martin can change these.'), 'err'); return; }
+      closeKpi(); toast('Rental settings saved', 'ok'); rentalReminder();
+    } : () => closeKpi(), ME.isMaster ? 'Save settings' : 'Close');
+  const warn = () => { $('rs_warn').textContent = $('rs_tax').checked && !$('rs_cert').value.trim() ? RENTAL_CERT_WARNING : ''; };
+  $('rs_tax').addEventListener('change', warn); $('rs_cert').addEventListener('input', warn); warn();
+}
+// Sales tax: what was collected, by the date it was paid, for filing. It never touches income. Below it, who is exempt.
+async function openRentalTax() {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth(), iso = (a, b, c) => new Date(Date.UTC(a, b, c)).toISOString().slice(0, 10);
+  const qs = m === 11 ? 11 : m < 2 ? -1 : m - ((m - 2) % 3);     // New York sales tax quarters start in March, June, September and December
+  openKpi('Sales tax', 'Collected on rentals, kept apart from income.', `
+    <div class="modal-form-row half-row"><div><label class="modal-label" for="rt_from">From</label><input class="modal-input" id="rt_from" type="date" value="${iso(y, qs, 1)}"></div><div><label class="modal-label" for="rt_to">To</label><input class="modal-input" id="rt_to" type="date" value="${iso(y, qs + 3, 0)}"></div></div>
+    <div class="modal-form-row" id="rt_out" aria-live="polite"></div>
+    ${ME.isMaster ? `<div class="modal-form-row"><label class="modal-label">Tax-exempt customers</label><div id="rt_ex"></div></div>
+    <div class="modal-form-row half-row"><div><label class="modal-label" for="rx_name">Name</label><input class="modal-input" id="rx_name" autocomplete="off"></div><div><label class="modal-label" for="rx_email">Email they rent with</label><input class="modal-input" id="rx_email" type="email" autocomplete="off"></div></div>
+    <div class="modal-form-row"><label class="modal-label" for="rx_file">Exemption certificate (PDF or photo, up to 5 MB)</label><input class="modal-input" id="rx_file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+    <div class="modal-form-row"><button type="button" class="add-btn" id="rx_add">Mark tax-exempt</button></div>` : ''}`, () => closeKpi(), 'Close');
+  $('rt_from').addEventListener('change', rentalTaxTotals); $('rt_to').addEventListener('change', rentalTaxTotals);
+  $('rx_add')?.addEventListener('click', rentalExemptAdd);
+  rentalTaxTotals(); if (ME.isMaster) rentalExemptList();
+}
+async function rentalTaxTotals() {
+  const from = $('rt_from').value, to = $('rt_to').value, out = $('rt_out');
+  if (!from || !to || from > to) { out.innerHTML = '<span class="neg">Pick a start date before the end date.</span>'; return; }
+  const { data: rows, error } = await sbAll(() => sb.from('rental_tax_log').select('agreement_id, sales, taxable, tax_rate, tax, exempt').gte('paid_on', from).lte('paid_on', to), 'agreement_id');
+  if (error) { out.innerHTML = `<span class="neg">Could not load: ${escapeHtml(error.message || '')}</span>`; return; }
+  if (!$('rt_out')) return;
+  const sum = (k, r = rows) => r.reduce((t, x) => t + Math.round(Number(x[k]) * 100), 0) / 100, by = [...new Set(rows.filter(r => r.tax_rate != null).map(r => Number(r.tax_rate)))].sort((a, b) => a - b);
+  out.innerHTML = `<table class="data-table"><tbody>
+    <tr><td><strong>Tax collected</strong></td><td class="num"><strong id="rt_total">${money(sum('tax'))}</strong></td></tr>
+    ${by.map(p => { const r = rows.filter(x => x.tax_rate != null && Number(x.tax_rate) === p); return `<tr><td class="muted">at ${p}% on ${money(sum('taxable', r))}</td><td class="num">${money(sum('tax', r))}</td></tr>`; }).join('')}
+    <tr><td>Rental sales before tax (${rows.length} paid)</td><td class="num">${money(sum('sales'))}</td></tr><tr><td>Taxable sales</td><td class="num">${money(sum('taxable'))}</td></tr>
+    <tr><td>Sales to tax-exempt customers</td><td class="num">${money(sum('sales', rows.filter(r => r.exempt)))}</td></tr></tbody></table><div class="kpi-hint">By the date you were paid. Deposits are never included.</div>`;
+}
+async function rentalExemptList() {
+  const { data, error } = await sb.from('rental_tax_exemptions').select('id, name, email, certificate_path').is('ended_at', null).order('name');
+  const el = $('rt_ex'); if (!el) return;
+  el.innerHTML = error ? `<span class="neg">${escapeHtml(error.message)}</span>` : (data || []).map(r => `<div style="display:flex;gap:8px;align-items:center;padding:4px 0;"><span style="flex:1;">${escapeHtml(r.name)} <span class="muted">${escapeHtml(r.email)}</span></span><button type="button" class="hub-mini" data-exempt-view="${escapeHtml(r.certificate_path)}">Certificate</button><button type="button" class="hub-mini danger" data-exempt-end="${escapeHtml(r.id)}">Remove</button></div>`).join('') || '<span class="muted">Nobody yet.</span>';
+}
+async function rentalExemptAdd() {
+  const name = $('rx_name').value.trim(), email = $('rx_email').value.trim().toLowerCase(), file = $('rx_file').files[0], btn = $('rx_add');
+  if (!name || !/^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(email)) { toast('Add their name and a valid email.', 'err'); return; }
+  if (!file) { toast('Attach their exemption certificate.', 'err'); return; }
+  if (file.size > 5242880) { toast('That file is over 5 MB.', 'err'); return; }
+  btn.disabled = true;
+  try {
+    const path = `tax-exempt/${crypto.randomUUID()}-${(file.name || 'certificate').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60)}`;
+    const up = await sb.storage.from('receipts').upload(path, file, { contentType: file.type, upsert: false });
+    if (up.error) throw up.error;
+    const { error } = await sb.from('rental_tax_exemptions').insert({ name, email, certificate_path: path });
+    if (error) { await sb.storage.from('receipts').remove([path]); throw new Error(/duplicate|unique/.test(error.message) ? 'That email is already marked tax-exempt.' : error.message); }
+    $('rx_name').value = $('rx_email').value = $('rx_file').value = ''; toast('Marked tax-exempt. New rentals for them have no tax.', 'ok'); rentalExemptList();
+  } catch (e) { toast('Not saved: ' + e.message, 'err'); }
+  btn.disabled = false;
+}
 $('kpiModalBody').addEventListener('click', (e) => {
+  const xv = e.target.closest('[data-exempt-view]'); if (xv) { sb.storage.from('receipts').createSignedUrl(xv.dataset.exemptView, 3600).then(({ data, error }) => error || !data ? toast('Could not open the certificate.', 'err') : window.open(data.signedUrl, '_blank', 'noopener')); return; }
+  const xe = e.target.closest('[data-exempt-end]'); if (xe) { if (confirm('Charge this customer sales tax again? The certificate stays on file.')) sb.from('rental_tax_exemptions').update({ ended_at: new Date().toISOString() }).eq('id', xe.dataset.exemptEnd).then(({ error }) => { toast(error ? 'Failed: ' + error.message : 'Removed', error ? 'err' : 'ok'); rentalExemptList(); }); return; }
   const c = e.target.closest('[data-rental-copy]'); if (c) { rentalCopy(c.dataset.rentalCopy); return; }
   const d = e.target.closest('[data-rental-do]'); if (d) rentalDo(d);
 });
