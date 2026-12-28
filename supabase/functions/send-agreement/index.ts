@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
     const { data: agreement, error: agErr } = await admin
       .from("agreements")
       .select(
-        "id, agreement_type, status, event_date, total_amount, venue_name, client:clients(full_name, email)",
+        "id, agreement_type, status, event_date, total_amount, venue_name, client:actors(full_name:display_name, email)",
       )
       .eq("id", agreement_id)
       .single();

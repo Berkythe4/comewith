@@ -957,6 +957,8 @@ table.money-grid td.num .m-num { width: 88px; }
   100% { background-color: transparent; }
 }
 .data-table .muted { color: var(--mid); font-style: italic; }
+#agrTable .neg, #kpiModalBody .neg { color: var(--red-dk); font-weight: 600; }
+#agrTable .pos, #kpiModalBody .pos { color: var(--green); font-weight: 600; }
 .data-table .truncate {
   max-width: 280px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap;
@@ -1853,6 +1855,7 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
         <div id="inquiriesBody"></div>
       </div>
       <div class="panel" id="panel-agreements">
+        <button class="add-btn" data-rental-new>Send rental form</button>
         <button class="add-btn" data-add="agreement">+ Add agreement</button>
         <div id="agreementsBody"></div>
       </div>
@@ -6077,7 +6080,7 @@ const FORM_DEFS = {
     sub: 'Drafts a row in public.agreements (status=draft)',
     table: 'agreements',
     fields: [
-      { name: 'agreement_type', type: 'select-static', label: 'Type', required: true, options: ['events', 'rental'], half: 'left' },
+      { name: 'agreement_type', type: 'select-static', label: 'Type', required: true, options: ['events'], half: 'left' },   // rentals: "Send rental form" (313)
       { name: 'event_date',     type: 'date',         label: 'Event date',                                          half: 'right' },
       { name: 'actor_id',       type: 'select-clients', label: 'Client', required: true },
       { name: 'event_id',       type: 'select-events', label: 'Event (signed copy auto-files into its Files tab)' },
@@ -25520,6 +25523,7 @@ function gotoSource(kind, id) {
   else if (kind === 'venue') activateTab('venues');
   else if (kind === 'event_people' || kind === 'event') { activateTab('events'); setTimeout(() => openEventHub(id), 160); }
   else if (kind === 'conversation') { activateTab('conversations'); setTimeout(() => openThread(id), 160); }
+  else if (kind === 'rental') { activateTab('agreements'); openRentalFromLink(id); }
 }
 $('panel-conversations').addEventListener('input', (e) => { const q = e.target.closest('[data-convq]'); if (q) { convState.q = q.value; renderConvList(); } });
 $('panel-conversations').addEventListener('change', (e) => {
@@ -27834,7 +27838,7 @@ async function loadAgreements() {
   $('agreementsBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading agreements…</div>';
   const [{ data, error }, evs] = await Promise.all([
     sb.from('agreements')
-      .select('id, agreement_type, status, event_date, subtotal, deposit_amount, total_amount, venue_name, payment_method, notes, created_at, event_id, actor:actors(display_name, email), event:events(name)')
+      .select('id, agreement_type, status, event_date, subtotal, deposit_amount, total_amount, venue_name, payment_method, notes, created_at, event_id, source, customer_name, customer_email, customer_phone, delivery_address, delivery_fee, discount, equipment, rental_start, rental_return, late_fee_per_day, offer, client_signed_at, admin_signed_at, picked_up_at, returned_at, email_log, actor:actors(display_name, email), event:events(name), links:agreement_links(token, expires_at)')
       .is('deleted_at', null).order('created_at', { ascending: false }).limit(1000),
     loadCachedEvents(),
   ]);
@@ -27848,7 +27852,7 @@ function agrFiltered() {
   return s.rows.filter(x =>
     (!s.status || (x.status || '') === s.status) &&
     (!s.type || (x.agreement_type || '') === s.type) &&
-    (!ql || [x.actor?.display_name, x.venue_name, x.notes].join(' ').toLowerCase().includes(ql)));
+    (!ql || [x.customer_name, x.customer_email, x.actor?.display_name, x.venue_name, x.notes].join(' ').toLowerCase().includes(ql)));
 }
 function renderAgreements() {
   const s = agrDash;
@@ -27861,7 +27865,7 @@ function renderAgreements() {
       <button class="hub-mini" data-agrclear>clear</button>
     </div>
     <div id="agrTable"></div>
-    <div class="kpi-hint" style="margin-top:8px;">Contracts (events / rentals). Set status inline; <strong>Send</strong> emails the signable link (needs the client's email). Click a row for full details.</div>`;
+    <div class="kpi-hint" style="margin-top:8px;">Rentals: <strong>Send rental form</strong>, then Countersign, Picked up and Returned appear on the row as each step is due. Events: set status inline; <strong>Send</strong> emails the signable link. Click a row for full details.</div>`;
   renderAgreementsBody();
 }
 function renderAgreementsBody() {
@@ -27877,13 +27881,13 @@ function renderAgreementsBody() {
   const sendable = (x) => (x.status === 'draft' || x.status === 'sent') && x.actor?.email;
   const rows = list.map(x => `<tr data-agrview="${escapeHtml(x.id)}" style="cursor:pointer;">
     <td>${escapeHtml(fmtDate(x.created_at))}</td>
-    <td>${escapeHtml(x.actor?.display_name || '—')}</td>
+    <td>${escapeHtml(x.customer_name || x.actor?.display_name || '—')}</td>
     <td><span class="role-chip" style="cursor:default;">${escapeHtml(x.agreement_type || '')}</span></td>
     <td>${evSel(x)}</td>
     <td>${escapeHtml(fmtDate(x.event_date)) || muted}</td>
     <td class="num">${money(x.total_amount)}</td>
-    <td>${statSel(x)}</td>
-    <td>${sendable(x) ? `<button class="row-btn" data-send-agreement="${escapeHtml(x.id)}">${x.status === 'sent' ? 'Resend' : 'Send'}</button>` : (x.status === 'draft' ? '<span class="muted">no email</span>' : '')}
+    <td>${x.agreement_type === 'rental' ? rentalStage(x) : statSel(x)}</td>
+    <td>${x.agreement_type === 'rental' ? rentalButtons(x) : sendable(x) ? `<button class="row-btn" data-send-agreement="${escapeHtml(x.id)}">${x.status === 'sent' ? 'Resend' : 'Send'}</button>` : (x.status === 'draft' ? '<span class="muted">no email</span>' : '')}
       <button class="hub-mini danger" data-agrdel="${escapeHtml(x.id)}">✕</button></td>
   </tr>`).join('') || `<tr><td colspan="8" class="muted" style="padding:14px;">No agreements yet — use “+ Add agreement”.</td></tr>`;
   $('agrTable').innerHTML = `<table class="data-table"><thead><tr><th>Created</th><th>Client</th><th>Type</th><th>Event</th><th>Event date</th><th class="num">Total</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -27912,6 +27916,7 @@ async function fileAgreementToEvent(id) {
 }
 function viewAgreement(id) {
   const x = agrDash.rows.find(r => r.id === id); if (!x) return;
+  if (x.agreement_type === 'rental') { viewRental(x); return; }
   openKpi('Agreement — ' + (x.actor?.display_name || ''), `${escapeHtml(x.agreement_type || '')} · ${escapeHtml(x.status)}`, `
     <div class="modal-form-row"><label class="modal-label">Linked event</label><div>${x.event?.name ? escapeHtml(x.event.name) + (['signed', 'completed'].includes(x.status) ? ' · <span class="muted">signed copy auto-files into its Files → Contract bucket</span>' : '') : '<span class="muted">none — link one in the Event column to auto-file the signed copy</span>'}</div></div>
     <div class="modal-form-row half-row"><div><label class="modal-label">Event date</label><div>${escapeHtml(fmtDate(x.event_date) || '—')}</div></div><div><label class="modal-label">Venue</label><div>${escapeHtml(x.venue_name || '—')}</div></div></div>
@@ -27929,9 +27934,148 @@ $('panel-agreements').addEventListener('change', (e) => {
 });
 $('panel-agreements').addEventListener('click', async (e) => {
   if (e.target.closest('[data-agrclear]')) { agrDash.q = agrDash.status = agrDash.type = ''; renderAgreements(); return; }
-  const dl = e.target.closest('[data-agrdel]'); if (dl) { if (!confirm('Delete this agreement?')) return; await sb.from('agreements').update({ deleted_at: new Date().toISOString() }).eq('id', dl.dataset.agrdel); agrDash.rows = agrDash.rows.filter(r => r.id !== dl.dataset.agrdel); toast('Deleted', 'ok'); renderAgreementsBody(); return; }
+  const dl = e.target.closest('[data-agrdel]'); if (dl) { if (!confirm('Delete this agreement? A rental form that is out stops working and its gear is free again.')) return; const { error: delErr } = await sb.from('agreements').update({ deleted_at: new Date().toISOString() }).eq('id', dl.dataset.agrdel); if (delErr) { toast('Could not delete: ' + delErr.message, 'err'); return; } agrDash.rows = agrDash.rows.filter(r => r.id !== dl.dataset.agrdel); toast('Deleted', 'ok'); renderAgreementsBody(); return; }
   if (e.target.closest('[data-send-agreement]')) return; // handled by the global send handler
+  if (e.target.closest('[data-rental-new]')) { openRentalForm(); return; }
+  const rb = e.target.closest('[data-rental-do]'); if (rb) { rentalDo(rb); return; }
   const vw = e.target.closest('[data-agrview]'); if (vw && !e.target.closest('select, button, option')) { viewAgreement(vw.dataset.agrview); }
+});
+
+// ------------------------------------------------------------
+// RENTALS (313). Every step goes through the `rental` edge function: it prices from the inventory, checks for
+// double-booking, sends the emails and stamps the signatures. Nothing here writes a rental row except cancel / delete.
+// ------------------------------------------------------------
+async function rentalFn(body) {
+  const { data, error } = await sb.functions.invoke('rental', { body });
+  if (!error) return data;
+  let m = error.message;
+  try { m = (await error.context.json()).error || m; } catch (_) { /* keep the generic message */ }
+  throw new Error(m);
+}
+const rentalLink = (x) => (x.links && x.links[0] ? `https://comewith.org/sign.html?rental=${x.links[0].token}` : '');
+function rentalLate(x) {   // whole days past the deadline; part of a day counts, like the rental itself
+  if (!x.rental_return || !x.picked_up_at) return 0;
+  const over = (x.returned_at ? new Date(x.returned_at) : new Date()) - new Date(x.rental_return);
+  return over > 0 ? Math.ceil(over / 864e5) : 0;
+}
+function rentalStage(x) {
+  const late = rentalLate(x), fee = late ? ` · ${late} day${late === 1 ? '' : 's'} late, ${money(late * Number(x.late_fee_per_day || 0))}` : '';
+  const expired = x.links?.[0] && new Date(x.links[0].expires_at) < new Date();
+  const [s, c] = x.status === 'cancelled' ? ['cancelled', 'muted']
+    : x.returned_at ? ['returned' + fee, late ? 'neg' : 'pos']
+    : x.picked_up_at ? ['out with renter' + fee, late ? 'neg' : '']
+    : x.admin_signed_at ? ['confirmed', 'pos']
+    : x.client_signed_at ? ['signed: countersign', 'neg']
+    : x.status === 'sent' ? [expired ? 'link expired' : 'waiting for signature', expired ? 'neg' : '']
+    : x.source === 'request' ? ['new request', 'neg'] : ['draft', 'muted'];
+  const mailFail = Object.values(x.email_log || {}).some(v => v && v.ok === false);
+  return `<span class="${c}">${escapeHtml(s)}</span>${mailFail ? ' <span class="neg" title="Open the row for details">✉ failed</span>' : ''}`;
+}
+function rentalButtons(x) {
+  const b = (what, label) => `<button class="row-btn" data-rental-do="${what}" data-id="${escapeHtml(x.id)}">${label}</button> `;
+  if (x.status === 'cancelled' || x.returned_at) return '';
+  if (x.picked_up_at) return b('returned', 'Returned');
+  if (x.admin_signed_at) return b('picked_up', 'Picked up');
+  if (x.client_signed_at) return ME.isMaster ? b('countersign', 'Countersign') : '<span class="muted">waiting for Keith</span> ';
+  return b('edit', x.status === 'sent' ? 'Edit / resend' : 'Review & send') + (rentalLink(x) ? b('copy', 'Copy link') : '');
+}
+async function rentalDo(btn) {
+  const what = btn.dataset.rentalDo, id = btn.dataset.id, x = agrDash.rows.find(r => r.id === id); if (!x) return;
+  if (what === 'edit') { openRentalForm(x); return; }
+  if (what === 'copy') { rentalCopy(rentalLink(x)); return; }
+  if (what === 'cancel') {
+    if (!confirm('Cancel this rental? The gear is free again and the link stops working. The renter is not emailed.')) return;
+    const { error } = await sb.from('agreements').update({ status: 'cancelled' }).eq('id', id);
+    if (error) { toast('Failed: ' + error.message, 'err'); return; }
+    closeKpi(); toast('Rental cancelled. Let the renter know.', 'ok'); loadAgreements(); return;
+  }
+  const label = btn.textContent; btn.disabled = true; btn.textContent = '…';
+  try {
+    const r = await rentalFn({ action: what, id });
+    const mail = r.customer_emailed === undefined ? '' : r.customer_emailed && r.owner_emailed ? ' Copies emailed to both of you.' : ' But an email failed: open the row and press Resend copies.';
+    toast({ countersign: 'Countersigned.', picked_up: 'Marked picked up.', returned: 'Marked returned.', resend_copy: 'Done.' }[what] + mail, r.customer_emailed === false || r.owner_emailed === false ? 'err' : 'ok');
+    closeKpi(); await loadAgreements();
+  } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = label; }
+}
+async function rentalCopy(url) {
+  try { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); }
+  catch (_) { prompt('Copy this link:', url); }
+}
+async function openRentalFromLink(id) {
+  await loadAgreements();
+  const x = agrDash.rows.find(r => r.id === id);
+  if (!x) { toast('That rental was deleted or is not visible to you.', 'err'); return; }
+  if (x.client_signed_at || x.status === 'cancelled') viewRental(x); else openRentalForm(x);
+}
+const rentalWhen = (iso) => iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+function viewRental(x) {
+  const step = (l, v) => `<tr><td>${l}</td><td>${v ? escapeHtml(rentalWhen(v)) : '<span class="muted">not yet</span>'}</td></tr>`;
+  const mails = Object.entries(x.email_log || {}).map(([k, v]) => `<tr><td>✉ ${escapeHtml(k.replaceAll('_', ' '))}</td><td>${v.ok ? 'sent ' + escapeHtml(rentalWhen(v.at)) : `<span class="neg">failed: ${escapeHtml(v.error || '')}</span>`}</td></tr>`).join('');
+  const b = (w, l, c = '') => `<button type="button" class="hub-mini ${c}" data-rental-do="${w}" data-id="${escapeHtml(x.id)}">${l}</button> `;
+  openKpi('Rental: ' + (x.customer_name || x.actor?.display_name || ''), '', `
+    <div class="modal-form-row">${rentalStage(x)}</div>
+    <div class="modal-form-row"><label class="modal-label">Renter</label><div>${escapeHtml([x.customer_email || x.actor?.email, x.customer_phone].filter(Boolean).join(' · ') || '—')}</div></div>
+    <div class="modal-form-row"><label class="modal-label">Items</label><div>${(x.equipment || []).map(l => `${escapeHtml(l.label || '')} · ${money(l.rate)}/day`).join('<br>') || '—'}</div></div>
+    <div class="modal-form-row"><label class="modal-label">Dates</label><div>${escapeHtml(rentalWhen(x.rental_start))} → ${escapeHtml(rentalWhen(x.rental_return))}</div></div>
+    <div class="modal-form-row"><label class="modal-label">Money</label><div><strong>Total ${money(x.total_amount)}</strong> · Deposit ${money(x.deposit_amount)} · Late fee ${money(x.late_fee_per_day)}/day · Pays by ${escapeHtml(x.payment_method || '—')}</div></div>
+    ${x.notes ? `<div class="modal-form-row"><label class="modal-label">Message / notes</label><div style="white-space:pre-wrap;">${escapeHtml(x.notes)}</div></div>` : ''}
+    <table class="data-table"><tbody>${step('Renter signed', x.client_signed_at)}${step('Countersigned', x.admin_signed_at)}${step('Picked up', x.picked_up_at)}${step('Returned', x.returned_at)}${mails}</tbody></table>
+    <div class="modal-form-row" style="margin-top:12px;">${rentalButtons(x)}${rentalLink(x) ? `<a class="hub-mini" href="${escapeHtml(rentalLink(x))}" target="_blank" rel="noopener">${x.client_signed_at ? 'Open signed copy' : 'Open the form'}</a> ` : ''}${x.client_signed_at ? b('resend_copy', 'Resend copies') : ''}${x.status !== 'cancelled' && !x.picked_up_at ? b('cancel', 'Cancel rental', 'danger') : ''}</div>`,
+    () => closeKpi(), 'Close');
+}
+let rentalCatalog = null, rentalQuoteSeq = 0;
+async function openRentalForm(x = null) {
+  if (!rentalCatalog) { try { rentalCatalog = (await rentalFn({ action: 'catalog' })).items; } catch (e) { toast('Could not load the rental list: ' + e.message, 'err'); return; } }
+  const o = x?.offer || {}, on = new Set((x?.equipment || []).map(l => l.key));
+  const ny = (iso) => { if (!iso) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)).map(q => [q.type, q.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
+  const inp = (n, l, v, type = 'text', extra = '') => `<div><label class="modal-label" for="rf_${n}">${l}</label><input class="modal-input" id="rf_${n}" name="${n}" type="${type}" value="${escapeHtml(v ?? '')}" ${extra}></div>`;
+  const amt = 'min="0" step="0.01" inputmode="decimal"';
+  openKpi(x ? 'Rental form: ' + (x.customer_name || x.actor?.display_name || '') : 'Send rental form', x?.status === 'sent' ? 'Sending again replaces the old link.' : 'Emails the renter a private link to sign on their phone.', `
+    ${x?.source === 'request' && x.notes ? `<div class="modal-form-row"><label class="modal-label">Their message</label><div style="white-space:pre-wrap;">${escapeHtml(x.notes)}</div></div>` : ''}
+    <div class="modal-form-row half-row">${inp('name', 'Customer', x?.customer_name || x?.actor?.display_name, 'text', 'autocomplete="off"')}${inp('email', 'Email', x?.customer_email || x?.actor?.email, 'email', 'autocomplete="off"')}</div>
+    <div class="modal-form-row"><label class="modal-label">Items</label><div>${rentalCatalog.map(i => `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer;"><input type="checkbox" name="item" value="${escapeHtml(i.key)}"${on.has(i.key) ? ' checked' : ''}><span style="flex:1;">${escapeHtml(i.label)}</span><span>${money(i.rate)}</span></label>`).join('')}</div></div>
+    <div class="modal-form-row half-row">${inp('pickup', 'Pickup', o.pickup_local || ny(x?.rental_start), 'datetime-local')}${inp('return', 'Return', o.return_local || ny(x?.rental_return), 'datetime-local')}</div>
+    <div class="modal-form-row half-row">${inp('delivery_fee', 'Delivery fee $', Number(x?.delivery_fee) || '', 'number', amt)}${inp('delivery_address', 'Delivery address', x?.delivery_address)}</div>
+    <div class="modal-form-row half-row">${inp('deposit', 'Deposit $', Number(x?.deposit_amount) || '', 'number', amt)}${inp('discount', 'Discount $ (optional)', Number(x?.discount) || '', 'number', amt)}</div>
+    <div class="modal-form-row">${inp('note', 'Note on the agreement (optional, the renter sees it)', o.note)}</div>
+    <div class="modal-form-row" id="rentalQuote" aria-live="polite"></div>`,
+    () => rentalSend(x?.id || null), 'Send rental form');
+  $('rentalQuote').dataset.id = x?.id || '';
+  rentalQuote();
+}
+function rentalFormBody() {
+  const box = $('kpiModalBody'), v = (n) => box.querySelector(`[name="${n}"]`)?.value.trim() || '';
+  return { id: $('rentalQuote').dataset.id || null, items: [...box.querySelectorAll('[name="item"]:checked')].map(c => c.value), name: v('name'), email: v('email'), pickup: v('pickup'), return: v('return'),
+    delivery_fee: v('delivery_fee'), delivery_address: v('delivery_address'), deposit: v('deposit'), discount: v('discount'), note: v('note') };
+}
+async function rentalQuote() {
+  const el = $('rentalQuote'); if (!el) return;
+  const b = rentalFormBody(), seq = ++rentalQuoteSeq;
+  if (!b.items.length || !b.pickup || !b.return) { el.innerHTML = '<span class="muted">Pick items and dates to see the price.</span>'; return; }
+  let html;
+  try {
+    const q = await rentalFn({ ...b, action: 'quote' }), m = q.money;
+    html = `<strong>${m.days} day${m.days === 1 ? '' : 's'} × ${money(m.per_day)} = ${money(m.subtotal)}</strong>${m.discount ? ` − ${money(m.discount)}` : ''}${m.delivery_fee ? ` + ${money(m.delivery_fee)} delivery` : ''} → <strong>Total ${money(m.total)}</strong>${q.deposit ? ` · deposit ${money(q.deposit)}` : ''}<br><span class="muted">Late fee ${money(m.late_fee)} per day</span>`
+      + q.conflicts.map(c => `<div class="neg">Already booked: ${escapeHtml(c.label)}. ${c.free} of ${c.have} free${c.with.length ? ' (' + escapeHtml(c.with.join(', ')) + ')' : ''}.</div>`).join('');
+  } catch (e) { html = `<span class="neg">${escapeHtml(e.message)}</span>`; }
+  if (seq === rentalQuoteSeq && $('rentalQuote')) $('rentalQuote').innerHTML = html;
+}
+{ let t; $('kpiModalBody').addEventListener('input', () => { if ($('rentalQuote')) { clearTimeout(t); t = setTimeout(rentalQuote, 300); } }); }
+async function rentalSend(id) {
+  const btn = $('kpiModalSubmit'); btn.disabled = true; btn.textContent = 'Sending…';
+  let r;
+  try { r = await rentalFn({ ...rentalFormBody(), id, action: 'send' }); }
+  catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = 'Send rental form'; return; }
+  loadAgreements();
+  setTimeout(() => openKpi(r.emailed ? 'Rental form sent' : 'Form ready, but the email failed', '', `
+    <div class="modal-form-row">${r.emailed ? 'The renter has the link by email. You can also text it:' : `<span class="neg">The email did not go out (${escapeHtml(r.email_error || '')}).</span> Text them this link:`}</div>
+    <div class="modal-form-row"><input class="modal-input" readonly value="${escapeHtml(r.link)}" onfocus="this.select()"></div>
+    <div class="modal-form-row"><button type="button" class="add-btn" data-rental-copy="${escapeHtml(r.link)}">Copy link</button></div>
+    <div class="kpi-hint">The gear is held until ${escapeHtml(rentalWhen(r.expires_at))}. You get an email when they sign.</div>`, () => closeKpi(), 'Done'), 0);   // after the modal has put its own button back
+}
+$('kpiModalBody').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-rental-copy]'); if (c) { rentalCopy(c.dataset.rentalCopy); return; }
+  const d = e.target.closest('[data-rental-do]'); if (d) rentalDo(d);
 });
 
 // ============================================================

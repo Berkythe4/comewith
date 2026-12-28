@@ -53,6 +53,8 @@ MUST_BE_EMPTY = [
     ("equipment_reports", "gear damage / missing reports and repair costs"),
     ("equipment_inventory", "gear, what it cost, who has it (public until 298)"),
     ("agreement_links", "signing tokens (public until 298)"),
+    ("agreements", "renter names, emails, phones and signed rental copies (313)"),
+    ("rental_items", "what can be rented; the public list comes from the rental function (313)"),
     ("expenses", "the expense ledger - payees, amounts, dates"),
     ("income", "the income ledger"),
     ("ticketing", "who bought tickets"),

@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
     const { data: agreement, error: agErr } = await admin
       .from("agreements")
       .select(
-        "id, agreement_type, status, event_date, event_start_time, event_end_time, venue_name, venue_address, services, equipment, subtotal, deposit_amount, total_amount, payment_method, payment_notes, recording_rights, promo_rights, rental_start, rental_return, client_signed_at, client_signature_url, client:clients(full_name, email)",
+        "id, agreement_type, status, event_date, event_start_time, event_end_time, venue_name, venue_address, services, equipment, subtotal, deposit_amount, total_amount, payment_method, payment_notes, recording_rights, promo_rights, rental_start, rental_return, client_signed_at, client_signature_url, client:actors(full_name:display_name, email)",
       )
       .eq("id", link.agreement_id)
       .single();
