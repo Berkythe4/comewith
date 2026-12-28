@@ -83,6 +83,11 @@ let mir = await one(`select i.* from rental_payables p join income i on i.id=p.i
 is('A. booked as an unpaid come_with cost and the matching unpaid consulting income', N(exp.amount) === 440 && exp.status === 'accrued' && exp.ledger === 'come_with' && mir.ledger === 'consulting' && mir.status === 'accrued' && N(mir.amount) === 440);
 is('A. receipt emailed, paid in full', mail.out.length === 1 && /Receipt: \$550/.test(mail.out[0].subject) && /paid in full/.test(mail.out[0].html));
 
+// ---- the price list, from the Equipment screen
+await dash.context().grantPermissions(['clipboard-read', 'clipboard-write']); if (await dash.isVisible('#kpiModalOverlay.show')) await shut(); await dash.click('[data-tab="equipment"]'); await dash.click('[data-pl-copy]'); await dash.waitForTimeout(100); await shot(dash, 'm6-equipment', false);
+is('Equipment screen: copy, email or open the customer price list', await dash.evaluate(() => navigator.clipboard.readText()) === 'https://comewith.org/equipment-list.html' && decodeURIComponent(await dash.getAttribute('[data-pl-mail]', 'href')).includes('https://comewith.org/equipment-list.html') && await dash.isVisible('#equipPriceList a[target=_blank]'));
+await dash.click('[data-tab="agreements"]'); await dash.waitForSelector('#agrTable tbody tr');
+
 // ---------------------------------------------------------------- B and C
 const job = { items: ['cdj_trio'], delivery: 60, work: [{ type: 'event_hours', description: 'On site', hours: 4, rate: 40 }], quote: 'Total $770.00' };
 const B = await send({ ...job, name: 'Blair B', from: '2030-02-05', to: '2030-02-06', shot: 'm4-form-work' });
@@ -128,7 +133,7 @@ await dash.click(`#agrTable [data-rental-do=picked_up][data-id="${E.id}"]`); awa
 await db.query(`alter table agreements disable trigger rental_guard`); await db.query(`update agreements set returned_at='2030-05-09T16:00Z', picked_up_at='2030-05-05T16:00Z' where id=$1`, [E.id]); await db.query(`alter table agreements enable trigger rental_guard`); await refresh();
 await view(E.id); mail.out = []; await act('late').click(); await dash.waitForSelector('#rl_days'); const daysLate = await dash.inputValue('#rl_days'); await dash.click('#kpiModalSubmit'); await settled(E.id, async () => N((await row(E.id)).balance_due) > 0);
 const late = 2 * 247.5, lateTax = N(((await row(E.id)).balance_due)) - late;
-is('E. late fee: two days at half the daily rate, taxed, emailed, and the rental is due again', daysLate === '2' && Math.abs(lateTax - late * 0.08875) < 0.011 && (await row(E.id)).paid_at === null && mail.out.length === 1 && /Late return/.test(mail.out[0].html), [daysLate, lateTax]);
+is('E. late fee: two days at half the daily rate, never taxed even with tax on, emailed, and the rental is due again', daysLate === '2' && lateTax === 0 && (await row(E.id)).paid_at === null && mail.out.length === 1 && /Late return/.test(mail.out[0].html), [daysLate, lateTax]);
 await dash.waitForSelector('#rentalMoney[data-ready]'); await paid(E.id); o = await owed(E.id); is('E. the owners get 70% of the late fee too', near((o[KEITH + ':gear'] || 0) + (o[KYLE + ':gear'] || 0), Math.round((gearE + late) * 70) / 100), o);
 await dash.click(`#agrTable [data-rental-do=deposit_returned][data-id="${E.id}"]`); await settled(E.id, async () => !!(await row(E.id)).deposit_returned_at); m = await money(E.id);
 is('E. deposit returned, and never in the money kept', m.deposit_state === 'returned' && near(m.now.keeps, N(m.now.paid) - N(m.now.tax) - N(m.now.share)) && !JSON.stringify(m.payments).includes('250'));

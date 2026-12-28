@@ -110,6 +110,8 @@ Four Come-With-specific rules on top of whichever variant you run:
 - **Keith owns the gear; Come With LLC rents it out (Keith, 2026-12-28; 315).** The owner's share (default 80%, `rental_settings.owner_share_pct`, saved on the
   rental at countersign) covers gear after discounts and late fees ONLY: never tax, deposits, delivery or work. Owners are per kind of gear (`rental_owners`; none = Come With
   Consulting; the sub is 50/50 with Kyle Taber). The owner's cents are rounded once, Come With keeps the remainder.
+- **Late fees are never taxed (Keith, 2026-12-28)**, whatever the tax setting; `handler.ts` decides, the screen only says so. Customers get the price list from
+  Equipment -> "Rental price list for customers".
 - **Two different lines: work CHARGED to the customer (invoice, Come With income) and WORK PAY (what a person is owed, `rental_payables`).** One never creates the other by itself.
 - **Every rental's money goes through its functions** (`rental_paid / refund / charge / work_save / payout / cancel`). A rental's income, cost and invoice rows are locked to other
   screens by trigger, except settling a cost. A line added after signing goes on the invoice only, never on the signed agreement.

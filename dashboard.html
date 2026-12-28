@@ -1914,6 +1914,10 @@ details.sp-notes > summary { cursor: pointer; font-weight: 600; font-size: 0.85r
       <div class="panel" id="panel-equipment">
         <button class="add-btn" id="addEquipBtn">+ Add equipment</button>
         <button class="add-btn" id="addWishlistBtn" style="margin-left:8px;">+ Wishlist item</button>
+        <div id="equipPriceList" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 14px;"><strong>Rental price list for customers</strong>
+          <button type="button" class="hub-mini" data-pl-copy>Copy link</button>
+          <a class="hub-mini" data-pl-mail href="mailto:?subject=Come%20With%20equipment%20rentals&amp;body=Hi%2C%0A%0AHere%20is%20our%20equipment%20list%20with%20daily%20rates%3A%0Ahttps%3A%2F%2Fcomewith.org%2Fequipment-list.html%0A%0ATo%20rent%2C%20tap%20the%20button%20at%20the%20bottom%2C%20pick%20your%20gear%20and%20dates%2C%20and%20sign.%20I%E2%80%99ll%20confirm%20by%20email.%0A%0AKeith%0ACome%20With">Email it</a>
+          <a class="hub-mini" href="/equipment-list.html" target="_blank" rel="noopener">Open</a></div>
         <div class="ven-toggle" id="equipViewToggle" style="margin-bottom:12px;">
           <button data-equip-view="inventory" class="active">Inventory</button>
           <button data-equip-view="usage">Usage</button>
@@ -28037,6 +28041,7 @@ async function rentalCopy(url) {
   try { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); }
   catch (_) { prompt('Copy this link:', url); }
 }
+$('equipPriceList').querySelector('[data-pl-copy]').addEventListener('click', () => rentalCopy('https://comewith.org/equipment-list.html'));
 async function openRentalFromLink(id) {
   await loadAgreements();
   const x = agrDash.rows.find(r => r.id === id);
@@ -28076,7 +28081,7 @@ async function rentalMoneyLoad(x) {
   const id = escapeHtml(x.id), on = x.status !== 'cancelled' && ME.isMaster, t = m.totals;
   const act = (w, l, extra = '', c = '') => `<button type="button" class="hub-mini ${c}" data-rental-do="${w}" data-id="${id}" ${extra}>${l}</button>`;
   const who = (p) => p.actor_id === m.me ? 'You (Come With Consulting)' : p.name;
-  const lines = m.lines.map(l => `<tr><td>${escapeHtml(l.description)}${l.extra ? ' <span class="exp-tag own">added after signing</span>' : ''}${l.kind === 'work' && !l.taxable && m.invoice.tax_on ? ' <span class="muted">not taxable</span>' : ''}${Number(l.discount) ? ` <span class="muted">less ${money(l.discount)}</span>` : ''}</td>
+  const lines = m.lines.map(l => `<tr><td>${escapeHtml(l.description)}${l.extra ? ' <span class="exp-tag own">added after signing</span>' : ''}${(l.kind === 'work' || l.kind === 'late_fee') && !l.taxable && m.invoice.tax_on ? ' <span class="muted">not taxable</span>' : ''}${Number(l.discount) ? ` <span class="muted">less ${money(l.discount)}</span>` : ''}</td>
     <td class="num">${Number(l.qty)} × ${money(l.rate)}</td><td class="num">${money(l.amount)}</td>
     <td>${on && (l.kind === 'work' || l.kind === 'delivery') ? act('workpay', 'Create work pay from this line', `data-line="${escapeHtml(l.id)}"`) : ''}${on && l.extra ? act('uncharge', '✕', `data-line="${escapeHtml(l.id)}" aria-label="Remove this line"`, 'danger') : ''}</td></tr>`).join('');
   const tot = (l, v, c = '') => `<tr><td colspan="2" class="num">${l}</td><td class="num ${c}">${v}</td><td></td></tr>`;
@@ -28133,8 +28138,8 @@ function openRentalCharge(x) {
 function openRentalLate(x) {
   openKpi('Add the late fee: ' + (x.customer_name || ''), `${money(x.late_fee_per_day)} for each day late, as signed. The renter is emailed the new balance.`, `
     <div class="modal-form-row"><label class="modal-label" for="rl_days">Days late</label><input class="modal-input" id="rl_days" type="number" min="1" step="1" value="${rentalLate(x) || 1}"></div>
-    <div class="modal-form-row"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="rl_tax" checked> taxable (only matters when this rental has sales tax)</label></div>`, async () => {
-    const r = await rentalFn({ action: 'charge', id: x.id, late: { days: $('rl_days').value, taxable: $('rl_tax').checked } });
+    <div class="kpi-hint">No sales tax on late fees.</div>`, async () => {
+    const r = await rentalFn({ action: 'charge', id: x.id, late: { days: $('rl_days').value } });
     toast(`Late fee added. ${money(r.balance)} is due.` + mailed(r), r.emailed === false ? 'err' : 'ok'); rentalNext(() => rentalShow(x.id));
   }, 'Add and email the invoice');
 }

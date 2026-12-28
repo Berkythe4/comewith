@@ -1,6 +1,6 @@
 # Carryover - 2026-12-28 (2) Rentals: gear owner split, invoices, work pay, pay out (keith-comewith machine, Standard close)
 
-On `master`, deployed; nothing parked. Migration **315** (repo = prod = 315). LEARNINGS ends at **§180**. `rental` v2, `invoice-doc` v23, `dj-invoice` v6.
+On `master`, deployed; nothing parked. Migration **315** (repo = prod = 315). LEARNINGS ends at **§180**. `rental` v3, `invoice-doc` v23, `dj-invoice` v6.
 post_apply no FAIL; five financial views anon 401; anon sweep clean; signed-in sweep PASS. Local: 128 flow + 55 money + 109 invoice checks, all pass.
 Live: scenarios A, B and D pass, 17 of 17 emails delivered, test data deleted, income / expenses / cash / P&L identical before and after. Invoice counter put back to 4.
 
@@ -8,13 +8,14 @@ Live: scenarios A, B and D pass, 17 of 17 emails delivered, test data deleted, i
 - **80% of gear money goes to the gear's owners, 20% stays with Come With.** Rental settings has the %, the owners per kind of gear, the company and who signs.
 - **Every countersigned rental gets an invoice** (CW- numbers). Work lines before or after signing, late fee, partial payments, refunds, cancel with refund, resend a failed email.
 - **Work pay and "Owed to people"** (Dashboard -> Agreements): who is owed what, gear and work apart, pay out several at once.
+- **Late fees are never taxed** (Keith). **Equipment screen** has the customer price list: copy link, email it, open.
 - Kyle Taber was added to Actors (they co-own the sub).
 
 ## Open for Keith
 1. **Payment details are blank** in Rental settings: renters and invoices say "Berky will send payment details".
 2. **Signed-in dashboard clicks are tested on a local copy only**, and Gmail delivery is not tested (Resend's inbox was used).
 3. **12/31 is open for rentals**: the RainbowTuTu event is soft-deleted. Restore it if the show is on.
-4. Sales tax is OFF until there is a Certificate of Authority number. Ask the accountant whether late fees are taxable (the late fee has its own tick box, on by default).
+4. Sales tax is OFF until there is a Certificate of Authority number.
 5. Gear from the 12/23 event was never marked loaded in. The OneDrive handoff files hold the OLD rates.
 - `backups/rental-form-one-page.html` is Keith's design file: leave it uncommitted.
 

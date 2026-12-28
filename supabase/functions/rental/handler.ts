@@ -291,7 +291,8 @@ async function route(b: Any, d: Deps): Promise<Reply> {
     master("add charges");
     const late = b.late ? Math.floor(Number(b.late.days)) : 0;
     if (b.late && !(late >= 1 && late <= 365)) throw new Bad("How many days late?");
-    const lines = b.late ? [{ type: "late_fee", qty: late, taxable: b.late.taxable !== false }] : workOf(b.work);
+    const lines = b.late ? [{ type: "late_fee", qty: late, taxable: false }]   // never taxed (Keith, 2026-12-28)
+      : workOf(b.work);
     if (!lines.length) throw new Bad("Add at least one work line.");
     const r = await d.rpc("rental_charge", { p_id: id, p_lines: JSON.stringify(lines), p_user: me.id });
     return ok({ ok: true, ...r, emailed: !(await moneyMail(d, id, "invoice")) });

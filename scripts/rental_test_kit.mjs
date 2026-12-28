@@ -191,7 +191,7 @@ export async function openDash(opts = { viewport: { width: 1200, height: 900 } }
   await dash.route('**/@supabase/supabase-js@2/**', (rt) => rt.fulfill({ contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: FAKE }));
   await dash.route('**/__sb/q', async (rt) => {
     const { table, ops } = JSON.parse(rt.request().postData());
-    if (table === 'module_registry') return rt.fulfill({ json: { error: null, data: [['agreements', 'Agreements'], ['income', 'Revenue'], ['expenses', 'Expenses'], ['invoices', 'Invoices']].map(([key, label], i) => ({ key, label, nav_group: 'Workflow', signed_off: true, built: true, master_only: false, default_roles: [], sort_order: i })) } });
+    if (table === 'module_registry') return rt.fulfill({ json: { error: null, data: [['agreements', 'Agreements'], ['income', 'Revenue'], ['expenses', 'Expenses'], ['invoices', 'Invoices'], ['equipment', 'Equipment']].map(([key, label], i) => ({ key, label, nav_group: 'Workflow', signed_off: true, built: true, master_only: false, default_roles: [], sort_order: i })) } });
     return rt.fulfill({ json: await turn(() => rest(table, ops, 'authenticated', OWNER)) });
   });
   dash.on('dialog', (x) => x.accept());
