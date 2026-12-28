@@ -2,7 +2,7 @@
 //
 //   node scripts/test_rental_flow.mjs [--shots <dir>]
 //
-// REAL: migration 313, supabase/functions/rental/*.ts (all but index.ts), rental-agreement.html, sign.html, dashboard.html, equipment-list.html.
+// REAL: migrations 313 + 314, supabase/functions/rental/*.ts (all but index.ts), rental-agreement.html, sign.html, dashboard.html, equipment-list.html.
 // FAKE: the tables 313 sits on (columns copied from prod 2026-12-28), Resend (emails are captured), the dashboard's Supabase client.
 // Needs @electric-sql/pglite and playwright-core (looked up in the repo, then in RENTAL_TEST_DEPS), and Microsoft Edge.
 import fs from 'node:fs';
@@ -49,7 +49,7 @@ create table profiles (id uuid primary key, email text, full_name text, role tex
 create function is_admin() returns boolean language sql stable security definer set search_path=public as $$ select coalesce((select role in ('master_admin','sub_admin') and deleted_at is null from profiles where id = auth.uid()), false) $$;
 create function is_master_admin() returns boolean language sql stable security definer set search_path=public as $$ select coalesce((select role = 'master_admin' and deleted_at is null from profiles where id = auth.uid()), false) $$;
 create function can_see_financials() returns boolean language sql stable security definer set search_path=public as $$ select is_master_admin() $$;
-create table audit_log (id bigserial primary key, table_name text, row_id text, action text, actor_id uuid, old_data jsonb, new_data jsonb);
+create table audit_log (id bigserial primary key, table_name text not null, row_id text not null, action text not null, actor_id uuid, old_data jsonb, new_data jsonb);
 create function audit_trigger_function() returns trigger language plpgsql security definer set search_path=public as $$ begin
   insert into audit_log (table_name,row_id,action,actor_id,old_data,new_data) values (tg_table_name, coalesce(to_jsonb(new)->>'id', to_jsonb(old)->>'id'), tg_op, auth.uid(), to_jsonb(old), to_jsonb(new)); return coalesce(new, old); end $$;
 create table actors (id uuid primary key default gen_random_uuid(), kind text default 'person', display_name text not null, email text, phone text, created_at timestamptz default now(), deleted_at timestamptz);
@@ -80,7 +80,7 @@ insert into equipment_inventory (serial_number,name,status,daily_rate,part) valu
 insert into agreements (agreement_type,status,total_amount,subtotal) values ('rental','draft',144,144);   -- the July draft that exists in prod
 insert into events (name,event_date,status) values ('NYE show','2030-12-31','planning');
 insert into equipment_usage (equipment_id,event_id) select e.id, (select id from events) from equipment_inventory e where serial_number in ('D006','D007','D008','D010');`);
-await db.exec(fs.readFileSync(path.join(ROOT, 'supabase/migrations/313_rental_flow.sql'), 'utf8'));
+for (const m of ['313_rental_flow', '314_rental_tax_log_id']) await db.exec(fs.readFileSync(path.join(ROOT, `supabase/migrations/${m}.sql`), 'utf8'));
 
 const q = async (s, a = []) => (await db.query(s, a)).rows;
 const rpc = async (fn, args = {}) => {
