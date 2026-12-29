@@ -95,7 +95,7 @@ Four Come-With-specific rules on top of whichever variant you run:
 - **Cables that belong to one unit are bundled to it** (`equipment_components`: each CDJ's power / RCA / ethernet / case, each
   mixer's power / case) and get ticked with it. Speaker power cables and XLRs are a shared pool, counted, never bundled.
 
-## Equipment rentals (313-315) — added 2026-12-28
+## Equipment rentals (313-316) — added 2026-12-28
 
 - **One rules file: `assets/rental-rules.js`** (days, bundle price, late days, tax, wording). The public form, sign.html, the dashboard and the
   `rental` function all use it; `rental/shared.txt` ships it, so a change there means redeploying `rental` too.
@@ -117,6 +117,10 @@ Four Come-With-specific rules on top of whichever variant you run:
   screens by trigger, except settling a cost. A line added after signing goes on the invoice only, never on the signed agreement.
 - **What Come With owes Keith is booked twice on purpose**: an unpaid `come_with` cost and matching unpaid `consulting` income, both `internal = true`. Any total ACROSS books must
   leave `internal` rows out (`v_pl_internal`); a single book keeps them. Kyle and contractors are costs only.
+- **Filming and editing (316):** packages and wording are `FILM` in `assets/rental-rules.js`; prices, rush % and the default 80% are Rental settings. Filming is its own
+  line kind (`film`): the person's share is after discounts, before tax, covers their gear (never add a gear owner share), and is made by `rental_crew_set()` once people are
+  picked. A filming line holds the Pocket 3 and the interface (midnight to noon next day); editing only holds nothing. `suggestPackage()` only suggests, never switches.
+  No gear = `service_only`, with `SERVICE_TERMS` in `rental/doc.ts` (approved by Keith 2026-12-29). Run `scripts/test_rental_film.mjs` with the other two.
 - After any change run `scripts/test_rental_flow.mjs` and `scripts/test_rental_money.mjs` side by side (`RENTAL_TEST_DEPS=<folder with playwright-core + pglite>`), then test live (§177).
   `invoice-doc/template.ts` also ships in `dj-invoice`: redeploy both.
 - **An audited table needs an `id` (or `key`) column**: `audit_log.row_id` is NOT NULL and the trigger reads it from there.

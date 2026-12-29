@@ -3853,3 +3853,13 @@ remains. Rounding a fixed percentage each time leaves a cent stranded on one lin
 running total and the difference is booked, for the same reason. 400 random splits are checked in the test.
 
 A refund never edits what was already paid out. It takes back what is unpaid and flags the rest, because the money is really in someone's pocket.
+
+---
+
+## 181. A share that follows the invoice is recalculated, never edited (316, 2026-12-29)
+
+The person who films gets 80% of the filming and editing lines after discounts. Those lines can still change after signing (extra hours, a rush, a refund), so the pay is
+not typed in: one function works out what each person is due now and books the difference. Unpaid pay shrinks with a refund; pay already handed over is flagged, never cut.
+Hand-entered work pay stays for delivery, setup and event hours, where there is no fixed split.
+
+The rush is a percentage of other lines, so the server works it out and a line it was based on cannot be removed while the rush is still there.

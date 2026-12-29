@@ -1,6 +1,6 @@
 // Shared by test_rental_flow.mjs and test_rental_money.mjs: a throwaway Postgres, the real migrations and edge functions, and browsers that
 // open the real pages. Touches nothing real.
-// REAL: migrations 313-315, supabase/functions/rental (all but index.ts) and invoice-doc (all of it), the four pages, dashboard.html.
+// REAL: migrations 313-316, supabase/functions/rental (all but index.ts) and invoice-doc (all of it), the four pages, dashboard.html.
 // FROM PROD (schema only): scripts/fixtures/rental_prod_shapes.sql, the money tables and views. FAKE: Resend (captured), the Supabase client.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -87,11 +87,11 @@ insert into equipment_inventory (serial_number,name,status,daily_rate,part) valu
  ('D009','CDJ F','rented',220,'device'),('D010','V10','available',null,'device'),('D001','FLX4','available',null,null),('D005','Technics','available',null,null),
  ('S003','Sub','available',null,'device'),('S005','KRK','available',null,'device'),('S007','Wave C','available',72,'device'),('S008','Wave D','available',72,'device'),('A006','Generator','available',null,null),
  (null,'Pioneer CDJ-3000 (Pair)','retired',440,null),(null,'Pioneer CDJ-3000 (Pair)','available',440,'listing'),(null,'Alpha Theta Wave 8 Speaker (Pair)','available',132,'listing'),
- (null,'Alpha Theta Wave 8 Speaker (Pair)','retired',132,null),(null,'DJ Headphones','available',28,'headphones');
+ ('C001','DJI Osmo Pocket 3','available',null,null),('M004','Focusrite Scarlett','available',null,'device'),(null,'Alpha Theta Wave 8 Speaker (Pair)','retired',132,null),(null,'DJ Headphones','available',28,'headphones');
 insert into agreements (agreement_type,status,total_amount,subtotal) values ('rental','draft',144,144);   -- the July draft that exists in prod
 insert into events (name,event_date,status) values ('NYE show','2030-12-31','planning');
 insert into equipment_usage (equipment_id,event_id) select e.id, (select id from events) from equipment_inventory e where serial_number in ('D006','D007','D008','D010');`);
-for (const m of ['313_rental_flow', '314_rental_tax_log_id', '315_rental_split_invoices']) await db.exec(fs.readFileSync(path.join(ROOT, `supabase/migrations/${m}.sql`), 'utf8'));
+for (const m of ['313_rental_flow', '314_rental_tax_log_id', '315_rental_split_invoices', '316_filming_editing']) await db.exec(fs.readFileSync(path.join(ROOT, `supabase/migrations/${m}.sql`), 'utf8'));
 
 let chain = Promise.resolve();              // PGlite is one connection: everything that switches role takes its turn
 export const turn = (f) => { const p = chain.then(f); chain = p.catch(() => {}); return p; };

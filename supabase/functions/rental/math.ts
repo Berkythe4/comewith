@@ -1,7 +1,7 @@
 // Checks on what a browser sends. The rules themselves (days, bundles, totals, late fee) are in rental-rules.js, shared
 // with the public form and the dashboard. Prices always come from the catalog the DATABASE returned.
 
-import { countsOf, pickGear, price, rentalDays, WORK_TYPES } from "./rental-rules.js";
+import { countsOf, filmOf, pickGear, price, rentalDays, rushAmount, unitOf, WORK_TYPES } from "./rental-rules.js";
 
 export type Line = { key: string; label: string; detail: string | null; rate: number; pool: string; units: number };
 export type Item = Line & { gear: string | null; gear_detail: string | null };
@@ -63,18 +63,38 @@ export function amount(v: unknown, what: string): number {
   return Math.round(n * 100) / 100;
 }
 
-export type Work = { type: string; description: string; hourly: boolean; qty: number; rate: number; taxable: boolean };
-/** Lines of work from the dashboard: hours x rate, or a flat amount (one of them). */
-export function workOf(v: unknown): Work[] {
+export type Work = { type: string; description: string; hourly: boolean; qty: number; rate: number; taxable: boolean; detail?: string; unit?: string | null };
+export type FilmRates = Record<string, number>;
+/** Lines of work from the dashboard: hours x rate, or a flat amount (one of them). Filming and editing lines (316) take their
+ *  contents from the package list and, when no price is typed, the price from Rental settings. The rush is always worked out here,
+ *  on the lines sent with it plus `covered` (filming already on the invoice that no rush has been charged for). */
+export function workOf(v: unknown, film: FilmRates | null = null, covered: Work[] = []): Work[] {
   if (v == null) return [];
   if (!Array.isArray(v) || v.length > 40) throw new Bad("Those work lines could not be read.");
-  return v.map((w) => {
+  const out: Work[] = v.filter((w) => w?.type !== "film_rush").map((w) => {
+    const f = filmOf(String(w?.type ?? ""));
+    if (f) {
+      if (!film) throw new Bad("Filming and editing is paid with its own split. Pick who does the job on the booking.");
+      const unit = unitOf(w), qty = unit ? amount(w.qty, unit === "hour" ? "Hours" : "Sets") : 1, rate = amount(w.rate == null || w.rate === "" ? film[f.rate] : w.rate, `The ${f.label} price`);
+      if (!(qty > 0 && rate > 0)) throw new Bad(`"${f.label}" needs ${unit ? `${unit}s and ` : ""}a price.`);
+      if (unit === "set" && qty % 1) throw new Bad(`"${f.label}" needs a whole number of sets.`);
+      return { type: f.type, description: String(w.description ?? "").trim().slice(0, 200) || f.label, detail: f.detail, unit, hourly: unit === "hour", qty, rate, taxable: w.taxable !== false };
+    }
     const type = String(w?.type ?? ""), name = WORK_TYPES.find(([k]) => k === type)?.[1];
     if (!name) throw new Bad("Pick a type for each work line.");
     const hourly = w.hourly === true, qty = hourly ? amount(w.qty, "Hours") : 1, rate = amount(w.rate, hourly ? "The hourly rate" : "The work amount");
     if (!(qty > 0 && rate > 0)) throw new Bad(`"${String(w.description || name).slice(0, 60)}" needs ${hourly ? "hours and a rate" : "an amount"}.`);
     return { type, description: String(w.description ?? "").trim().slice(0, 200) || name, hourly, qty, rate, taxable: w.taxable !== false };
   });
+  const rush = v.filter((w) => w?.type === "film_rush");
+  if (rush.length) {
+    if (!film) throw new Bad("Filming and editing is paid with its own split. Pick who does the job on the booking.");
+    if (rush.length > 1) throw new Bad("One rush line is enough: it covers all the filming and editing.");
+    const rate = rushAmount([...covered, ...out], film.rush_pct);
+    if (!(rate > 0)) throw new Bad("Add the filming or editing first, then the rush.");
+    out.push({ type: "film_rush", description: `48-hour rush (+${film.rush_pct}%)`, detail: `${film.rush_pct}% of the filming and editing`, unit: null, hourly: false, qty: 1, rate, taxable: rush[0].taxable !== false });
+  }
+  return out;
 }
 
 export type Tax = { rate: number; delivery: boolean; exempt: boolean } | null;
@@ -86,6 +106,6 @@ export function taxRate(v: unknown, usual: number): number {
 }
 export function total(lines: Line[], days: number, delivery = 0, discount = 0, tax: Tax = null, work: Work[] = []) {
   const p = price(lines, days, delivery, discount, tax, work);
-  if (discount > p.subtotal) throw new Bad("The discount is more than the rental.");
+  if (Math.round(discount * 100) > Math.round((p.subtotal + p.film) * 100)) throw new Bad("The discount is more than the rental. It comes off gear, filming and editing only.");
   return p;
 }

@@ -27,10 +27,10 @@ const show = (ref, f) => execFileSync('git', ['-C', ROOT, 'show', `${ref}:${f}`]
   const cat = Object.fromEntries((await rpc('rental_catalog')).map((c) => [c.key, Number(c.rate)]));
   const on = (label) => Number(new RegExp(label.replace(/[()+]/g, '\\$&') + '[\\s\\S]*?\\$(\\d+)').exec(list)?.[1]);
   const names = { cdj_pair: '\nPioneer CDJ-3000\n', cdj_single: 'CDJ-3000 Single', cdj_trio: 'CDJ-3000 Trio', djm_v10: 'Pioneer DJM-V10-LF', ddj_flx4: 'Pioneer DDJ-FLX4', sl1200: 'Technics SL-1200M7B',
-    wave8_pair: '\nAlphaTheta Wave 8\n', wave8_single: 'Wave 8 Single', thump118s: 'Mackie Thump118S 18"', krk5: 'KRK Rokit 5', jackery: 'Jackery Explorer 300 + Solar', headphones: 'DJ Headphones' };
+    wave8_pair: '\nAlphaTheta Wave 8\n', wave8_single: 'Wave 8 Single', thump118s: 'Mackie Thump118S 18"', krk5: 'KRK Rokit 5', jackery: 'Jackery Explorer 300 + Solar', headphones: 'DJ Headphones', osmo_pocket3: 'DJI Osmo Pocket 3', audio_interface: 'Focusrite Audio Interface' };
   const off = Object.entries(names).filter(([k, l]) => on(l) !== cat[k]).map(([k, l]) => `${k}: list ${on(l)}, db ${cat[k]}`);
   for (const k in cat) if (!(cat[k] > 0)) off.push(k);
-  is('all 12 database prices equal equipment-list.html', Object.keys(cat).length === 12 && !off.length, off);
+  is('all 14 database prices equal equipment-list.html', Object.keys(cat).length === 14 && !off.length, off);
   is('days by date: Fri-Sun = 2, same day = 1, times never add one', M.daysOf('2030-06-07T18:00', '2030-06-09T18:00') === 2 && M.daysOf('2030-06-07T09:00', '2030-06-09T23:00') === 2 && M.daysOf('2030-06-07T10:00', '2030-06-07T19:00') === 1 && M.daysOf('2030-06-07T23:00', '2030-06-08T01:00') === 1 && M.daysOf('2030-11-02T18:00', '2030-11-04T18:00') === 2);
   is('late days by date', R.lateDays('2030-06-09', '2030-06-09') === 0 && R.lateDays('2030-06-09', '2030-06-11') === 2);
   is('Brooklyn time converts in both seasons', M.nyToUtc('2030-01-08T18:00') === '2030-01-08T23:00:00.000Z' && M.nyToUtc('2030-07-08T18:00') === '2030-07-08T22:00:00.000Z');
@@ -97,7 +97,7 @@ await phone.addInitScript(() => { window.__taps = 0; addEventListener('click', (
 await phone.goto(URL0 + '/equipment-list.html');
 is('the list says plus sales tax if applicable', /plus sales tax if applicable/.test(await phone.innerText('body')));
 await Promise.all([phone.waitForURL(/rental-agreement/), phone.tap('a.cta')]); await phone.waitForSelector('[data-q="cdj"]');
-is('form shows 9 kinds of gear, fits a phone, 16px inputs', (await phone.locator('#gear > *').count()) === 9 && await fits(phone) && (await phone.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#nm')).fontSize))) >= 16);
+is('form shows 11 kinds of gear, fits a phone, 16px inputs', (await phone.locator('#gear > *').count()) === 11 && await fits(phone) && (await phone.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#nm')).fontSize))) >= 16);
 let t2 = ''; const seen = [];
 for (const [tap, want] of [[() => qty('cdj', 1), '$198'], [() => qty('cdj', 2), '$396'], [() => qty('cdj', 3), '$550'], [() => flip('jackery'), '$610'], [() => qty('wave8', 1), '$682'], [() => qty('wave8', 2), '$742'], [() => flip('jackery'), '$682'], [() => qty('cdj', 0), '$132']]) { await tap(); seen.push([await tot(), want]); }
 is('the pinned total updates on every tap, bundle price included', seen.every(([a, b]) => a === b), seen);

@@ -10,12 +10,15 @@
 //  staff    quote / send / countersign / picked_up / returned / paid / deposit_returned / resend
 //           money / owed / people (Financials = all) · charge / uncharge / refund / cancel / work_save / payout / owners_set (master)
 //
+//           316: quote / send also take {service: true, film_at, location} = filming or editing with no gear; charge takes film_at;
+//           crew {id, pct, crew} (master) picks who does the job, and their work pay follows; done = a booking with nothing to return
+//
 // Prices, days, totals and terms are worked out here from the database; nothing a browser sends as a price is read,
 // except the staff-only delivery fee, deposit and discount.
 
-import { amount, Bad, daysOf, type Item, linesOf, nyToUtc, type Tax, taxRate, total, wall, workOf } from "./math.ts";
-import { workAmount } from "./rental-rules.js";
-import { agreementPdf, button, CONSENT, CONSENT_TAP, esc, fullHtml, invoiceTable, mail, type Method, payHtml, signaturesHtml, summaryHtml, TAX_SMALL, taxOff, TERMS, TERMS_ID, termsFor, termsHtml, usd, when } from "./doc.ts";
+import { amount, Bad, daysOf, type FilmRates, type Item, type Line, linesOf, nyToUtc, type Tax, taxRate, total, wall, type Work, workOf } from "./math.ts";
+import { FILM_GEAR, filmOf, isShoot, workAmount } from "./rental-rules.js";
+import { agreementPdf, button, CONSENT, CONSENT_TAP, esc, fullHtml, invoiceTable, mail, type Method, payHtml, signaturesHtml, summaryHtml, serviceTermsFor, TAX_SMALL, taxOff, TERMS, TERMS_ID, termsFor, termsHtml, titleOf, usd, when, words } from "./doc.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -53,12 +56,18 @@ export async function handle(b: Any, d: Deps): Promise<Reply> {
     if (m.includes("RENTAL_CONFLICT: ")) return no(409, "Already booked. " + m.split("RENTAL_CONFLICT: ")[1], "RENTAL_CONFLICT");
     console.error("rental", b?.action, m);
     // Our own guard messages are written for people; anything else stays in the log.
-    if (/^(This rental|The renter|Countersign|Mark it|A rental|The invoice)/.test(m)) return no(409, m);
+    if (/^(This rental|The renter|Countersign|Mark it|A rental|The invoice|This booking)/.test(m)) return no(409, m);
     return no(500, "Something went wrong. Please try again.");
   }
 }
 
 async function build(b: Any, d: Deps) {
+  if (b.service === true) {                       // filming or editing on its own: one date, nothing picked up or returned
+    const at = String(b.film_at ?? "");
+    try { wall(at); } catch { throw new Bad("Please pick the date and time."); }
+    if (wall(at) < now(d) - 864e5) throw new Bad("That date is in the past.");
+    return { lines: [] as Line[], days: 0, start: nyToUtc(at), end: nyToUtc(at), pickup: at, ret: at, keys: [] as string[] };
+  }
   const catalog: Item[] = await d.rpc("rental_catalog");
   const lines = linesOf(b, catalog);
   const pickup = String(b.pickup ?? ""), ret = String(b.return ?? "");
@@ -66,6 +75,12 @@ async function build(b: Any, d: Deps) {
   const start = nyToUtc(pickup), end = nyToUtc(ret);
   if (Date.parse(end) < now(d)) throw new Bad("Those dates are in the past.");
   return { lines, days, start, end, pickup, ret, keys: lines.map((l) => l.key) };
+}
+/** A shoot holds the camera and the interface from midnight of its day to noon the next, the same as our own events do. */
+function shootOf(b: Any, work: Work[], fallback: string) {
+  if (!work.some((w) => filmOf(w.type))) return { film_at: null, hold: null };
+  const film_at = String(b.film_at || fallback), day = new Date(wall(film_at)).toISOString().slice(0, 10), next = new Date(wall(film_at) + 864e5).toISOString().slice(0, 10);
+  return { film_at, hold: work.some(isShoot) ? { reserves: FILM_GEAR, start: nyToUtc(day + "T00:00"), end: nyToUtc(next + "T12:00") } : null };
 }
 function person(b: Any) {
   const name = clip(b.name, 120), email = clip(b.email, 200).toLowerCase();
@@ -85,7 +100,7 @@ async function tell(d: Deps, id: string, key: string, m: Parameters<Deps["email"
   await d.rpc("rental_log_email", { p_id: id, p_entry: { [key]: { at: new Date().toISOString(), ok: !failed, error: failed } } }).catch(() => {});
   return failed;
 }
-type Config = { methods: Method[]; alert_email: string | null; pickup_time: string; return_time: string; pickup_location: string; tax_on: boolean; tax_rate: number; tax_delivery: boolean; company: string; signer: string };
+type Config = { methods: Method[]; alert_email: string | null; pickup_time: string; return_time: string; pickup_location: string; tax_on: boolean; tax_rate: number; tax_delivery: boolean; company: string; signer: string; film_rates: FilmRates; film_share_pct: number };
 const config = (d: Deps): Promise<Config> => d.rpc("rental_config");
 const onKeys = (c: Config) => c.methods.filter((m) => m.on).map((m) => m.key);
 const payFor = (c: Config, key: string) => payHtml(c.methods.find((m) => m.key === key), key);
@@ -106,15 +121,15 @@ const dash = (d: Deps, id: string) => `${d.site}/dashboard.html?goto=rental&id=$
 
 /** Both sides' copies. Once countersigned it is the final one, with the signed PDF attached. */
 async function copies(d: Deps, a: Any) {
-  const s = a.signed_snapshot, c = counter(a), html = fullHtml(s, c), cfg = await config(d), dates = when(s.pickup_local), co = s.company;
+  const s = a.signed_snapshot, c = counter(a), html = fullHtml(s, c), cfg = await config(d), dates = when(s.pickup_local), co = s.company, W = words(s);
   const m = c ? await d.rpc("rental_money", { p_id: a.id }) : null;
   const pay = a.paid_at || a.status === "cancelled" ? "" : payFor(cfg, s.signed.payment_method);
-  const attachments = c ? [{ filename: `Come-With-Rental-Agreement-${s.pickup_local.slice(0, 10)}.pdf`, content: b64(agreementPdf(s, c)) }] : undefined;
+  const attachments = c ? [{ filename: `Come-With-${W.file}-Agreement-${s.pickup_local.slice(0, 10)}.pdf`, content: b64(agreementPdf(s, c)) }] : undefined;
   const toCustomer = c
-    ? { subject: `Rental confirmed: ${dates}`, html: mail("Your rental is confirmed", `<p>Both sides have signed. Your final signed copy is attached as a PDF.</p>${invoiceLine(d, m)}${pay}${html}`, co) }
-    : { subject: `You signed: Come With equipment rental, ${dates}`, html: mail("We have your signature", `<p>Your copy is below. The rental is confirmed once Come With signs, and you will get the final copy then.</p>${pay}${html}`, co) };
+    ? { subject: `${W.Noun} confirmed: ${dates}`, html: mail(`Your ${W.noun} is confirmed`, `<p>Both sides have signed. Your final signed copy is attached as a PDF.</p>${invoiceLine(d, m)}${pay}${html}`, co) }
+    : { subject: `You signed: Come With ${W.what}, ${dates}`, html: mail("We have your signature", `<p>Your copy is below. The ${W.noun} is confirmed once Come With signs, and you will get the final copy then.</p>${pay}${html}`, co) };
   const toOwner = c
-    ? { subject: `Final copy: ${s.customer.name}, ${dates}`, html: mail(`Rental confirmed: ${s.customer.name}`, button(dash(d, a.id), "Open the rental") + html, co) }
+    ? { subject: `Final copy: ${s.customer.name}, ${dates}`, html: mail(`${W.Noun} confirmed: ${s.customer.name}`, button(dash(d, a.id), `Open the ${W.noun}`) + html, co) }
     : { subject: `Signed by customer, needs you: ${s.customer.name}, ${dates}`, html: mail(`${s.customer.name} signed`,
         (s.quote_delivery ? "<p><strong>They want delivery.</strong> Add the fee and send it to them to approve before you countersign.</p>" : "") +
         (a.source === "public" ? "<p>Signed on the public form, so no gear is held yet. Availability is checked again when you countersign.</p>" : "") +
@@ -129,28 +144,28 @@ async function copies(d: Deps, a: Any) {
 
 /** The private form. Also used to resend it exactly as it is. */
 async function sendForm(d: Deps, a: Any) {
-  const o = a.offer, m = o.money, link = `${d.site}/sign.html?rental=${a.link_token}`;
+  const o = a.offer, m = o.money, W = words(o), link = `${d.site}/sign.html?rental=${a.link_token}`;
   const items = [...o.lines.map((l: Any) => l.label), ...(o.work || []).map((w: Any) => w.description)];
-  const failed = await tell(d, a.id, "form_customer", { to: o.customer.email, subject: "Your equipment rental with Come With: review and sign",
-    html: mail("Your rental is ready to sign", `<p>Hi ${first(o)},</p><p>Check the details, read the terms and sign on your phone. It takes about two minutes, with nothing to download or print.</p>` +
-      `<p>${items.map(esc).join("<br>")}<br>${esc(when(o.pickup_local))} to ${esc(when(o.return_local))}<br><strong>Total ${usd(m.total)}</strong>${taxOff(m) ? TAX_SMALL : ""}${o.deposit ? `, plus a ${usd(o.deposit)} damage deposit` : ""}</p>` +
+  const failed = await tell(d, a.id, "form_customer", { to: o.customer.email, subject: `Your ${W.what} with Come With: review and sign`,
+    html: mail(`Your ${W.noun} is ready to sign`, `<p>Hi ${first(o)},</p><p>Check the details, read the terms and sign on your phone. It takes about two minutes, with nothing to download or print.</p>` +
+      `<p>${items.map(esc).join("<br>")}<br>${o.kind === "service" ? esc(when(o.film_at)) : `${esc(when(o.pickup_local))} to ${esc(when(o.return_local))}`}<br><strong>Total ${usd(m.total)}</strong>${taxOff(m) ? TAX_SMALL : ""}${o.deposit ? `, plus a ${usd(o.deposit)} damage deposit` : ""}</p>` +
       button(link, "Review and sign") + `<p style="font-size:14px;">This link is private to you and works until ${esc(new Date(a.link_expires_at).toLocaleString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }))}. Questions? Just reply.</p>`, o.company) });
   return { link, failed };
 }
 /** Money mails, all built from what is on file, so a resend says the same thing. */
 async function moneyMail(d: Deps, id: string, kind: "receipt" | "refund" | "invoice"): Promise<string | null> {
-  const [a, m, cfg] = await Promise.all([d.rpc("rental_get", { p_id: id }), d.rpc("rental_money", { p_id: id }), config(d)]), s = a.signed_snapshot, t = m.totals;
+  const [a, m, cfg] = await Promise.all([d.rpc("rental_get", { p_id: id }), d.rpc("rental_money", { p_id: id }), config(d)]), s = a.signed_snapshot, t = m.totals, W = words(s);
   const owes = Number(t.balance) > 0, pay = owes ? payFor(cfg, s.signed.payment_method) : "", bill = live(m) ? button(invoiceUrl(d, m), "View your invoice") : "";
   const last = m.payments.filter((p: Any) => (kind === "refund") === (Number(p.amount) < 0)).at(-1);
   let subject: string, title: string, body: string;
   if (kind === "invoice") {
     subject = `Invoice ${m.invoice.no} updated: ${usd(t.balance)} due`; title = "Your invoice was updated";
-    body = `<p>Hi ${first(s)},</p><p>We updated the invoice for your rental. Your signed agreement has not changed. ${owes ? `<strong>${usd(t.balance)} is due.</strong>` : "Nothing is due."}</p>`;
+    body = `<p>Hi ${first(s)},</p><p>We updated the invoice for your ${W.noun}. Your signed agreement has not changed. ${owes ? `<strong>${usd(t.balance)} is due.</strong>` : "Nothing is due."}</p>`;
   } else if (kind === "refund") {
-    const v = usd(-Number(last.amount)); subject = `Refund: ${v} from your Come With rental`; title = "Refund sent";
-    body = `<p>Hi ${first(s)},</p><p>We refunded <strong>${v}</strong> by ${esc(last.method)} on ${longDate(last.on)}${Number(last.tax) ? `, including ${usd(-Number(last.tax))} of sales tax` : ""}.${a.status === "cancelled" ? " This rental is cancelled." : ""}</p>`;
+    const v = usd(-Number(last.amount)); subject = `Refund: ${v} from your Come With ${W.noun}`; title = "Refund sent";
+    body = `<p>Hi ${first(s)},</p><p>We refunded <strong>${v}</strong> by ${esc(last.method)} on ${longDate(last.on)}${Number(last.tax) ? `, including ${usd(-Number(last.tax))} of sales tax` : ""}.${a.status === "cancelled" ? ` This ${W.noun} is cancelled.` : ""}</p>`;
   } else {
-    const v = last ? usd(last.amount) : ""; subject = last ? `Receipt: ${v} for your Come With rental` : "Receipt: your damage deposit"; title = last ? "Payment received" : "Deposit received";
+    const v = last ? usd(last.amount) : ""; subject = last ? `Receipt: ${v} for your Come With ${W.noun}` : "Receipt: your damage deposit"; title = last ? "Payment received" : "Deposit received";
     body = (last ? `<p>Thanks, ${first(s)}. We received <strong>${v}</strong> by ${esc(last.method)} on ${longDate(last.on)}${Number(last.tax) ? `, including ${usd(last.tax)} of sales tax` : ""}. ${owes ? `<strong>${usd(t.balance)} is still due.</strong>` : "You are paid in full."}</p>` : `<p>Thanks, ${first(s)}.</p>`) +
       (a.deposit_received_at ? `<p>We also have your <strong>${usd(a.deposit_amount)} damage deposit</strong>. It is separate from the rental payment.</p>` : "");
   }
@@ -217,11 +232,11 @@ async function route(b: Any, d: Deps): Promise<Reply> {
     if (!a || !a.offer || a.status === "cancelled") return no(404, SAID.RENTAL_GONE[1], "RENTAL_GONE");
     if (a.client_signed_at) {
       const m = a.admin_signed_at ? await d.rpc("rental_money", { p_id: a.id }) : null;
-      return ok({ signed: true, invoice: live(m) ? { no: m.invoice.no, url: invoiceUrl(d, m), total: usd(m.totals.total), balance: Number(m.totals.balance) > 0 ? usd(m.totals.balance) : "" } : null, countersigned: !!a.admin_signed_at, summary: summaryHtml(a.signed_snapshot), terms: termsHtml(a.signed_snapshot),
+      return ok({ signed: true, title: titleOf(a.signed_snapshot), noun: words(a.signed_snapshot).noun, invoice: live(m) ? { no: m.invoice.no, url: invoiceUrl(d, m), total: usd(m.totals.total), balance: Number(m.totals.balance) > 0 ? usd(m.totals.balance) : "" } : null, countersigned: !!a.admin_signed_at, summary: summaryHtml(a.signed_snapshot), terms: termsHtml(a.signed_snapshot),
         signatures: signaturesHtml(a.signed_snapshot, counter(a)), pay: a.paid_at ? "" : payFor(await config(d), a.signed_snapshot.signed.payment_method) });
     }
     if (Date.parse(a.link_expires_at) < now(d)) return no(410, SAID.RENTAL_EXPIRED[1], "RENTAL_EXPIRED");
-    return ok({ signed: false, rev: a.offer_rev, phone: a.customer_phone || "", payment: a.payment_method || "", total: usd(a.total_amount), tax_off: taxOff(a.offer.money), payments: onKeys(await config(d)),
+    return ok({ signed: false, title: titleOf(a.offer), noun: words(a.offer).noun, rev: a.offer_rev, phone: a.customer_phone || "", payment: a.payment_method || "", total: usd(a.total_amount), tax_off: taxOff(a.offer.money), payments: onKeys(await config(d)),
       summary: summaryHtml(a.offer), terms: termsHtml(a.offer) });
   }
 
@@ -230,20 +245,26 @@ async function route(b: Any, d: Deps): Promise<Reply> {
   if (!me) return no(401, "Please sign in to the dashboard.");
 
   if (action === "quote" || action === "send") {
-    const r = await build(b, d);
-    const delivery = amount(b.delivery_fee, "Delivery fee"), deposit = amount(b.deposit, "Deposit"), discount = amount(b.discount, "Discount");
+    const r = await build(b, d), service = b.service === true;
+    const delivery = service ? 0 : amount(b.delivery_fee, "Delivery fee"), deposit = service ? 0 : amount(b.deposit, "Deposit"), discount = amount(b.discount, "Discount");
     const cfg = await config(d), id = b.id ? String(b.id) : null;
     // Exempt = Keith has a certificate on file for this email. It is looked up here; a browser cannot claim it.
     const exempt: boolean = cfg.tax_on && EMAIL.test(clip(b.email, 200)) ? await d.rpc("rental_is_exempt", { p_email: clip(b.email, 200) }) : false;
-    const work = workOf(b.work), money = total(r.lines, r.days, delivery, discount, taxOf(cfg, b.tax_rate, exempt), work);
+    const work = workOf(b.work, cfg.film_rates), film = work.some((w) => filmOf(w.type));
+    if (service && !film) throw new Bad("Add at least one filming or editing line.");
+    const shoot = shootOf(b, work, r.pickup), hold = shoot.hold, money = total(r.lines, r.days, delivery, discount, taxOf(cfg, b.tax_rate, exempt), work);
     if (action === "quote") {
-      return ok({ lines: r.lines, work, money, deposit, conflicts: await d.rpc("rental_conflicts", { p_items: r.keys, p_start: r.start, p_end: r.end, p_exclude: id }) });
+      return ok({ lines: r.lines, work, money, deposit, film_at: shoot.film_at,
+        conflicts: await d.rpc("rental_check", { p_items: r.keys, p_start: r.start, p_end: r.end, p_reserves: hold?.reserves ?? [], p_hold_start: hold?.start ?? null, p_hold_end: hold?.end ?? null, p_exclude: id }) });
     }
-    const who = person(b), address = clip(b.delivery_address, 300), note = clip(b.note, 1500);
+    const who = person(b), address = service ? "" : clip(b.delivery_address, 300), location = clip(b.location, 300), note = clip(b.note, 1500);
     if (delivery && !address) throw new Bad("Add the delivery address, or set the delivery fee to 0.");
-    const offer = { customer: who, lines: r.lines, work, pickup_local: r.pickup, return_local: r.ret, delivery: address || null, pickup_place: cfg.pickup_location, money, deposit, note: note || null,
-      terms: termsFor(money.late_fee), consent: CONSENT, company: cfg.company, owner: cfg.signer };
-    const s = await d.rpc("rental_send", { p_user: me.id, p: { id, ...who, lines: r.lines, start: r.start, end: r.end, pickup_local: r.pickup, days: r.days,
+    if (hold && service && !location) throw new Bad("Add where the filming is.");
+    const filming = film ? { kind: service ? "service" : "both", film_at: shoot.film_at, shoot: !!hold, location: location || null, revision_rate: Number(cfg.film_rates.edit_hour) } : {};
+    const offer = { ...filming, customer: who, lines: r.lines, work, pickup_local: r.pickup, return_local: r.ret, delivery: address || null, pickup_place: cfg.pickup_location, money, deposit, note: note || null,
+      terms: service ? serviceTermsFor(cfg.film_rates.edit_hour) : film ? [...termsFor(money.late_fee), ...serviceTermsFor(cfg.film_rates.edit_hour, TERMS.length)] : termsFor(money.late_fee),
+      consent: film ? CONSENT.replace("Equipment Rental Agreement", titleOf(filming)) : CONSENT, company: cfg.company, owner: cfg.signer };
+    const s = await d.rpc("rental_send", { p_user: me.id, p: { id, service_only: service, location: location || null, reserves: hold?.reserves ?? [], hold_start: hold?.start ?? null, hold_end: hold?.end ?? null, ...who, lines: r.lines, start: r.start, end: r.end, pickup_local: r.pickup, days: r.days,
       delivery_address: address || null, delivery_fee: delivery, discount, subtotal: money.subtotal, total: money.total, deposit, late_fee: money.late_fee, ...taxCols(money), offer } });
     const { link, failed } = await sendForm(d, await d.rpc("rental_get", { p_id: s.id }));
     return ok({ id: s.id, link, expires_at: s.expires_at, emailed: !failed, email_error: failed, money });
@@ -270,6 +291,15 @@ async function route(b: Any, d: Deps): Promise<Reply> {
 
   const id = clip(b.id, 40);
   if (!UUID.test(id)) return no(400, "Which rental?");
+  if (action === "crew") {
+    master("pick who does the job");
+    const pct = b.pct == null || String(b.pct).trim() === "" ? null : Number(b.pct), crew = (Array.isArray(b.crew) ? b.crew : []).map((o: Any) => ({ actor_id: String(o.actor_id ?? ""), pct: Number(o.pct) }));
+    if (pct !== null && !(pct >= 0 && pct <= 100)) throw new Bad("Their share has to be between 0 and 100.");
+    if (crew.some((o: Any) => !UUID.test(o.actor_id) || !(o.pct > 0 && o.pct <= 100))) throw new Bad("Each row needs a person and a part.");
+    if (new Set(crew.map((o: Any) => o.actor_id)).size !== crew.length) throw new Bad("Someone is on there twice.");
+    if (crew.length && Math.abs(crew.reduce((t: number, o: Any) => t + o.pct, 0) - 100) > 1e-9) throw new Bad("Their parts have to add up to 100%.");
+    return ok({ ok: true, ...(await d.rpc("rental_crew_set", { p_id: id, p_pct: pct, p_crew: JSON.stringify(crew), p_user: me.id })) });
+  }
   if (action === "money") { sees(); return ok(await d.rpc("rental_money", { p_id: id })); }
   if (action === "countersign") {
     master("countersign");
@@ -292,7 +322,17 @@ async function route(b: Any, d: Deps): Promise<Reply> {
     const late = b.late ? Math.floor(Number(b.late.days)) : 0;
     if (b.late && !(late >= 1 && late <= 365)) throw new Bad("How many days late?");
     const lines = b.late ? [{ type: "late_fee", qty: late, taxable: false }]   // never taxed (Keith, 2026-12-28)
-      : workOf(b.work);
+      : await (async () => {
+        const [cfg, m, a] = await Promise.all([config(d), d.rpc("rental_money", { p_id: id }), d.rpc("rental_get", { p_id: id })]), had = (m?.lines || []).filter((l: Any) => l.kind === "film");
+        const covered = had.some((l: Any) => l.type === "film_rush") ? [] : had.map((l: Any) => ({ ...l, qty: Number(l.qty), rate: Number(l.rate) }));
+        const out: Any[] = workOf(b.work, cfg.film_rates, covered);
+        // A shoot added now holds the camera and interface. One already on the booking keeps the date it has.
+        if (out.some(isShoot) && a && !(a.reserves || []).length) {
+          if (!b.film_at) throw new Bad("Pick the filming date.");
+          out[0] = { ...out[0], hold: shootOf(b, out, "").hold };
+        }
+        return out;
+      })();
     if (!lines.length) throw new Bad("Add at least one work line.");
     const r = await d.rpc("rental_charge", { p_id: id, p_lines: JSON.stringify(lines), p_user: me.id });
     return ok({ ok: true, ...r, emailed: !(await moneyMail(d, id, "invoice")) });
@@ -323,7 +363,7 @@ async function route(b: Any, d: Deps): Promise<Reply> {
     return ok({ ok: true, ...(await d.rpc("rental_work_save", { p_user: me.id, p_id: id, p: { payable_id: b.payable_id || undefined, actor_id: b.actor_id, type: w.type, description: w.description,
       hours: w.hourly ? w.qty : undefined, rate: w.hourly ? w.rate : undefined, amount: workAmount(w) } })) });
   }
-  if (action === "picked_up" || action === "returned" || action === "deposit_returned") return ok({ ok: true, ...(await d.rpc("rental_mark", { p_id: id, p_what: action })) });
+  if (action === "picked_up" || action === "returned" || action === "done" || action === "deposit_returned") return ok({ ok: true, ...(await d.rpc("rental_mark", { p_id: id, p_what: action })) });
   if (action === "resend") {                // exactly what is on file, nothing re-priced
     const a = await d.rpc("rental_get", { p_id: id }), key = String(b.mail ?? "");
     if (!a) return no(404, "That rental is gone.");

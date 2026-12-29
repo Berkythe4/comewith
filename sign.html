@@ -219,9 +219,11 @@ async function callFn(url, body) {
 // ---- Equipment rental: the server builds the summary and the terms (one renderer, shared with the emails) ----
 function rentalFn(body) { return callFn(`${SUPABASE_URL}/functions/v1/rental`, { token: rentalToken, ...body }); }
 async function loadRental(notice) {
-  document.querySelector('.brand-sub').textContent = 'Equipment rental agreement';
+  document.querySelector('.brand-sub').textContent = 'Agreement';
   try {
-    renderRental(await rentalFn({ action: 'view' }), notice);
+    const r = await rentalFn({ action: 'view' });
+    document.querySelector('.brand-sub').textContent = r.title || 'Equipment rental agreement';
+    renderRental(r, notice);
   } catch (e) {
     setState('err', e.message || 'Could not load this rental. Please check your connection and reload.');
   }
@@ -229,7 +231,7 @@ async function loadRental(notice) {
 function renderRental(r, notice) {
   if (r.signed) {
     showContent(`<div class="rental">
-      <div class="state ok">${r.countersigned ? 'Confirmed. Both sides have signed.' : 'Signed. Thank you! A copy is on its way to your email. The rental is confirmed once Come With signs, and you will get the final copy then.'}</div>
+      <div class="state ok">${r.countersigned ? 'Confirmed. Both sides have signed.' : 'Signed. Thank you! A copy is on its way to your email. The ' + escapeHtml(r.noun || 'rental') + ' is confirmed once Come With signs, and you will get the final copy then.'}</div>
       ${r.invoice ? `<p style="margin:14px 0;"><a href="${escapeHtml(r.invoice.url)}" class="sign-btn" style="display:block;text-align:center;text-decoration:none;">Invoice ${escapeHtml(r.invoice.no)}: ${r.invoice.balance ? escapeHtml(r.invoice.balance) + ' due' : 'paid in full'}</a></p>` : ''}${r.pay || ''}${r.summary}${r.terms}${r.signatures}</div>`);
     return;
   }

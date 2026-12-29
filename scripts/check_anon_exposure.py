@@ -59,6 +59,7 @@ MUST_BE_EMPTY = [
     ("rental_split", "how one rental's gear share is divided (315)"),
     ("rental_payments", "what renters paid and were refunded (315)"),
     ("rental_payables", "what gear owners and workers are owed (315)"),
+    ("rental_film_crew", "who does a filming job and their part of the pay (316)"),
     ("v_pl_internal", "Come With paying Consulting, taken out of combined totals (315)"),
     ("rental_tax_log", "sales tax collected on rentals (313)"),
     ("rental_settings", "how renters pay Keith, and where alerts go (313)"),
