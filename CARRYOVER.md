@@ -1,3 +1,22 @@
+# Carryover - 2026-12-29 Filming and editing: built and tested, PARKED on a branch (keith-comewith machine)
+
+**Not live.** Branch **`filming-editing-316`** (pushed). Repo and prod are both still at migration **315**; 316 exists only on the branch and has never run on prod.
+**Blocked by one thing:** `SBP_PAT` in `.env` answers 401 "Invalid access token" (the file dates from 2026-10-02). Keith makes a new one at supabase.com/dashboard/account/tokens.
+Keith said "deploy" on 2026-12-29 after reading the service terms, so the wording in `SERVICE_TERMS` (`rental/doc.ts`) is approved as written.
+Tests: 128 flow + 56 money + 70 filming, all pass on a throwaway database. One flow run crashed while five checks started together; its error was not kept and it did not
+happen again in three more runs. Five financial views anon 401; anon sweep clean. The signed-in sweep was not run (it needs the token).
+
+## Finish it, in this order
+1. `git fetch`; check 316 is still free on master. `git checkout filming-editing-316` and merge master in.
+2. Read C001 and M004 on prod: they must be the Osmo Pocket 3 and the Focusrite interface, available, with no upcoming use that clashes. The migration raises if they are not. **Never yet verified.**
+3. Dry-run 316 (`commit;` swapped for `rollback;` on its own line), then apply it. Run `supabase/checks/post_apply.sql`.
+4. `python scripts/deploy_edge_function.py rental` straight after. `invoice-doc` did not change.
+5. Merge to `master` and push (Netlify). Steps 3 to 5 back to back: the old dashboard keeps working on the new database, the new one does not work on the old.
+6. Live test: Full Night with two people, CDJs + Set + Social, a blocked Pocket 3, then delete the test rows and put the invoice counter back.
+7. `check_anon_exposure.py`, `check_financial_views.py`, `check_signed_in_exposure.py`; then update this file and ROADMAP. LEARNINGS §181 and the CLAUDE.md rule are on the branch.
+
+---
+
 # Carryover - 2026-12-28 (2) Rentals: gear owner split, invoices, work pay, pay out (keith-comewith machine, Standard close)
 
 On `master`, deployed; nothing parked. Migration **315** (repo = prod = 315). LEARNINGS ends at **§180**. `rental` v3, `invoice-doc` v23, `dj-invoice` v6.

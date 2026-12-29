@@ -1,3 +1,4 @@
+- [Filming and editing](project_filming_editing.md) — 316 built + tested, PARKED on branch filming-editing-316 (2026-12-29) until SBP_PAT is renewed; steps in CARRYOVER
 - [DJ MVP](project_dj_mvp.md) — FOCUS: DJ TOOL live with first alpha user Kristen (269-312, rounds 9-10 on 12-26: her feedback, merge, many venues); waiting on her To tidy run; next Resend SMTP → radio search tool
 - [2026 tax review](project_tax_review_2026.md) — local/private in planner data/tax_2026; gear = Keith/Consulting ledger, phone in thirds, DI = ELA fundraiser (off Schedule C), Simplifi omits Excluded rows
 - [Block Planner](project_block_planner.md) — /planner + block-planner fn; 263 Planned column live; per-person planners (Google optional, setup walkthrough, ◐ worked-on) SHIPPED 12-07 (264, fns v7/v3); next: teammate's first live run
