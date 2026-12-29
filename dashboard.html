@@ -20051,10 +20051,31 @@ function artistShows(name) {
 }
 const watchKey = (kind, ref) => kind + ':' + String(ref).toLowerCase();
 function isWatched(kind, ref) { return !!(raState.watch && raState.watch[watchKey(kind, ref)]); }
+// Feeds spell a name their own way ("Surfing DJs" for "SurfingDJs"), so matching
+// ignores case, accents, spaces and punctuation. For comparing only, never shown.
+const watchNameKey = (n) => {
+  const low = String(n || '').trim().toLowerCase();
+  return low.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]/gu, '') || low;
+};
+// The live watchlist entry for an artist, or null. Archived entries do not count.
+function raWatchOf(a) {
+  const m = raState.watchArtists; if (!m || !a) return null;
+  return m.byName.get(watchNameKey(a.name)) || (a.soundcloud && m.bySc.get(raKey(a.soundcloud))) || null;
+}
+function raIndexWatch() {
+  const byName = new Map(), bySc = new Map();
+  (raState.watchList || []).forEach(w => {
+    if (w.kind !== 'artist' || w.archived || !(w.label || '').trim()) return;
+    byName.set(watchNameKey(w.label), w);
+    if (/soundcloud\.com\//i.test(w.sublabel || '')) bySc.set(raKey(w.sublabel), w);
+  });
+  raState.watchArtists = { byName, bySc };
+}
 async function raLoadWatch() {
   const { data } = await sb.from('watchlist').select('*').order('created_at', { ascending: false });
   raState.watch = {}; raState.watchList = data || [];
   (data || []).forEach(w => { raState.watch[watchKey(w.kind, w.ref)] = w; });
+  raIndexWatch();
 }
 function rerenderActive() { if (document.querySelector('#panel-market.active')) renderMarket(); if (document.querySelector('#panel-ra-market.active')) renderRaMarket(); }
 async function openWatchModal(kind, ref, label, meta) {
@@ -20154,7 +20175,7 @@ function renderMkTopArtists() {
 // the pop-out modal (Connect / Export) work too — the modal is not inside the panel.
 document.addEventListener('click', async (e) => {
   const t = e.target;
-  if (!t.closest('[data-ra-refresh],[data-ra-matchsc],[data-ra-refreshall],[data-ra-scan],[data-ra-rescan],[data-ra-scancancel],[data-ra-weeks],[data-ra-prodtoggle],[data-ra-noscoggle],[data-ra-nyctoggle],[data-ra-addentity],[data-ra-addshow],[data-ra-addshow-for],[data-ra-watchtoggle],[data-ra-pullbit],[data-ra-watchadd],[data-ra-rename],[data-ra-play],[data-ra-songs],[data-ra-songsort],[data-ra-trackplay],[data-ra-addtrack],[data-ra-removetrack],[data-ra-plmove],[data-ra-playstation],[data-ra-copytracks],[data-ra-clearpl],[data-ra-export],[data-ra-exportmine],[data-ra-connect],[data-ra-publish],[data-ra-copytracklist],[data-ra-preview],[data-ra-sync],[data-ra-follow],[data-ra-unfollow],[data-ra-repost],[data-ra-unrepost],[data-ra-closeplayer],[data-ra-finalize],[data-ra-mixupload],[data-ra-mixlink],[data-ra-mixfind],[data-ra-genweek],[data-ra-mode],[data-ra-ccplan],[data-ra-ccedition],[data-ra-ccopen],[data-ra-ccdetails],[data-ra-ccschedule],[data-ra-ccmixfind],[data-ra-detmixfind],[data-ra-ccgenweek],[data-ra-cctaskadd],[data-ra-cctaskedit],[data-ra-ccnoteadd],[data-ra-ccclip],[data-ra-ccnotify],[data-ra-history],[data-ra-histfilter],[data-ra-hideplayed],[data-ra-unpub],[data-ra-repub],[data-ra-refreshshows],[data-ra-stationtoggle],[data-ra-clearsearch],[data-ra-clearfilters],[data-ra-rekordbox],[data-ra-addmanual],[data-ra-fsplaylist],[data-ra-edittrack],[data-ra-sources],[data-ra-bptoken],[data-ra-bpnet],[data-ra-bpcat],[data-ra-bpcattoken],[data-ra-bpplay],[data-ra-bpadd],[data-ra-energy],[data-ra-note],[data-ra-bpskip],[data-ra-copybuy],[data-ra-epdetails],[data-ra-showpick],[data-ra-schedule],[data-ra-unschedule]')) return;
+  if (!t.closest('[data-ra-refresh],[data-ra-matchsc],[data-ra-refreshall],[data-ra-scan],[data-ra-rescan],[data-ra-scancancel],[data-ra-weeks],[data-ra-prodtoggle],[data-ra-noscoggle],[data-ra-nyctoggle],[data-ra-watchonly],[data-ra-addentity],[data-ra-addshow],[data-ra-addshow-for],[data-ra-watchtoggle],[data-ra-pullbit],[data-ra-watchadd],[data-ra-rename],[data-ra-play],[data-ra-songs],[data-ra-songsort],[data-ra-trackplay],[data-ra-addtrack],[data-ra-removetrack],[data-ra-plmove],[data-ra-playstation],[data-ra-copytracks],[data-ra-clearpl],[data-ra-export],[data-ra-exportmine],[data-ra-connect],[data-ra-publish],[data-ra-copytracklist],[data-ra-preview],[data-ra-sync],[data-ra-follow],[data-ra-unfollow],[data-ra-repost],[data-ra-unrepost],[data-ra-closeplayer],[data-ra-finalize],[data-ra-mixupload],[data-ra-mixlink],[data-ra-mixfind],[data-ra-genweek],[data-ra-mode],[data-ra-ccplan],[data-ra-ccedition],[data-ra-ccopen],[data-ra-ccdetails],[data-ra-ccschedule],[data-ra-ccmixfind],[data-ra-detmixfind],[data-ra-ccgenweek],[data-ra-cctaskadd],[data-ra-cctaskedit],[data-ra-ccnoteadd],[data-ra-ccclip],[data-ra-ccnotify],[data-ra-history],[data-ra-histfilter],[data-ra-hideplayed],[data-ra-unpub],[data-ra-repub],[data-ra-refreshshows],[data-ra-stationtoggle],[data-ra-clearsearch],[data-ra-clearfilters],[data-ra-rekordbox],[data-ra-addmanual],[data-ra-fsplaylist],[data-ra-edittrack],[data-ra-sources],[data-ra-bptoken],[data-ra-bpnet],[data-ra-bpcat],[data-ra-bpcattoken],[data-ra-bpplay],[data-ra-bpadd],[data-ra-energy],[data-ra-note],[data-ra-bpskip],[data-ra-copybuy],[data-ra-epdetails],[data-ra-showpick],[data-ra-schedule],[data-ra-unschedule]')) return;
   if (t.closest('[data-ra-stationtoggle]')) { const y = scrollPos(); raState.stationOpen = !raState.stationOpen; renderRaMarket(); scrollToPos(y); return; }
   if (t.closest('[data-ra-clearsearch]')) { raState.search = ''; renderRaMarket(); const el = document.querySelector('#panel-ra-market [data-ra-search]'); if (el) el.focus(); return; }
   if (t.closest('[data-ra-clearfilters]')) { raState.search = ''; raState.genre = ''; raState.venue = ''; raState.sourceFilter = ''; renderRaMarket(); return; }
@@ -20220,6 +20241,7 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-ra-noscoggle]')) { raState.showNoSc = !raState.showNoSc; renderRaMarket(); return; }
   if (t.closest('[data-ra-nyctoggle]')) { raState.nycOnly = !raState.nycOnly; renderRaMarket(); return; }
   if (t.closest('[data-ra-addentity]')) { raAddOpen(); return; }
+  if (t.closest('[data-ra-watchonly]')) { raState.watchOnly = !raState.watchOnly; renderRaMarket(); return; }
   if (t.closest('[data-ra-watchtoggle]')) { raState.watchOpen = !raState.watchOpen; renderRaMarket(); return; }
   const shf = t.closest('[data-ra-addshow-for]'); if (shf) { raAddShowOpen(shf.dataset.raAddshowFor); return; }
   if (t.closest('[data-ra-addshow]')) { raAddShowOpen(''); return; }
@@ -20327,6 +20349,7 @@ $('panel-ra-market').addEventListener('input', (e) => {
   }
 });
 async function raRefresh(btn) {
+  const watchBefore = new Set(raWatchCoverage().filter(c => c.found).map(c => c.label));
   if (btn) { btn.disabled = true; btn.textContent = '↻ Pulling… (~20s)'; }
   try {
     // Cover the near term (the Market and Scene screens read it) AND the radio
@@ -20369,7 +20392,11 @@ async function raRefresh(btn) {
     raState.events = []; raState.venues = []; raState.sceneEvents = null;   // force fresh reload of the scene data (both map modes)
     if (document.querySelector('#panel-scene-map.active')) await loadSceneMap();
     else if (document.querySelector('#panel-market.active')) await loadMarket();
-    else await loadRaMarket();
+    else {
+      await loadRaMarket();
+      const fresh = raWatchCoverage().filter(c => c.found && !watchBefore.has(c.label));
+      if (fresh.length) toast(`★ On your watchlist and now playing NYC: ${fresh.map(c => c.label).join(', ')}`, 'ok');
+    }
   } catch (e) { toast('Pull failed: ' + (e.message || e), 'err'); if (btn) { btn.disabled = false; btn.textContent = '↻ Pull shows'; } }
 }
 // ════════ Scene Map (panel-scene-map) — internal geographic web of the scene ════
@@ -21308,6 +21335,7 @@ function raRadioList() {
   // producers-only filter below) — that's how you actually see DICE shows.
   if (raState.sourceFilter) out = out.filter(a => (a.source || 'ra') === raState.sourceFilter);
   if (raState.nycOnly) out = out.filter(a => isNyc(a));
+  if (raState.watchOnly) out = out.filter(a => raWatchOf(a));
   const ql = raState.search.toLowerCase();
   // Search every venue they play in the window too, for the same reason the
   // filter does — typing a room's name should find everyone on its bills.
@@ -21322,7 +21350,7 @@ function raRadioList() {
   // Record what this filter removes. Hiding 15 of 37 artists without saying so
   // reads as "that is all there is" — the same failure as a silent cap (§18).
   const beforeProducers = out.length;
-  if (raState.producersOnly && !raState.sourceFilter) out = out.filter(a => a.is_partner || (a.c && a.c.is_producer) || (!a.soundcloud && raState.showNoSc));
+  if (raState.producersOnly && !raState.sourceFilter) out = out.filter(a => a.is_partner || raWatchOf(a) || (a.c && a.c.is_producer) || (!a.soundcloud && raState.showNoSc));
   raState._hiddenByProducers = beforeProducers - out.length;
   const s = raState.sort, songs = a => a.c ? a.c.song_count || 0 : -1;
   const scFol = a => (a.c && a.c.ok && a.c.followers != null) ? Number(a.c.followers) : null;
@@ -21416,16 +21444,18 @@ function renderRaRadio() {
         : !c.ok ? `<span class="li-sub" style="color:var(--mid,#888)">⚠ profile unavailable</span>`
           : c.is_producer ? `<span class="role-chip" style="cursor:default;background:var(--green,#1f7a1f);color:#fff;">🎛 Producer · ${c.song_count} song${c.song_count === 1 ? '' : 's'}</span>`
             : `<span class="role-chip" style="cursor:default;">🎧 DJ · sets only</span>`;
-    return `<div class="hub-li" style="flex-wrap:wrap;">
+    const w = raWatchOf(a);
+    const watchChip = w ? ` <span class="role-chip" style="cursor:default;background:var(--gold,#e9b949);color:#180c12;font-weight:700;" title="${escapeHtml('On your watchlist as ' + w.label + ' · ' + (WATCH_REASONS[w.reason] || 'no reason set') + (w.note ? ' · ' + w.note : ''))}">★ Watchlist</span>` : '';
+    return `<div class="hub-li" style="flex-wrap:wrap;${w ? 'box-shadow:inset 4px 0 0 var(--gold,#e9b949);padding-left:12px;' : ''}">
       <div class="li-main">
-        <strong>${escapeHtml(a.name)}</strong>${buzzChip} ${raSourceTag(a.source)}${nycTag(a)}${a.is_partner ? ` <span class="role-chip" style="cursor:default;background:var(--green,#1f7a1f);color:#fff;font-size:.58rem;padding:1px 6px;" title="Added by you as a partner / manual entry">🤝 partner</span>` : ''}${(c && c.ok && c.followers != null) ? ` <span class="li-sub" title="SoundCloud followers, from the last scan">· ☁ ${fmtNum(c.followers)}</span>` : ''}${(a.follower_count && (a.source || 'ra') === 'ra') ? ` <span class="li-sub" title="People following them on ra.co">· ${fmtNum(a.follower_count)} RA followers</span>` : ''} ${badge}
+        <strong>${escapeHtml(a.name)}</strong>${watchChip}${buzzChip} ${raSourceTag(a.source)}${nycTag(a)}${a.is_partner ? ` <span class="role-chip" style="cursor:default;background:var(--green,#1f7a1f);color:#fff;font-size:.58rem;padding:1px 6px;" title="Added by you as a partner / manual entry">🤝 partner</span>` : ''}${(c && c.ok && c.followers != null) ? ` <span class="li-sub" title="SoundCloud followers, from the last scan">· ☁ ${fmtNum(c.followers)}</span>` : ''}${(a.follower_count && (a.source || 'ra') === 'ra') ? ` <span class="li-sub" title="People following them on ra.co">· ${fmtNum(a.follower_count)} RA followers</span>` : ''} ${badge}
         <div class="li-sub">${a.next_event_date ? 'Playing ' + escapeHtml(a.next_venue || 'NYC') + ' · ' + escapeHtml(fmtDate(a.next_event_date)) : '<span style="color:var(--gold,#B5791F)">Partner · no upcoming show tracked</span>'}${(a.genres || []).length ? ' · ' + escapeHtml((a.genres || []).slice(0, 2).join(', ')) : ''}${a.city ? ' · 📍 ' + escapeHtml(a.city) : ''}</div>
       </div>
       <span style="display:flex;gap:6px;">
         ${a.soundcloud ? `<button class="hub-mini" data-ra-play="${escapeHtml(a.soundcloud)}" data-ra-name="${escapeHtml(a.name)}" title="Play their SoundCloud profile">▶</button>
         <button class="hub-mini" data-ra-songs="${escapeHtml(a.soundcloud)}">${open ? '▾ songs' : '🎵 songs'}</button>` : ''}
         <button class="hub-mini" data-ra-bpcat="${escapeHtml(a.name || '')}" data-ra-bpkey="${escapeHtml(a.key)}" title="Ask Beatport for everything this artist has released — every track with BPM, key, Camelot, price & a preview">🛒 Beatport</button>
-        ${watchBtn('artist', a.name, a.name, { sublabel: a.next_venue || '' })}
+        ${w ? watchBtn('artist', w.ref, w.label, { sublabel: w.sublabel || '' }) : watchBtn('artist', a.name, a.name, { sublabel: a.next_venue || '' })}
         ${igUrl(a.instagram) ? `<a class="hub-mini" href="${escapeHtml(igUrl(a.instagram))}" target="_blank" title="Instagram — follow there">📷</a>` : ''}
         ${c && c.ok && c.sc_user_id ? (raState.followed.has(String(c.sc_user_id))
           ? `<button class="hub-mini" data-ra-unfollow="${escapeHtml(String(c.sc_user_id))}" data-ra-name="${escapeHtml(a.name)}" title="Following on SoundCloud — click to unfollow" style="background:var(--green,#1f7a1f);color:#fff;">✓ following</button>`
@@ -21463,6 +21493,7 @@ function renderRaRadio() {
         <button class="hub-btn" data-ra-addentity title="Add an artist or venue to the database — auto-captures their SoundCloud, city & links (for partnerships)">➕ Add</button>
         <button class="hub-btn" data-ra-pullbit title="Ask Bandsintown where the artists on your WATCHLIST are playing — it sees shows sold anywhere, the artist's own site included, which the three ticketing feeds cannot. Only watchlisted artists are asked about, so nothing off-genre can arrive. Use ＋ watch an artist to add someone.">🎤 Check watchlist tours</button>
         <button class="hub-btn ghost" data-ra-nyctoggle style="${raState.nycOnly ? 'background:var(--hot,#ff5ca8);color:#1a0a12;' : ''}" title="Show only artists whose profile city is NYC (captured from SoundCloud on refresh)">📍 NYC locals</button>
+        <button class="hub-btn ghost" data-ra-watchonly style="${raState.watchOnly ? 'background:var(--gold,#e9b949);color:#180c12;' : ''}" title="Show only artists on your watchlist who are in this window. They always show, even with Producers only on.">★ Watchlist (${raWindowPool().filter(a => raWatchOf(a)).length})</button>
         <button class="hub-btn ghost" data-ra-prodtoggle style="${raState.producersOnly ? 'background:var(--green,#1f7a1f);color:#fff;' : ''}" title="Hide DJs who don't post original songs">🎛 Producers only</button>
         <button class="hub-btn ghost" data-ra-noscoggle style="${raState.showNoSc ? 'background:var(--gold,#B5791F);color:#fff;' : ''}" title="Show only artists that still have no SoundCloud link after a refresh — check Beatport by name instead">🛒 No-SoundCloud${noScCount ? ` (${noScCount})` : ''}</button>
         <span class="li-sub">Window:</span>${[2, 3, 4, 6].map(weekBtn).join('')}
@@ -21479,7 +21510,7 @@ function renderRaRadio() {
       : `${list.length}${list.length !== windowArtists.length ? ' of ' + windowArtists.length : ''} shown · ${producers} producers${unscanned ? ` · ${unscanned} unscanned` : ''}`}</span></h3></div>
     ${renderWatchCoverage()}
     ${(venueNote || hiddenNote) ? `<div class="kpi-hint" style="margin:0 0 7px;">${[venueNote, hiddenNote].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>` : ''}
-    <div class="hub-list ra-zebra" id="raArtistList">${cards || `<div class="hub-empty">${raState.sourceFilter ? `No ${RA_SOURCE[raState.sourceFilter]?.l || raState.sourceFilter.toUpperCase()} shows in this window — widen the window above or hit “↻ Pull shows”.` : raState.producersOnly && !producers ? 'No producers found yet — hit “Scan for producers”.' : 'No artists match — widen the window or clear filters.'}</div>`}</div>`;
+    <div class="hub-list ra-zebra" id="raArtistList">${cards || `<div class="hub-empty">${raState.sourceFilter ? `No ${RA_SOURCE[raState.sourceFilter]?.l || raState.sourceFilter.toUpperCase()} shows in this window — widen the window above or hit “↻ Pull shows”.` : raState.watchOnly ? 'Nobody on your watchlist matches here. Turn off ★ Watchlist, or widen the window.' : raState.producersOnly && !producers ? 'No producers found yet — hit “Scan for producers”.' : 'No artists match — widen the window or clear filters.'}</div>`}</div>`;
 }
 function raRenderArtistTracks(key) {
   const c = raState.cache[key];
@@ -22928,20 +22959,19 @@ async function raAddShowSave() {
 // that never reports back is a list of names; this is what makes it a check.
 function raWatchCoverage() {
   const { start, cut } = raWindow();
-  const idx = raShowIndex();
-  const dated = new Set();
-  raWindowPool().forEach(a => {
-    if (a.next_event_date && a.next_event_date >= start && a.next_event_date <= cut) {
-      dated.add((a.name || '').trim().toLowerCase());
-    }
+  // Soonest show in the window per watchlist entry, matched by the same rule as the list.
+  const next = new Map();
+  const take = (w, date, venue) => {
+    if (!w || !date || date < start || date > cut) return;
+    const cur = next.get(w.id); if (!cur || date < cur.date) next.set(w.id, { date, venue: venue || null });
+  };
+  Object.entries(raShowIndex()).forEach(([name, shows]) => {
+    const w = raWatchOf({ name }); if (w) shows.forEach(s => take(w, s.date, s.venue));
   });
+  raWindowPool().forEach(a => take(raWatchOf(a), a.next_event_date, a.next_venue));
   return (raState.watchList || [])
     .filter(w => w.kind === 'artist' && !w.archived && (w.label || '').trim())
-    .map(w => {
-      const k = (w.label || '').trim().toLowerCase();
-      const shows = (idx[k] || []).filter(s => s.date >= start && s.date <= cut);
-      return { label: w.label, found: shows.length > 0 || dated.has(k), next: shows[0] || null };
-    })
+    .map(w => ({ label: w.label, found: next.has(w.id), next: next.get(w.id) || null }))
     .sort((a, b) => (a.found === b.found ? a.label.localeCompare(b.label) : (a.found ? 1 : -1)));
 }
 function renderWatchCoverage() {
@@ -22955,6 +22985,7 @@ function renderWatchCoverage() {
       <button class="hub-mini" data-ra-addshow title="Enter a gig our feeds cannot see">🎫 add a show</button></div>`;
   }
   const missing = cov.filter(c => !c.found);
+  const playing = cov.filter(c => c.found).sort((a, b) => a.next.date.localeCompare(b.next.date));
   const open = raState.watchOpen;
   return `<div class="kpi-hint" style="margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span>👁 <b>${cov.length - missing.length} of ${cov.length}</b> watchlisted artists have a show in this window${missing.length ? ` · <span style="color:var(--gold,#B5791F)">${missing.length} with none found</span>` : ''}</span>
@@ -22962,6 +22993,7 @@ function renderWatchCoverage() {
       <button class="hub-mini" data-ra-watchadd title="${escapeHtml(WATCH_HOWTO)}">＋ watch an artist</button>
       <button class="hub-mini" data-ra-addshow title="Enter a gig our feeds cannot see — artists, date, venue. It behaves like any other show afterwards.">🎫 add a show</button>
     </div>
+    ${playing.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;">${playing.map(p => `<span class="role-chip" style="cursor:default;border-color:var(--gold,#e9b949);">★ <strong>${escapeHtml(p.label)}</strong> · ${escapeHtml(fmtDate(p.next.date))}${p.next.venue ? ' · ' + escapeHtml(p.next.venue) : ''}</span>`).join('')}</div>` : ''}
     ${open && missing.length ? `<div class="hub-list ra-zebra" style="margin-bottom:10px;">
       <div class="li-sub" style="padding:6px 0;">No record of these in the next ${raState.radioWeeks} weeks. That can mean they are not playing NYC — or that they sell through a platform we do not read (AXS, Tixr, Shotgun, Eventbrite, or their own site). If you know they are playing, add the show.</div>
       ${missing.map(m => `<div class="hub-li" style="display:flex;align-items:center;gap:8px;padding:5px 0;">
