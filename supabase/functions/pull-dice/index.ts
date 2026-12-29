@@ -43,19 +43,36 @@ async function diceMany(reqs: { path: string; body?: unknown }[], waitMs = 25000
   if (error || !Array.isArray(ids)) return fail("enqueue: " + (error?.message || "no ids"));
   const got = new Map<number, any>();
   const until = Date.now() + waitMs;
+  let collectErr = "";
   while (got.size < ids.length && Date.now() < until) {
     await new Promise((r) => setTimeout(r, 500));
-    const { data } = await DB.rpc("dice_fetch_collect", { ids: ids.filter((i: number) => !got.has(i)) });
+    const { data, error: ce } = await DB.rpc("dice_fetch_collect", { ids: ids.filter((i: number) => !got.has(i)) });
+    if (ce) collectErr = ce.message;
     for (const row of data || []) got.set(row.id, row);
   }
   return ids.map((i: number) => {
     const row = got.get(i);
-    if (!row) return { status: null, json: null, err: "no response in time" };
+    if (!row) return { status: null, json: null, err: "no response in time" + (collectErr ? ` (collect: ${collectErr})` : "") };
     if (row.timed_out || row.error_msg) return { status: null, json: null, err: row.error_msg || "timed out" };
     if (row.status_code !== 200) return { status: row.status_code, json: null, err: `HTTP ${row.status_code}` };
     try { return { status: 200, json: JSON.parse(row.content), err: "" }; }
     catch { return { status: 200, json: null, err: "not JSON (challenge page?)" }; }
   });
+}
+
+// Ask again for whatever did not come back. On 2026-12-29 the replies to the two biggest
+// searches (music:dj, music:party) reached the database but never reached this function,
+// and one lost page cost ~340 shows. No new attempt starts after `stopAt`.
+async function diceRetry(reqs: { path: string; body?: unknown }[], stopAt: number): Promise<DiceRes[]> {
+  const out = await diceMany(reqs, 18000);
+  for (let attempt = 0; attempt < 2 && Date.now() < stopAt; attempt++) {
+    // A 404 is an answer (the event is gone); asking again will not change it.
+    const miss = out.map((r, i) => (r.json || r.status === 404 ? -1 : i)).filter((i) => i >= 0);
+    if (!miss.length) break;
+    const again = await diceMany(miss.map((i) => reqs[i]), 12000);
+    again.forEach((r, k) => { if (r.json || r.status) out[miss[k]] = r; });
+  }
+  return out;
 }
 
 // NYC point (matches RA area 8) + the electronic/EDM genre tags DICE exposes.
@@ -83,7 +100,7 @@ const MAX_PAGES = 12;
 //
 // Pages come back date-ascending, so once a whole page sits beyond the window
 // there is nothing later worth asking for.
-async function search(tag: string, cutoff: string, stats: { pages: number; lastStatus: string; failed: string[] }): Promise<any[]> {
+async function search(tag: string, cutoff: string, stopAt: number, stats: { pages: number; lastStatus: string; failed: string[] }): Promise<any[]> {
   const out: any[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
@@ -91,7 +108,7 @@ async function search(tag: string, cutoff: string, stats: { pages: number; lastS
   for (let page = 0; page < MAX_PAGES; page++) {
     const body: Record<string, unknown> = { tag, lat: NYC.lat, lng: NYC.lng };
     if (cursor) body.cursor = cursor;
-    const [res] = await diceMany([{ path: "/unified_search", body }]);
+    const [res] = await diceRetry([{ path: "/unified_search", body }], stopAt);
     // A failed page is recorded, not just skipped: every later page of this tag goes
     // unseen, and the prune must not read "unseen" as "gone".
     if (!res.json) { stats.lastStatus = res.err; stats.failed.push(`${tag} page ${page + 1}`); break; }
@@ -155,6 +172,9 @@ Deno.serve(async (req) => {
     // Every row this run writes carries a fetched_at at or after this instant, so
     // "older than runStart" is exactly "not re-confirmed by this pull" (step 3).
     const runStart = new Date().toISOString();
+    // One clock for the whole run: search retries stop at 60s, detail batches at 110s,
+    // which leaves room for the save inside the ~150s wall clock.
+    const T0 = Date.now();
     const days = Math.min(180, Math.max(7, Number(b.days) || 42));
     const today = new Date().toISOString().slice(0, 10);
     // The window can START in the future. Planning an episode two months out and
@@ -171,7 +191,7 @@ Deno.serve(async (req) => {
     const searchStats = { pages: 0, lastStatus: "", failed: [] as string[] };
     // Tags run in parallel: through the database each page is a queue-and-poll round
     // trip, so sequential tags would spend most of the wall clock waiting.
-    const perTag = await Promise.all(TAGS.map((tag) => search(tag, cutoff, searchStats)));
+    const perTag = await Promise.all(TAGS.map((tag) => search(tag, cutoff, T0 + 60_000, searchStats)));
     for (let t = 0; t < TAGS.length; t++) {
       const tag = TAGS[t], evs = perTag[t];
       for (const e of evs) {
@@ -208,12 +228,12 @@ Deno.serve(async (req) => {
     // SAYING SO beats being killed mid-pass, which writes nothing and leaves no
     // trace of the attempt. Candidates are soonest-first, so what a short run
     // drops is always the far end of the window, never a random hole.
-    const DEADLINE = Date.now() + 110_000;
+    const DEADLINE = T0 + 110_000;
     let timedOut = false;
     for (let i = 0; i < ids.length; i += 50) {
       if (Date.now() > DEADLINE) { timedOut = true; break; }
       const batch = ids.slice(i, i + 50);
-      const details = (await diceMany(batch.map((id) => ({ path: `/events/${id}` })))).map((r) => r.json);
+      const details = (await diceRetry(batch.map((id) => ({ path: `/events/${id}` })), DEADLINE - 15_000)).map((r) => r.json);
       detailOk += details.filter(Boolean).length;
       for (let k = 0; k < batch.length; k++) {
         scanned++;
@@ -329,6 +349,9 @@ Deno.serve(async (req) => {
       // the cap or the clock has a known blind spot at the far end of the window
       // and the UI must show that as a problem, not a tick.
       success: true, source: "dice",
+      // Searches still unanswered after the retries, by name: whole genres may be missing.
+      search_failed: searchStats.failed, search_error: searchStats.failed.length ? searchStats.lastStatus : null,
+      details_missing: ids.length ? scanned - detailOk : 0,
       status: (droppedOverCap > 0 || timedOut || artistError || pruneSkipped) ? "PARTIAL" : "OK",
       // What the prune did, how far it reached, or why it did not run.
       pruned_events: pruned, prune_skipped: pruneSkipped, pruned_before: pruneBefore,

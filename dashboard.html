@@ -20376,19 +20376,19 @@ async function raRefresh(btn) {
     if (data.prune_skipped) keptOld.push('RA: ' + data.prune_skipped);
     try { const r = await sb.functions.invoke('pull-ticketmaster', { body: { days } }); if (r.error) throw r.error; tm = r.data?.edm_saved || 0; if (r.data?.prune_skipped) keptOld.push('Ticketmaster: ' + r.data.prune_skipped); } catch (_) { failed.push('Ticketmaster'); }
     // DICE (source='dice') — reverse-engineered public endpoints, no key.
-    // ~10 DICE shows a day in NYC, so ask for the window's worth of detail budget
-    // rather than the old flat 240 — which bound exactly on the 8/15 pull and cut
-    // the last two weeks off a 4-week window.
-    // 900 = pull-dice's ceiling. Through the database (214) 600 lookups take ~30s, so the
-    // old 600 cap only dropped the far end of the window (39 shows on 2026-09-30).
-    const diceDetail = Math.min(900, Math.max(240, Math.ceil((new Date(winCut + 'T00:00:00Z') - new Date(winStart + 'T00:00:00Z')) / 86400000) * 14));
-    try { const r = await sb.functions.invoke('pull-dice', { body: { from: winStart, to: winCut, maxDetail: diceDetail } }); if (r.error) throw r.error; dice = r.data?.saved || 0; dropped = r.data?.dropped_over_cap || 0; diceLast = r.data?.last_date || null; if (r.data?.prune_skipped) keptOld.push('DICE: ' + r.data.prune_skipped); } catch (_) { failed.push('DICE'); }
+    // Always ask for pull-dice's ceiling (900). Scaling it to 14 shows a day cut 28 shows
+    // off the end of a window holding New Year's Eve (420 candidates, 392 asked for).
+    // The function stops at its own deadline and says what it did not reach.
+    const diceDetail = 900; let diceMissed = [], diceUnread = 0;
+    try { const r = await sb.functions.invoke('pull-dice', { body: { from: winStart, to: winCut, maxDetail: diceDetail } }); if (r.error) throw r.error; dice = r.data?.saved || 0; dropped = r.data?.dropped_over_cap || 0; diceLast = r.data?.last_date || null; diceMissed = r.data?.search_failed || []; diceUnread = r.data?.not_reached || 0; if (r.data?.prune_skipped) keptOld.push('DICE: ' + r.data.prune_skipped); } catch (_) { failed.push('DICE'); }
     toast(`Pulled ${data.events_saved} RA${tm ? ` + ${tm} Ticketmaster` : ''}${dice ? ` + ${dice} DICE` : ''} shows · ${data.artists_with_soundcloud} artists w/ SoundCloud`
       + ` · RA to ${data.to || '?'}, DICE ${winStart}→${winCut}${diceLast ? ` (reached ${diceLast})` : ''}`
       + (data.truncated ? ` · ⚠ RA had more listings than the page budget` : '')
       + (dropped ? ` · ⚠ ${dropped} DICE shows over the detail cap — narrow the window` : '')
+      + (diceMissed.length ? ` · ⚠ DICE lost these searches even after retrying: ${diceMissed.join(', ')}. Pull again.` : '')
+      + (diceUnread ? ` · ⚠ DICE ran out of time before ${diceUnread} shows. Narrow the window.` : '')
       + (failed.length ? ` · ⚠ ${failed.join(' + ')} didn't answer` : '')
-      + (keptOld.length ? ` · ⚠ old shows kept, not pruned (${keptOld.join('; ')})` : ''), (failed.length || dropped || data.truncated || keptOld.length) ? 'err' : 'ok');
+      + (keptOld.length ? ` · ⚠ old shows kept, not pruned (${keptOld.join('; ')})` : ''), (failed.length || dropped || diceMissed.length || diceUnread || data.truncated || keptOld.length) ? 'err' : 'ok');
     raState.events = []; raState.venues = []; raState.sceneEvents = null;   // force fresh reload of the scene data (both map modes)
     if (document.querySelector('#panel-scene-map.active')) await loadSceneMap();
     else if (document.querySelector('#panel-market.active')) await loadMarket();
@@ -21622,7 +21622,7 @@ function raRenderPlaylist() {
       ${grp('arrange', '②', 'Put in order', arranged, `
         <button class="hub-btn ghost" data-ra-export title="Push this to a private playlist in your SoundCloud for a first listen-through">${exportLabel}</button>
         ${has ? '<button class="hub-btn ghost" data-ra-exportmine title="Put a private copy of this station in YOUR OWN SoundCloud account, whoever you are logged in as. SoundCloud asks you to approve Come With once per export; your SoundCloud login is never stored. Two people can each export the same station.">☁ Copy to my SoundCloud</button>' : ''}
-        ${pl.sc_playlist_url ? '<button class="hub-btn ghost" data-ra-sync title="Pull your latest SoundCloud order back in, after you reorder it there. Songs you removed there are logged as passed + carried to next week.">↺ Sync from SoundCloud</button>' : ''}
+        ${pl.sc_playlist_url ? '<button class="hub-btn ghost" data-ra-sync title="Pull your latest SoundCloud order back in, after you reorder it there. Songs you removed there are logged as passed, and go to the next open show once this one is out.">↺ Sync from SoundCloud</button>' : ''}
         ${has ? '<button class="hub-btn" data-ra-rekordbox title="Drop your Rekordbox playlist export here to put the station in the order you actually arranged, pull BPM/key across, and add any bought songs that aren\'t in here yet">🎛 Import Rekordbox order</button>' : ''}`)}
       ${grp('check', '③', 'Check it', false, `
         ${has ? '<button class="hub-btn ghost" data-ra-playstation title="Play the station straight through, in order">▶ Play station</button>' : ''}
@@ -21877,7 +21877,7 @@ function raFsClick(e) {
   const tp = e.target.closest('[data-ra-trackplay]'); if (tp) { raPlay(tp.dataset.raTrackplay, tp.dataset.raName); return; }
   const up = e.target.closest('[data-fs-up]'); if (up) { raMoveTrack(up.dataset.fsUp, 'up'); return; }
   const dn = e.target.closest('[data-fs-down]'); if (dn) { raMoveTrack(dn.dataset.fsDown, 'down'); return; }
-  const rm = e.target.closest('[data-fs-remove]'); if (rm) { if (confirm('Remove this song? It’s logged as passed (carries into next week).')) raRemoveTrack(rm.dataset.fsRemove); return; }
+  const rm = e.target.closest('[data-fs-remove]'); if (rm) { if (confirm('Remove this song? It’s logged as passed (goes to the next open show once this one is out).')) raRemoveTrack(rm.dataset.fsRemove); return; }
 }
 // Drag-drop reorder: move dragId to just before targetId, then renumber sort.
 async function raFsReorder(dragId, targetId) {
@@ -23002,7 +23002,7 @@ function renderWatchCoverage() {
     </div>` : ''}`;
 }
 // Dropping a song = considered and PASSED → permanent song memory (marks it when
-// researching later + auto-carries it into the next station at finalize). Shared
+// researching later + carries it into the next open show when this one goes out, 317). Shared
 // by the ✕ button and the Rekordbox import's "drop the songs I left out".
 async function raLogPassed(t) {
   if (!t) return;

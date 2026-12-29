@@ -386,7 +386,7 @@ Deno.serve(async (req) => {
     // Only remove locally when the snapshot is trustworthy (complete). A track
     // cut on SoundCloud while test-listening = "considered and PASSED" — log it
     // in the permanent song memory so it (a) shows a ✋ mark when researching
-    // future stations and (b) auto-carries into next week's station at finalize.
+    // future stations and (b) carries into the next open show when this one goes out.
     const cut = complete ? (existing || []).filter((t) => !scIds.has(t.sc_track_id)) : [];
     if (cut.length) {
       const now = new Date().toISOString();
@@ -662,29 +662,15 @@ Deno.serve(async (req) => {
       }, { onConflict: "sc_track_id" });
     }
 
-    // Start next week's station (next number) and auto-carry every song that was
-    // considered + passed but never played and never carried before. carried_to
-    // is set once, so cutting a carried song again won't resurrect it forever.
+    // Make sure a station is open, then send the songs passed on THIS show to the next
+    // open show (317). Same SQL functions as the scheduled go-live - one copy of the rule.
     let nextInfo: { id: string; station_no: number; carried: number } | null = null;
     try {
-      const { data: maxRow } = await admin.from("sc_playlists").select("station_no").not("station_no", "is", null).order("station_no", { ascending: false }).limit(1).maybeSingle();
-      const nextNo = (maxRow?.station_no || 0) + 1;
-      const { data: next } = await admin.from("sc_playlists").insert({ name: "Weekly station", station_no: nextNo }).select("id, station_no").single();
-      if (next) {
-        const { data: carry } = await admin.from("sc_song_log").select("sc_track_id, title, artist_name, permalink_url, artwork_url, duration_ms, passed_station_no")
-          .not("passed_at", "is", null).is("played_at", null).is("carried_to", null).order("passed_at");
-        let pos = 0;
-        for (const c of carry || []) {
-          pos += 10;
-          const ins = await admin.from("sc_playlist_tracks").insert({
-            playlist_id: next.id, sc_track_id: c.sc_track_id, title: c.title, artist_name: c.artist_name,
-            permalink_url: c.permalink_url, artwork_url: c.artwork_url, duration_ms: c.duration_ms,
-            sort: pos, carried_from: c.passed_station_no ?? null,
-          });
-          if (!ins.error) await admin.from("sc_song_log").update({ carried_to: next.id, updated_at: nowIso }).eq("sc_track_id", c.sc_track_id);
-        }
-        nextInfo = { id: next.id, station_no: next.station_no, carried: (carry || []).length };
-      }
+      const { error: opErr } = await admin.rpc("radio_open_next_station");
+      if (opErr) console.error("finalize next-station:", opErr.message);
+      const { data: carried, error: caErr } = await admin.rpc("radio_carry_passed", { p_from: playlistId });
+      if (caErr) console.error("finalize carry:", caErr.message);
+      else if (carried?.id) nextInfo = carried;
     } catch (e) { console.error("finalize next-station:", e instanceof Error ? e.message : String(e)); }
 
     // ONE calendar item per episode (289): fold into the planned IG release item
