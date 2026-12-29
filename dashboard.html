@@ -19292,11 +19292,28 @@ async function loadRaMarket() {
 // raState.songLog = permanent song memory keyed by sc_track_id (played/passed/
 // carried marks when researching future stations + the 📜 History view).
 const RA_PL_COLS = 'id,name,note,sc_playlist_url,public_token,published,status,slug,station_no,drop_date,mix_file_path,mix_sc_track_id,mix_sc_track_url,mix_youtube_url,desc_public,desc_sc,published_at,cover_url,mix_by,scheduled_go_live,recap_notes,assigned_to,assigned_actor_id,dj_token,dj_search_params,edition_name,edition_seq';
+// Shows run in AIR-DATE order everywhere (Keith, 2026-12-29), never by show number or
+// by which row is 'building'. Shows still to air come first, soonest at the top; then
+// the aired ones, latest first. Undated shows sort after dated ones, by number.
+const raAirDate = (s) => String(s.scheduled_go_live || s.drop_date || s.published_at || '').slice(0, 10);
+function raByAirDate(a, b) {
+  const x = raAirDate(a) || '9999', y = raAirDate(b) || '9999';
+  return x.localeCompare(y) || (a.station_no || 0) - (b.station_no || 0);
+}
+function raSortShows(list) {
+  const open = list.filter(raIsEditable).sort(raByAirDate);
+  return [...open, ...list.filter(s => !raIsEditable(s)).sort((a, b) => raByAirDate(b, a))];
+}
+// The show to work on: the next one to air that is not already scheduled to publish.
+function raNextShow(list) {
+  const open = raSortShows(list).filter(raIsEditable);
+  return open.find(s => !s.scheduled_go_live) || open[0] || null;
+}
 async function raLoadPlaylist() {
   const { data: all } = await sb.from('sc_playlists').select(RA_PL_COLS).order('station_no', { ascending: false });
-  raState.stations = all || [];
+  raState.stations = raSortShows(all || []);
   let pl = raState.viewPlaylistId ? raState.stations.find(p => p.id === raState.viewPlaylistId) : null;
-  if (!pl) pl = raState.stations.find(p => p.status === 'building' || p.status === 'testing') || null;
+  if (!pl) pl = raNextShow(raState.stations);
   if (!pl) {
     const nextNo = raState.stations.reduce((m, p) => Math.max(m, p.station_no || 0), 0) + 1;
     const ins = await sb.from('sc_playlists').insert({ name: 'Weekly station', station_no: nextNo }).select(RA_PL_COLS).single();
@@ -21922,7 +21939,7 @@ async function loadRadioCC() {
 function ccTasksFor(id) { return (raState.ccTasks || []).filter(t => t.station_id === id); }
 function ccNotesFor(id) { return (raState.ccNotes || []).filter(n => n.station_id === id); }
 function renderRadioCC() {
-  const stations = [...(raState.stations || [])].sort((a, b) => (b.station_no || 0) - (a.station_no || 0));
+  const stations = raSortShows(raState.stations || []);
   const open = raState.ccOpen;
   const card = (s) => {
     const tks = ccTasksFor(s.id), done = tks.filter(t => t.status === 'done').length;
@@ -21965,8 +21982,7 @@ function renderRadioCC() {
       </div>
     </div>`;
   };
-  const nextDrops = stations.filter(s => (s.drop_date || s.scheduled_go_live) && s.status !== 'archived')
-    .sort((a, b) => String(a.scheduled_go_live || a.drop_date).localeCompare(String(b.scheduled_go_live || b.drop_date)));
+  const nextDrops = stations.filter(s => raIsEditable(s) && (s.drop_date || s.scheduled_go_live));
   $('raMarketBody').innerHTML = raModeBar() + `
     <div class="hub-sec-bar"><h3>🎚 Come With Radio — Control Center</h3>
       <span style="display:flex;gap:8px;align-items:center;"><span class="li-sub">${stations.length} episode${stations.length === 1 ? '' : 's'}</span>
@@ -24432,10 +24448,10 @@ async function raScheduleGoLive() {
     if (error) throw new Error(error.message);
     closeKpi();
     await raLoadPlaylist();
-    // jump to the freshly-opened next station so Keith can start building it
-    if (data && data.next_station) { raState.viewPlaylistId = data.next_station; await raLoadPlaylist(); }
+    // jump to the next show to air that still needs building
+    raState.viewPlaylistId = null; await raLoadPlaylist();
     renderRaMarket();
-    toast('Scheduled for ' + fmtWhen(when.toISOString()) + ' · next station opened', 'ok');
+    toast('Scheduled for ' + fmtWhen(when.toISOString()) + (raState.playlist ? ` · now on SHOW ${raState.playlist.station_no ?? ''}` : ''), 'ok');
   } catch (e) { toast('Couldn\'t schedule: ' + (e.message || e), 'err'); if (btn) btn.disabled = false; }
 }
 async function raUnschedule() {
