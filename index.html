@@ -106,6 +106,7 @@
     #diTiers{grid-template-columns:repeat(3,1fr);gap:6px}#diTiers .tier{padding:12px 6px}
     .hero .pic::after{background:linear-gradient(to top,var(--bg) 2%,rgba(20,10,23,.55) 38%,rgba(20,10,23,0) 60%)}
     .hero .say{min-height:0;justify-content:flex-start;padding-top:250px;padding-bottom:26px}}
+  .cardfollow{margin:-10px 0 14px}
   .recapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
   .recap{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel);transition:.2s}
   .recap:hover{transform:translateY(-3px);border-color:var(--hot)}
@@ -299,6 +300,7 @@
     <a class="big" id="emailLink" href="mailto:berky@comewith.org" data-cw="contact.email">berky@comewith.org</a>
     <div class="label">Follow the floor</div>
     <a class="big" id="igLink" href="https://instagram.com/comewithnyc" target="_blank" rel="noopener" data-cw="contact.ig">@comewithnyc</a>
+    <div data-follow class="cardfollow"></div>
     <p class="formnote" data-cw="contact.location">Brooklyn, NY · DJ bookings · production · content · Dance Infusion.</p>
     <div style="margin-top:22px;border-top:1px solid var(--line);padding-top:18px">
       <div class="label" style="margin-bottom:8px" data-cw="news.heading">Never miss a drop</div>
@@ -351,7 +353,7 @@ $('#lbX').onclick=closeVid;$('#lb').addEventListener('click',e=>{if(e.target===$
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeVid();});
 document.addEventListener('click',e=>{const w=e.target.closest('[data-media]');if(w)openMedia(w.dataset.media);});
 // Recent-rooms cards → event page (play/watch chips above keep their lightbox behavior).
-document.addEventListener('click',e=>{if(e.target.closest('[data-media]'))return;const c=e.target.closest('[data-event]');if(c)location.href='event.html?id='+encodeURIComponent(c.dataset.event);});
+document.addEventListener('click',e=>{if(e.target.closest('[data-media]'))return;const g=e.target.closest('[data-go]');if(g){location.href=g.dataset.go;return;}const c=e.target.closest('[data-event]');if(c)location.href='event.html?id='+encodeURIComponent(c.dataset.event);});
 // Swaps the tab icon to the one uploaded in Site Editor → Brand & logo. The
 // static <link> in <head> is the default, so an empty brand.favicon is a no-op
 // rather than a blank tab.
@@ -370,8 +372,8 @@ async function loadContent(){
   if(C['contact.email'])$('#emailLink').href='mailto:'+C['contact.email'];
   if(C['contact.ig_url'])$('#igLink').href=C['contact.ig_url'];
   setFavicon(C['brand.favicon']);
-  const total=+(C['di.goal_total']||10000),raised=+(C['di.goal_raised']||4140),pct=Math.min(100,Math.round(raised/total*100));
-  animateStat($('#stat1'),raised,'$');animateStat($('#stat2'),+(C['di.stat2']||2),'');animateStat($('#stat3'),+(C['di.stat3']||159),'');
+  const total=+(C['di.goal_total']||10000),raised=+(C['di.goal_raised']||6105),pct=Math.min(100,Math.round(raised/total*100));
+  animateStat($('#stat1'),raised,'$');animateStat($('#stat2'),+(C['di.stat2']||3),'');animateStat($('#stat3'),+(C['di.stat3']||255),'');
   setTimeout(function(){$('#bar').style.width=pct+'%';},200);$('#barPct').textContent=pct+'%';$('#barAmt').textContent='$'+raised.toLocaleString()+' / $'+total.toLocaleString();
   renderStrip(C['strip.items']);
   // Dance Infusion donate / ticket buttons. A button shows when its toggle is ON;
@@ -414,8 +416,8 @@ function recapCard(e){const benefit=/infusion|benefit/i.test((e.series||'')+(e.n
   const play=firstUrl?'<div class="play" data-media="'+esc(firstUrl)+'"><span>'+(mediaKind(firstUrl)==='soundcloud'?'♪':'▶')+'</span></div>':'';
   const watch=vids.map(v=>{const k=mediaKind(v.url);if(!k)return '';const ico=k==='soundcloud'?'♪':'▶';const def=k==='soundcloud'?'Listen':'Watch the recap';return '<span class="watch" data-media="'+esc(v.url)+'">'+ico+' '+esc(v.label||def)+'</span>';}).join('');
   // Cards with a db id click through to the event page (linked content + photo gallery).
-  const evAttr=e.id?' data-event="'+esc(e.id)+'" style="cursor:pointer" title="Open this room — recap + photos"':'';
-  const more=e.id?'<span class="watch">📸 Photos &amp; more →</span>':'';
+  const evAttr=e.id&&e.full===false?' data-go="/danceinfusion" style="cursor:pointer"':e.id?' data-event="'+esc(e.id)+'" style="cursor:pointer" title="Open this room — recap + photos"':'';
+  const more=e.id&&e.full===false?'<a class="watch" href="/danceinfusion">About Dance Infusion →</a>':e.id?'<span class="watch">📸 Photos &amp; more →</span>':'';
   return '<article class="recap"'+evAttr+'><div class="'+phClass+'" '+phStyle+'>'+play+'<span class="t">'+(benefit?'Benefit · MS Society':esc(e.series||'Party'))+'</span></div><div class="bd"><h3>'+esc(e.name)+'</h3><div class="meta">'+fmtDate(e.event_date)+(e.venue_name?(' · '+esc(e.venue_name)):'')+'</div>'+(e.recap_blurb?'<div class="blurb">'+esc(e.recap_blurb)+'</div>':'')+watch+more+'</div></article>';}
 async function loadEvents(){
   const evs=await api('v_public_events?select=*&order=event_date.asc');const up=$('#upcoming');
@@ -425,8 +427,14 @@ async function loadEvents(){
   }else{up.innerHTML='<form class="first" id="firstForm" novalidate><div><h3>Next date coming soon</h3><p>Get the date, lineup and presale code by email.</p></div><div class="go"><input id="firstEmail" type="email" autocomplete="email" placeholder="you@email.com" aria-label="Your email"><button class="btn primary" id="firstBtn">Join the list</button></div><p class="formnote" id="firstMsg" role="status"></p></form>';up.className='';wireJoin('#firstEmail','#firstBtn','#firstMsg');$('#firstForm').addEventListener('submit',e=>e.preventDefault());up.dataset.empty='1';}
   // Recent rooms: newest 3 only (Keith, 2026-12-30: shorter on phones) — the full archive lives on watch.html
   // (linked top-right in the section header).
-  const rec=await api('v_public_recap?select=*&order=event_date.desc&limit=3');
-  $('#recap').innerHTML=(rec.length?rec:PAST).slice(0,3).map(recapCard).join('');
+  // Only nights with something to see: a set, a video or photos (Keith, 2026-12-30). Dance Infusion
+  // always counts (it has its own page and report); artist showcases are shoots, not rooms.
+  const all=(await api('v_public_recap?select=*&order=event_date.desc&limit=20')).filter(e=>e.type!=='showcase');
+  const rec=[];
+  for(const e of all){if(rec.length===3)break;
+    e.full=recapVids(e).length>0||(await api('v_public_event_photos?select=storage_path&limit=1&event_id=eq.'+encodeURIComponent(e.id))).length>0;
+    if(e.full||e.series==='Dance Infusion')rec.push(e);}
+  $('#recap').innerHTML=(rec.length?rec:PAST).map(recapCard).join('');
 }
 $('#inq').addEventListener('submit',async function(ev){ev.preventDefault();const f=ev.target,btn=f.querySelector('button[type=submit]');
   const body={full_name:f.full_name.value.trim(),email:f.email.value.trim(),event_type:f.event_type.value||null,event_date:f.event_date.value||null,message:f.message.value.trim()||null,services_selected:[],source:'website'};
@@ -459,8 +467,8 @@ async function loadRadioFeature(){
   const nd=j.next_drop, ep=(j.stations||[])[0];
   const dropFmt=s=>new Date(s+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
   if(ep){
-    const showName=(ep.name&&!/^weekly station$/i.test(ep.name))?' · '+ep.name:'';
-    $('#rfTitle').textContent='SHOW '+(ep.station_no??'')+showName;
+    // The episode's own name only: no SHOW counter on the homepage (Keith, 2026-12-30).
+    $('#rfTitle').textContent=(ep.name&&!/^weekly station$/i.test(ep.name))?ep.name:'Come With Radio';
     $('#rfMeta').textContent=[ep.mix_by?('Mixed by '+ep.mix_by):'',ep.track_count?(ep.track_count+' tracks'):'',ep.mix_min?(ep.mix_min+' min'):''].filter(Boolean).join(' · ');
     const art=ep.cover_url||ep.artwork_url;if(art)$('#rfArt').style.backgroundImage="url('"+art+"')";
     if(ep.slug)el.href='radio.html?s='+encodeURIComponent(ep.slug);
@@ -470,7 +478,7 @@ async function loadRadioFeature(){
     $('#rfMeta').textContent='Mixes built from artists playing NYC soon — every track is a show you can catch.';
     $('#rfCta').textContent='Explore the radio →';
   }
-  if(nd&&nd.drop_date){$('#rfTease').textContent='⏰ SHOW '+(nd.station_no??'')+' drops '+dropFmt(nd.drop_date);$('#rfTease').hidden=false;}
+  if(nd&&nd.drop_date){$('#rfTease').textContent='⏰ Next episode drops '+dropFmt(nd.drop_date);$('#rfTease').hidden=false;}
   el.hidden=false;
 }
 loadContent();loadEvents();loadCollective();loadImpactReport();loadRadioFeature();

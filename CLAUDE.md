@@ -1293,6 +1293,8 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - **Link previews: `netlify/edge-functions/share-preview.js`** fills the title, text and picture for robots only (event, artist, radio `?s=`), from public views. People's requests skip it.
   Default picture `assets/share.jpg`.
 - **Logo = `assets/come-with-logo.svg`** (Site Editor's `brand.logo` wins). Homepage photo = `assets/home-hero*.webp`, by Dozen Fingers Photography: keep the credit.
+- **Follow links (Instagram, YouTube, SoundCloud) live in `assets/site-nav.js` too**: menu icons, every footer, any `[data-follow]` slot. Dance Infusion pages use @danceinfusionnyc.
+- **Recent rooms = nights with a set, video or photos (Keith, 2026-12-30)**; Dance Infusion always counts, `type = 'showcase'` never does. The homepage radio card shows no SHOW number.
 - **The homepage shows 3 past events**, and the Upcoming box is a signup form while nothing is public.
 
 ## Dance Infusion page (`danceinfusion.html`, 320-321) — added 2026-12-30

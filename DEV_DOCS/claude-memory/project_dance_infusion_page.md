@@ -10,5 +10,5 @@ Keith asked (2026-12-30) for the DI #3 impact report to go out the first week of
 
 **Why:** the MS Society's own staff are on the email's CC line, so every figure has to be true.
 **How to apply:** publish and send only when Keith says so. The draft admits "a little under 30%" against the public 50% promise: not ruled on yet.
-Open: DI #3 photos, DI #1's own photos (its gallery was all DI #2 duplicates, removed), DI #1's two SoundCloud sets are dead links.
+Open: DI #3 photos, DI #1's own photos (its gallery was all DI #2 duplicates, removed). Keith (2026-12-30): the impact report can wait; keep the public numbers right ($6,105 includes the $1,965).
 See [[project-event-control-center]], [[project-impact-report-supabase]].
