@@ -51,8 +51,10 @@ async function work(run: any) {
         state = { ...state, todo: data || [], again: [], n: (data || []).length, hit: 0 }; await save();
       }
       while (state.todo.length && left() > 0) {
-        const part: string[] = state.todo.slice(0, step === "match" ? 25 : 15);
-        const d = await call(step === "match" ? "sc-match" : "sc-enrich", step === "match" ? { names: part, write: true } : { urls: part, maxMinutes: 15 }, 45_000);
+        const part: string[] = state.todo.slice(0, step === "match" ? 25 : 8);
+        // A batch that fails is set aside for the second pass; it must not end the step for everyone after it.
+        const d = await call(step === "match" ? "sc-match" : "sc-enrich", step === "match" ? { names: part, write: true } : { urls: part, maxMinutes: 15 }, 50_000)
+          .catch((e) => { console.error(step, e?.message || e); return { unread: part, results: [] } as any; });
         state.hit += step === "match" ? (d.results || []).filter((x: any) => x.matched).length : part.length - (d.unread || []).length;
         state.again.push(...(d.unread || [])); state.todo = state.todo.slice(part.length); attempts = 0; await save();
       }
