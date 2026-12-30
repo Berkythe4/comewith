@@ -19063,6 +19063,11 @@ $('panel-gearwatch').addEventListener('change', (e) => {
 // SoundCloud profiles of artists playing NYC in the next few weeks.
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 let raState = { events: [], artists: [], mine: [], radioWeeks: 4, radioStart: '', sort: 'name', search: '', genre: '', venue: '', sourceFilter: '', nycOnly: false, producersOnly: true, showNoSc: false, maxMin: 15, songSort: 'recent', openArtist: null, cache: {}, playlist: null, sc: {}, scanning: false, scanCancel: false, scanDone: 0, scanTotal: 0, stations: [], songLog: {}, bpCatalog: {}, bpCatKey: null, bpCatName: null, viewPlaylistId: null, hidePlayed: false, histFilter: 'all', histSearch: '', stationOpen: false, playing: null, ccMode: true, ccOpen: null, ccTasks: [], ccNotes: [] };
+// Search text only: "ame" finds Âme, "theo" finds Theø. Never store or display the result.
+// dj.html carries the same function - change both.
+const searchFold = (s) => String(s || '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i')
+  .replace(/[\u2010-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'");
 const raKey = (u) => (u || '').trim().toLowerCase().replace(/^http:\/\//, 'https://').replace('://www.', '://').replace(/\/+$/, '').split('?')[0];
 // The radio window: [start (default today), start + N weeks].
 function raWindow() {
@@ -19680,7 +19685,7 @@ function renderScArtists() {
   if (f.aNyc) list = list.filter(c => c.nyc);
   if (f.aProd) list = list.filter(c => c.isProducer);
   if (f.aHasSc) list = list.filter(c => c.soundcloud);
-  if (f.aSearch) { const q = f.aSearch.toLowerCase(); list = list.filter(c => c.name.toLowerCase().includes(q) || c.venuesArr.some(v => v.toLowerCase().includes(q))); }
+  if (f.aSearch) { const q = searchFold(f.aSearch).trim(); list = list.filter(c => searchFold(c.name).includes(q) || c.venuesArr.some(v => searchFold(v).includes(q))); }
   const key = f.aSort || 'buzz', dir = f.aDir ?? -1;
   const val = c => ({ name: c.name.toLowerCase(), buzz: buzzSort(c.buzz), plays: c.topPlays, demand: c.demand, reach: c.reach, songs: c.songCount, shows: c.showCount, next: c.nextDate || '9999-99' }[key]);
   list.sort((a, b) => { const va = val(a), vb = val(b); return (va < vb ? -1 : va > vb ? 1 : 0) * dir; });
@@ -21356,12 +21361,13 @@ function raRadioList() {
   if (raState.sourceFilter) out = out.filter(a => (a.source || 'ra') === raState.sourceFilter);
   if (raState.nycOnly) out = out.filter(a => isNyc(a));
   if (raState.watchOnly) out = out.filter(a => raWatchOf(a));
-  const ql = raState.search.toLowerCase();
+  const ql = searchFold(raState.search).trim();
   // Search every venue they play in the window too, for the same reason the
   // filter does — typing a room's name should find everyone on its bills.
-  if (ql) out = out.filter(a => (a.name || '').toLowerCase().includes(ql)
-    || (a.next_venue || '').toLowerCase().includes(ql)
-    || (a.windowShows || []).some(s => (s.venue || '').toLowerCase().includes(ql)));
+  const nameHit = a => !!ql && searchFold(a.name).includes(ql);
+  if (ql) out = out.filter(a => nameHit(a)
+    || searchFold(a.next_venue).includes(ql)
+    || (a.windowShows || []).some(s => searchFold(s.venue).includes(ql)));
   // Producers-only means "hide DJs who only post sets". An artist with NO
   // SoundCloud has been PROVEN nothing — 339 of 1,465 RA artists have no link at
   // all, and they were dropped here silently. They're now opt-in via 🛒, and
@@ -21369,8 +21375,9 @@ function raRadioList() {
   // Skipped entirely when a source is explicitly chosen (see above).
   // Record what this filter removes. Hiding 15 of 37 artists without saying so
   // reads as "that is all there is" — the same failure as a silent cap (§18).
+  // Someone searched for BY NAME always shows, whatever this filter says about them.
   const beforeProducers = out.length;
-  if (raState.producersOnly && !raState.sourceFilter) out = out.filter(a => a.is_partner || raWatchOf(a) || (a.c && a.c.is_producer) || (!a.soundcloud && raState.showNoSc));
+  if (raState.producersOnly && !raState.sourceFilter) out = out.filter(a => nameHit(a) || a.is_partner || raWatchOf(a) || (a.c && a.c.is_producer) || (!a.soundcloud && raState.showNoSc));
   raState._hiddenByProducers = beforeProducers - out.length;
   const s = raState.sort, songs = a => a.c ? a.c.song_count || 0 : -1;
   const scFol = a => (a.c && a.c.ok && a.c.followers != null) ? Number(a.c.followers) : null;
@@ -24577,8 +24584,8 @@ function raHistRows() {
   if (f === 'played') rows = rows.filter(r => r.played_at);
   else if (f === 'passed') rows = rows.filter(r => r.passed_at && !r.played_at);
   else if (f === 'carried') rows = rows.filter(r => r.carried_to);
-  const q = (raState.histSearch || '').toLowerCase();
-  if (q) rows = rows.filter(r => (r.title || '').toLowerCase().includes(q) || (r.artist_name || '').toLowerCase().includes(q));
+  const q = searchFold(raState.histSearch).trim();
+  if (q) rows = rows.filter(r => searchFold(r.title).includes(q) || searchFold(r.artist_name).includes(q));
   rows.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
   if (!rows.length) return '<div class="hub-empty">Nothing here yet — songs land in the history when you add, cut or play them.</div>';
   return rows.map(r => {

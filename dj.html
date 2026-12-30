@@ -242,6 +242,10 @@ let PLAYING='';
 // typing in the search box used to collapse the whole page, which is the fastest
 // way to make a research tool feel hostile.
 const OPEN=new Set();
+// Search text only (accents and dashes folded); same function as dashboard.html - change both.
+const searchFold=s=>String(s || '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i')
+  .replace(/[\u2010-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'");
 const akey=a=>(a&&a.name||'').trim().toLowerCase();
 let Q='', SORT='soon', MUSIC_ONLY=true, GENRE='', GRP='', DAY='', LIMIT=60, SETOPEN=true;
 let NYC_ONLY=false, VENUE='', SONGSORT='recent';
@@ -518,11 +522,11 @@ function renderSet(){
 // Every term has to land somewhere, which is what makes a two-word search useful.
 function matchOf(a,terms){
   if(!terms.length) return {art:true,songs:null};
-  const hay=[a.name,a.venueText||a.next_venue,a.city,(a.genres||[]).join(' ')].join(' ').toLowerCase();
+  const hay=[a.name,a.venueText||a.next_venue,a.city,(a.genres||[]).join(' ')].map(searchFold).join(' ');
   const art=terms.every(t=>hay.includes(t));
-  const nm=(a.name||'').toLowerCase(), songs=[];
+  const nm=searchFold(a.name), songs=[];
   (a.songs||[]).forEach((s,i)=>{
-    const h=((s.title||'')+' '+nm).toLowerCase();
+    const h=searchFold(s.title)+' '+nm;
     if(terms.every(t=>h.includes(t))) songs.push(i);
   });
   return {art,songs:songs.length?songs:null};
@@ -538,7 +542,7 @@ const SORTS={
   songs:(x,y)=>((y.a.songs||[]).length)-((x.a.songs||[]).length),
 };
 function crateRows(){
-  const terms=Q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms=searchFold(Q).trim().split(/\s+/).filter(Boolean);
   let rows=[];
   (DATA.artists||[]).forEach((a,i)=>{
     if(GRP&&(a.group||'main')!==GRP) return;
