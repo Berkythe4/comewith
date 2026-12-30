@@ -14,7 +14,7 @@ On `master`, deployed. Migration **322** (316 is still only on the parked branch
 ## This session shipped
 - **comewith.org/danceinfusion** (old hyphen address forwards); "Milestone: $10,000".
 - One menu on every public page, a readable logo, a homepage hero with a photo and one plain sentence, a signup box when no date is announced, 3 past events, shorter phone page, real link previews.
-- Follow links (IG, YouTube, SoundCloud) in the menu, every footer and the Dance Infusion hero. Recent rooms lists only nights with content. No SHOW number on the homepage.
+- Follow links (IG, YouTube, SoundCloud) in the menu, every footer and the Dance Infusion hero. Recent rooms and Watch list only nights with content. No SHOW number on the homepage.
 - DI #1's two sets play again: they point at the Come With SoundCloud copies (322).
 - DI #1 is Sep 6 2025. All 251 of its gallery photos were byte-identical to DI #2's: rows removed (saved in `backups/di1_event_photos_pre321_2026-12-30.json`, files kept in storage). Only its cover photo is left.
 
@@ -24,7 +24,6 @@ On `master`, deployed. Migration **322** (316 is still only on the parked branch
 3. Event -> Impact report -> tick "Show on the public site"; Campaigns -> "DI#3 Impact Report" -> test -> send.
 
 ## Open
-- Watch still lists Frick Frack and the Knicks watch party, which have nothing to watch.
 - DI #1 has no photos of its own on this machine; Keith to find them. 32LVS has no photo.
 
 ---

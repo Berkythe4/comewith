@@ -80,6 +80,7 @@ function closeVid(){$('#lb').classList.remove('show');$('#lbFrame').src='';}
 $('#lbX').onclick=closeVid;$('#lb').addEventListener('click',e=>{if(e.target===$('#lb'))closeVid();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeVid();});
 document.addEventListener('click',e=>{const v=e.target.closest('[data-media]');if(v){openMedia(v.dataset.media);return;}
+  const g=e.target.closest('[data-go]');if(g){location.href=g.dataset.go;return;}
   const c=e.target.closest('[data-event]');if(c)location.href='event.html?id='+encodeURIComponent(c.dataset.event);});
 // Swaps the tab icon to the one uploaded in Site Editor → Brand & logo. The
 // static <link> in <head> is the default, so an empty brand.favicon is a no-op.
@@ -94,7 +95,13 @@ function setFavicon(url){
   const rows=await api('site_content?select=key,value');const C={};rows.forEach(r=>C[r.key]=r.value);
   document.querySelectorAll('[data-cw]').forEach(el=>{const v=C[el.dataset.cw];if(v!=null&&v!=='')el.textContent=v;});
   setFavicon(C['brand.favicon']);
-  const rec=await api('v_public_recap?select=*&order=event_date.desc');
+  // Same rule as the homepage's Recent rooms (Keith, 2026-12-30): a night shows only with a set,
+  // video or photos. Dance Infusion always counts; without content its card opens /danceinfusion.
+  const all=await api('v_public_recap?select=*&order=event_date.desc');
+  await Promise.all(all.map(async function(e){
+    e.full=[e.youtube_url].concat((Array.isArray(e.recap_videos)?e.recap_videos:[]).map(function(v){return v&&v.url;})).some(mediaKind)
+      ||(await api('v_public_event_photos?select=storage_path&limit=1&event_id=eq.'+encodeURIComponent(e.id))).length>0;}));
+  const rec=all.filter(function(e){return e.full||e.series==='Dance Infusion';});
   const g=$('#vids');
   if(!rec.length){g.innerHTML='<div class="empty">No recaps yet — they\'ll appear here as we add them. Meanwhile, catch us on <a href="https://www.youtube.com/@comewithnyc" target="_blank" rel="noopener" style="color:var(--lime)">YouTube ↗</a>.</div>';return;}
   // One card PER EVENT — the card clicks into event.html (recaps + photo
@@ -108,8 +115,8 @@ function setFavicon(url){
     const hero=e.hero_image_path?(CWURL+'/storage/v1/object/public/event-photos/'+e.hero_image_path):null;
     const thumbStyle=hero?(' style="background-image:url(\''+hero+'\')"'):((kind==='youtube')?(' style="background-image:url(\'https://img.youtube.com/vi/'+ytId(first.url)+'/hqdefault.jpg\')"'):'');
     const play=first?'<div class="pl" data-media="'+esc(first.url)+'" title="Quick play">'+(kind==='soundcloud'?'♪':'▶')+'</div>':'';
-    const extra=(a.length>1?('▶ '+a.length+' recaps · '):(a.length?'▶ 1 recap · ':''))+'📸 Photos &amp; more →';
-    return '<article class="vid" data-event="'+esc(e.id)+'" title="Open this room"><div class="thumb '+(benefit?'benefit':'')+(kind==='soundcloud'&&!hero?' audio':'')+'"'+thumbStyle+'>'+play+'</div><div class="bd"><h2>'+esc(e.name)+'</h2><div class="meta">'+fmtDate(e.event_date)+(e.venue_name?(' · '+esc(e.venue_name)):'')+'</div>'+(e.recap_blurb?'<div class="blurb">'+esc(e.recap_blurb)+'</div>':'')+'<div class="meta" style="margin-top:8px;color:var(--lime)">'+extra+'</div></div></article>';}).join('');
+    const extra=!e.full?'About Dance Infusion →':(a.length>1?('▶ '+a.length+' recaps · '):(a.length?'▶ 1 recap · ':''))+'📸 Photos &amp; more →';
+    return '<article class="vid" '+(e.full?'data-event="'+esc(e.id)+'"':'data-go="/danceinfusion"')+' title="'+(e.full?'Open this room':'About Dance Infusion')+'"><div class="thumb '+(benefit?'benefit':'')+(kind==='soundcloud'&&!hero?' audio':'')+'"'+thumbStyle+'>'+play+'</div><div class="bd"><h2>'+esc(e.name)+'</h2><div class="meta">'+fmtDate(e.event_date)+(e.venue_name?(' · '+esc(e.venue_name)):'')+'</div>'+(e.recap_blurb?'<div class="blurb">'+esc(e.recap_blurb)+'</div>':'')+'<div class="meta" style="margin-top:8px;color:var(--lime)">'+extra+'</div></div></article>';}).join('');
 })();
 </script>
 </body>
