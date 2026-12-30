@@ -26,6 +26,8 @@ Round 9, 2026-12-26 (306, live): Kristen's first feedback, all built. People + s
 
 Round 10, same day (307, live): contacts at several venues on both sides, merge, role boxes by kind, "Free gig" instead of comp (Keith's wording), Berky's 35 contacts seeded for Keith's testing. Then 308-310: stages artists add wait for approval in dashboard Venues before reaching our venue; hand-typed venues never come over (both Keith's calls: venue facts are shared, contacts are each DJ's own). Lost Lands fixed as an Ohio festival. 311: stages on our own events too, info icons + "How it works" map (assets/dj-help.js). Keith: a person must see the notes they raised AND the result, so feedback is logged under the raiser's own login with the result as a reply (pages "DJ tool: ..."). 312: actors merge in the dashboard (merge_actors, preview, master only); all 25 DJ tool notes done.
 
+2026-12-30 (323-324, live): the radio search tool reached DJs as the Music tab in bookings.html: search, songs, private sets/passes/follows, public-data notice, report missing, add a show or artist (Keith approves). Nightly refresh 5-7 AM NY with a bell on failure. Keith: free to DJs in the collective; "We should not be able to see anything from anyone's accounts", access only when there is no other way to solve a problem. Next: Resend SMTP, then the flash drive / Rekordbox catalog tool.
+
 **Why:** stay focused; don't drift back to Come With internal tooling unprompted.
 **How to apply:** prioritise in that order; build for an outside DJ (owner-only data, no admin assumptions). Auth email cap (2/hr) blocks scaling until Resend SMTP is set — see [[project-supabase-auth-email-cap]].
 
