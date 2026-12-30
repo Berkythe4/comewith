@@ -28,3 +28,5 @@ Round 10, same day (307, live): contacts at several venues on both sides, merge,
 
 **Why:** stay focused; don't drift back to Come With internal tooling unprompted.
 **How to apply:** prioritise in that order; build for an outside DJ (owner-only data, no admin assumptions). Auth email cap (2/hr) blocks scaling until Resend SMTP is set — see [[project-supabase-auth-email-cap]].
+
+Round 11, 2026-12-30 (319, live): export on every screen (one box, X_SRC/XCOLS), ✉ opens the artist's own mail (assets/dj-share.js, dj_settings.email_app). Kristen liked the earlier rounds. Open: someone must try ✉ signed in to real Gmail/Outlook/Yahoo and on a phone (Settings -> Email -> Try it). Connected-mailbox sending parked (Google review).
