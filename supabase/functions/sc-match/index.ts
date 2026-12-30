@@ -99,11 +99,13 @@ Deno.serve(async (req) => {
       if (!q) { results.push({ name, matched: false }); continue; }
       try {
         let r = await search(name);
+        for (let a = 0; a < 2 && (r.status === 429 || r.status >= 500); a++) { await new Promise((z) => setTimeout(z, 1000 * (a + 1))); r = await search(name); }
         if ((r.status === 401 || r.status === 403) && !refreshed) {
           refreshed = true; const fresh = await extractClientId();
           if (fresh) { cid = fresh; await admin.from("site_content").update({ value: cid }).eq("key", "ops.sc_client_id"); r = await search(name); }
         }
-        if (!r.ok) { results.push({ name, matched: false }); continue; }
+        // Not asked successfully is not the same as "no such profile".
+        if (!r.ok) { results.push({ name, matched: false, failed: true }); continue; }
         const js = await r.json().catch(() => ({}));
         const cands: any[] = Array.isArray(js.collection) ? js.collection : [];
 
@@ -167,17 +169,20 @@ Deno.serve(async (req) => {
         if (write && soundcloud) {
           // Fill only EMPTY soundcloud, and only for that exact name — never
           // overwrite a link RA already gave us.
-          await admin.from("ra_artists").update({ soundcloud }).ilike("name", name).is("soundcloud", null);
+          // % and _ are wildcards to ilike: "Skater_Tee" must only ever mean itself.
+          const like = name.replace(/[\\%_]/g, "\\$&");
+          const { error: we } = await admin.from("ra_artists").update({ soundcloud }).ilike("name", like).is("soundcloud", null);
+          if (we) { console.error("sc-match save:", we.message); Object.assign(results[results.length - 1], { matched: false, failed: true }); }
           // City is the NYC-local signal — fill it wherever it's still blank.
-          if (city) await admin.from("ra_artists").update({ city }).ilike("name", name).is("city", null);
+          if (city) await admin.from("ra_artists").update({ city }).ilike("name", like).is("city", null);
         }
-      } catch { results.push({ name, matched: false }); }
+      } catch { results.push({ name, matched: false, failed: true }); }
       await new Promise((res) => setTimeout(res, 120)); // be gentle on SC search
     }
 
     const matched = results.filter((r) => r.matched).length;
     const needsReview = results.filter((r) => r.needs_review).length;
-    return new Response(JSON.stringify({ results, matched, needs_review: needsReview, total: names.length, client_id_ok: true }), { headers: JH });
+    return new Response(JSON.stringify({ results, matched, unread: results.filter((r) => r.failed).map((r) => r.name), needs_review: needsReview, total: names.length, client_id_ok: true }), { headers: JH });
   } catch (e) {
     console.error("sc-match:", e instanceof Error ? e.message : String(e));
     return err(500, "match failed");

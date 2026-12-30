@@ -13,6 +13,7 @@
 //   days default = 28, maxPages default = 12 (×50 = up to 600 events)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isGone, isShareCode, pool, profileUrl, resolveShareCode, scSlug } from "./sclink.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -41,12 +42,19 @@ const LISTINGS_QUERY = `query($f: FilterInputDtoInput, $ps: Int, $pg: Int) {
   }
 }`;
 
+// One dropped page used to fail the whole pull. Ask up to three times before giving up.
 async function raFetch(area: number, dayFrom: string, dayTo: string, page: number) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await raFetchOnce(area, dayFrom, dayTo, page); }
+    catch (e) { if (attempt >= 2) throw e; await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); }
+  }
+}
+async function raFetchOnce(area: number, dayFrom: string, dayTo: string, page: number) {
   const body = JSON.stringify({
     query: LISTINGS_QUERY,
     variables: { f: { areas: { eq: area }, listingDate: { gte: dayFrom, lte: dayTo } }, ps: 50, pg: page },
   });
-  const res = await fetch(RA_URL, { method: "POST", headers: RA_HEADERS, body });
+  const res = await fetch(RA_URL, { method: "POST", headers: RA_HEADERS, body, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`RA responded ${res.status}`);
   const json = await res.json();
   if (json.errors) throw new Error("RA query error: " + JSON.stringify(json.errors).slice(0, 200));
@@ -219,8 +227,49 @@ Deno.serve(async (req) => {
       if (pe) { console.error("ra_artists read:", pe.message); return err(500, "Could not read existing artists; nothing was changed."); }
       for (const r of prior || []) kept.set(r.ra_id, r);
     }
+    // RA's own link is only worth keeping if it leads somewhere (see sclink.ts). Share
+    // codes are followed to the profile; a link we have already failed to read is checked
+    // again, and dropped ONLY on a definite 404 so sc-match can look for the artist by
+    // name. A dead link left in place blocked that search for good.
+    const keyOf = (u: string) => u.toLowerCase();
+    const codes: any[] = [], links = new Map<string, any[]>();
+    for (const [id, row] of artistMap as Map<string, any>) {
+      if (!row.soundcloud) continue;
+      const slug = scSlug(row.soundcloud);
+      const had = scSlug(kept.get(String(id))?.soundcloud);
+      if (!slug) { row.soundcloud = null; continue; }
+      if (isShareCode(slug)) {
+        // Followed on an earlier pull: use that answer rather than asking again.
+        if (had && !isShareCode(had)) row.soundcloud = profileUrl(had);
+        else { row._code = slug; row.soundcloud = null; codes.push(row); }
+        continue;
+      }
+      row.soundcloud = profileUrl(slug);
+      const k = keyOf(row.soundcloud); links.set(k, [...(links.get(k) || []), row]);
+    }
+    let codesFollowed = 0; const codesUnread: string[] = [], deadLinks: string[] = [];
+    await pool(codes, 6, async (row) => {
+      const u = await resolveShareCode(row._code, fetch); delete row._code;
+      if (u) { row.soundcloud = u; codesFollowed++; } else codesUnread.push(row.name);
+    });
+    const suspects: string[] = [], keys = [...links.keys()];
+    for (let i = 0; i < keys.length; i += 150) {
+      const { data: bad } = await admin.from("sc_artist_cache").select("soundcloud").in("soundcloud", keys.slice(i, i + 150)).eq("ok", false);
+      suspects.push(...(bad || []).map((x: any) => x.soundcloud));
+    }
+    await pool(suspects.slice(0, 120), 6, async (u) => {
+      if (await isGone(u, fetch)) for (const row of links.get(u) || []) { row.soundcloud = null; deadLinks.push(row.name); }
+    });
+    // What may be carried over from the stored row: never a code, never the link just
+    // proved dead.
+    const gone = new Set(deadLinks);
     let carried = 0;
-    for (const [id, row] of artistMap) {
+    for (const [id, row] of artistMap as Map<string, any>) {
+      const st = kept.get(String(id)), had = scSlug(st?.soundcloud);
+      if (st) {
+        const url = had && !isShareCode(had) ? profileUrl(had) : null;
+        st.soundcloud = url && !(gone.has(row.name) && suspects.includes(keyOf(url))) ? url : null;
+      }
       const k = kept.get(String(id));
       if (!row.soundcloud && k?.soundcloud) carried++;
       row.soundcloud = row.soundcloud || k?.soundcloud || null;
@@ -281,6 +330,7 @@ Deno.serve(async (req) => {
       // maxPages allowed — a truncated pull must never read as a complete one.
       from: dayFrom, to: dayTo,
       truncated: pages >= maxPages && total > pages * 50,
+      share_links_followed: codesFollowed, share_links_unread: codesUnread, dead_links: deadLinks,
     }), { headers: JH });
   } catch (e) {
     console.error("pull-ra-market:", e instanceof Error ? e.message : String(e));

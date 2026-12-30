@@ -64,8 +64,20 @@ Deno.serve(async (req) => {
     if (!cid) return err(502, "SoundCloud unavailable (no client_id).");
 
     const api = "https://api-v2.soundcloud.com";
-    const call = (path: string) => fetch(`${api}${path}${path.includes("?") ? "&" : "?"}client_id=${cid}`, { headers: { "User-Agent": UA } });
+    // SoundCloud rate-limits in bursts. Wait and ask again before calling it a failure.
+    const get = async (u: string) => {
+      for (let a = 0; ; a++) {
+        const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+        if (r && r.status !== 429 && r.status < 500) return r;
+        if (a >= 2) throw new Error(`SoundCloud ${r ? r.status : "timeout"}`);
+        await new Promise((z) => setTimeout(z, 800 * (a + 1)));
+      }
+    };
+    const call = (path: string) => get(`${api}${path}${path.includes("?") ? "&" : "?"}client_id=${cid}`);
 
+    // Could not be READ (rate limit, timeout, block). Never cached: ok=false means "this
+    // profile does not exist", and the screen and the RA pull both act on that.
+    const unread: string[] = [];
     const rows: Record<string, unknown>[] = [];
     let refreshed = false;
     for (const url of urls) {
@@ -75,6 +87,7 @@ Deno.serve(async (req) => {
           refreshed = true; const fresh = await extractClientId();
           if (fresh) { cid = fresh; await admin.from("site_content").update({ value: cid }).eq("key", "ops.sc_client_id"); r = await call(`/resolve?url=${encodeURIComponent(url)}`); }
         }
+        if (!r.ok && r.status !== 404) { unread.push(url); continue; }
         if (!r.ok) { rows.push({ soundcloud: url, ok: false, is_producer: false, song_count: 0, set_count: 0, songs: [], scanned_at: new Date().toISOString() }); continue; }
         const u = await r.json();
         if (u?.kind !== "user" || !u.id) { rows.push({ soundcloud: url, ok: false, scanned_at: new Date().toISOString() }); continue; }
@@ -90,7 +103,8 @@ Deno.serve(async (req) => {
           const acc: any[] = [];
           let next: string | null = first;
           for (let p = 0; p < maxPages && next && acc.length < maxItems; p++) {
-            const rr = await fetch(next.includes("client_id=") ? next : `${next}${next.includes("?") ? "&" : "?"}client_id=${cid}`, { headers: { "User-Agent": UA } });
+            // Throws on a rate limit: half a catalogue saved as the whole one looks complete.
+            const rr: Response = await get(next.includes("client_id=") ? next : `${next}${next.includes("?") ? "&" : "?"}client_id=${cid}`);
             if (!rr.ok) break;
             const j = await rr.json();
             for (const it of (j.collection || [])) acc.push(it);
@@ -140,7 +154,7 @@ Deno.serve(async (req) => {
           set_count: setCount, songs, ok: true, scanned_at: new Date().toISOString(),
         });
       } catch (_) {
-        rows.push({ soundcloud: url, ok: false, scanned_at: new Date().toISOString() });
+        unread.push(url);
       }
     }
 
@@ -164,6 +178,7 @@ Deno.serve(async (req) => {
       producers: rows.filter((r) => r.is_producer).length,
       failed: rows.filter((r) => r.ok === false).length + kept,
       failed_kept_previous: kept,
+      unread,
     }), { headers: JH });
   } catch (e) {
     console.error("sc-enrich:", e instanceof Error ? e.message : String(e));

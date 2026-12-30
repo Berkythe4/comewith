@@ -19069,9 +19069,72 @@ const searchFold = (s) => String(s || '').toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i')
   .replace(/[\u2010-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'");
 const raKey = (u) => (u || '').trim().toLowerCase().replace(/^http:\/\//, 'https://').replace('://www.', '://').replace(/\/+$/, '').split('?')[0];
-// The radio window: [start (default today), start + N weeks].
+// Every artist with an upcoming show, with the show they REALLY play next.
+// An ra_artists row carries one date, stamped by the last pull. Loading only rows whose
+// date is still ahead dropped anyone whose first show had passed, even with more to come
+// (Oliver Heldens, 2026-12-30). So the bills decide: whoever is on an upcoming lineup is
+// loaded by name, and gets their next show from it. An artist listed by two feeds also
+// shares one SoundCloud link, when the feeds that have one agree.
+const RA_ARTIST_COLS = 'ra_id,name,soundcloud,instagram,follower_count,image,content_url,next_event_date,next_event_title,next_venue,next_cost,next_event_url,genres,source,city,is_partner';
+async function raLoadArtists(events) {
+  const today = localToday(), key = (n) => (n || '').trim().toLowerCase();
+  const first = await sbAll(() => sb.from('ra_artists').select(RA_ARTIST_COLS).gte('next_event_date', today), 'ra_id');
+  if (first.error) return first;
+  const rows = first.data, ids = new Set(rows.map(a => a.ra_id));
+  const linked = new Set(rows.filter(a => a.soundcloud).map(a => key(a.name)));
+  const names = [...new Set((events || []).flatMap(e => (e.lineup || []).map(l => ((l && l.name) || '').trim())).filter(n => n && !linked.has(key(n))))];
+  const asks = names.filter(n => n.includes('"')).map(n => (q) => q.eq('name', n));
+  const plain = names.filter(n => !n.includes('"'));
+  for (let i = 0; i < plain.length; i += 60) { const part = plain.slice(i, i + 60); asks.push((q) => q.in('name', part)); }
+  let error = null;
+  for (let i = 0; i < asks.length; i += 6) {
+    const got = await Promise.all(asks.slice(i, i + 6).map(f => sbAll(() => f(sb.from('ra_artists').select(RA_ARTIST_COLS)), 'ra_id')));
+    got.forEach(g => { if (g.error) error = g.error; (g.data || []).forEach(a => { if (!ids.has(a.ra_id)) { ids.add(a.ra_id); rows.push(a); } }); });
+  }
+  const links = {};
+  rows.forEach(a => { if (a.soundcloud) (links[key(a.name)] ||= new Map()).set(raKey(a.soundcloud), a.soundcloud); });
+  const next = {};
+  (events || []).forEach(e => (e.lineup || []).forEach(l => { const k = key(l && l.name); if (k && e.event_date >= today && (!next[k] || e.event_date < next[k].event_date)) next[k] = e; }));
+  rows.forEach(a => {
+    const k = key(a.name), l = links[k];
+    if (!a.soundcloud && l && l.size === 1) a.soundcloud = [...l.values()][0];
+    const e = next[k];
+    if (e && (!a.next_event_date || a.next_event_date < today)) Object.assign(a, { next_event_date: e.event_date, next_venue: e.venue_name || null, next_event_title: e.title || null, next_event_url: e.content_url || null, next_cost: null });
+  });
+  return { data: rows.filter(a => a.is_partner || a.next_event_date >= today), error };
+}
+// Send `items` to an edge function in batches. A batch that fails is tried again in
+// fives, and whatever still fails is RETURNED: these errors were swallowed, so a lost
+// batch of 20 artists ended in "Scan complete". functions.invoke() does not throw.
+async function raBatches(fn, items, size, body, { onData, onStep, stop } = {}) {
+  const lost = []; let dead = 0;
+  const one = async (part) => {
+    try {
+      const { data, error } = await sb.functions.invoke(fn, { body: body(part) });
+      if (error || !data || data.error) return false;
+      if (onData) await onData(data, part);
+      return true;
+    } catch (_) { return false; }
+  };
+  for (let i = 0; i < items.length; i += size) {
+    if (stop && stop()) break;
+    if (dead >= 2) { lost.push(...items.slice(i)); break; }   // it is down, not hiccuping
+    const part = items.slice(i, i + size);
+    if (await one(part)) dead = 0;
+    else {
+      let any = false;
+      for (let j = 0; j < part.length; j += 5) { const p = part.slice(j, j + 5); if (await one(p)) any = true; else lost.push(...p); }
+      dead = any ? 0 : dead + 1;
+    }
+    if (onStep) onStep(Math.min(i + size, items.length));
+  }
+  return lost;
+}
+const raNameSome = (l) => l.slice(0, 5).join(', ') + (l.length > 5 ? ` +${l.length - 5} more` : '');
+// The radio window: [start (default today), start + N weeks]. New York's today: by UTC,
+// tonight's shows dropped off the list at 7 PM.
 function raWindow() {
-  const start = raState.radioStart || new Date().toISOString().slice(0, 10);
+  const start = raState.radioStart || localToday();
   const c = new Date(start + 'T00:00:00'); c.setDate(c.getDate() + raState.radioWeeks * 7);
   return { start, cut: c.toISOString().slice(0, 10) };
 }
@@ -19137,7 +19200,7 @@ function raShowIndex() {
     if (!e.event_date) continue;
     for (const a of (e.lineup || [])) {
       const n = ((a && a.name) || '').trim().toLowerCase(); if (!n) continue;
-      (idx[n] = idx[n] || []).push({ date: e.event_date, venue: e.venue_name || null, genres: e.genres || [], source: e.source || 'ra' });
+      (idx[n] = idx[n] || []).push({ date: e.event_date, venue: e.venue_name || null, genres: e.genres || [], source: e.source || 'ra', url: e.content_url || null, title: e.title || null, cost: null, via: a.via || null });
     }
   }
   Object.values(idx).forEach(l => l.sort((x, y) => x.date.localeCompare(y.date)));
@@ -19149,11 +19212,11 @@ function raShowIndex() {
 // event row at all). Null = they don't play in this window.
 function raShowInWindow(a, start, cut) {
   const own = a.next_event_date && a.next_event_date >= start && a.next_event_date <= cut
-    ? { date: a.next_event_date, venue: a.next_venue || null, genres: a.genres || [], source: a.source || 'ra' } : null;
+    ? { date: a.next_event_date, venue: a.next_venue || null, genres: a.genres || [], source: a.source || 'ra', url: a.next_event_url || null, title: a.next_event_title || null, cost: a.next_cost || null } : null;
   const hit = (raShowIndex()[(a.name || '').trim().toLowerCase()] || []).find(s => s.date >= start && s.date <= cut) || null;
   if (!hit) return own;
   if (!own) return hit;
-  return hit.date <= own.date ? hit : own;
+  return hit.date < own.date ? hit : own;   // same night: the artist's own row also has the price
 }
 // ONE definition of "the artists in this window", shared by the list, the counts
 // and every scan/match pass — deduped, and re-pointed at the show they actually
@@ -19184,6 +19247,10 @@ function raWindowPool() {
       ...a, key: k, c: a.soundcloud ? (raState.cache[k] || null) : null,
       next_event_date: s ? s.date : a.next_event_date,
       next_venue: s ? (s.venue || a.next_venue) : a.next_venue,
+      // Link and price of THAT show, never of an earlier one.
+      next_event_url: s ? s.url : a.next_event_url, next_cost: s ? s.cost : a.next_cost, next_event_title: s ? s.title : a.next_event_title,
+      // Only in the event's TITLE, not on its lineup: could be a tribute night.
+      titleOnly: inWin.length > 0 && inWin.every(x => x.via === 'title'),
       venueKeys, windowShows: inWin,
       genres: (s && s.genres.length) ? [...new Set([...(a.genres || []), ...s.genres])] : (a.genres || []),
     });
@@ -19269,14 +19336,16 @@ function raEnsureSongs() {
 }
 async function loadRaMarket() {
   $('raMarketBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading artists…</div>';
-  const [ar, cache, social, ev] = await Promise.all([
-    sbAll(() => sb.from('ra_artists').select('ra_id,name,soundcloud,instagram,follower_count,image,content_url,next_event_date,next_event_title,next_venue,next_cost,next_event_url,genres,source,city,is_partner').gte('next_event_date', new Date().toISOString().slice(0, 10)), 'ra_id'),
+  const [cache, social, ev] = await Promise.all([
     scSummaryAll(),
     sbAll(() => sb.from('sc_social_log').select('action,target_type,target_id,ok').eq('ok', true), 'id'),
-    sbAll(() => sb.from('ra_events').select('ra_id,event_date,venue_name,venue_id,attending,is_pick,genres,lineup,source,fetched_at').gte('event_date', new Date().toISOString().slice(0, 10)), 'ra_id'),
+    sbAll(() => sb.from('ra_events').select('ra_id,title,event_date,venue_name,venue_id,attending,is_pick,genres,content_url,lineup,source,fetched_at').gte('event_date', localToday()), 'ra_id'),
   ]);
+  if (ev.error) { $('raMarketBody').innerHTML = `<div class="panel-state err">Could not load the shows: ${escapeHtml(ev.error.message)}</div>`; return; }
   raState.events = ev.data || [];
-  if (ar.error) { $('raMarketBody').innerHTML = `<div class="panel-state err">${escapeHtml(ar.error.message)}</div>`; return; }
+  const ar = await raLoadArtists(raState.events);
+  if (ar.error || cache.error) toast('Some artists could not be loaded. Reload the page before building a show.', 'err');
+  if (ar.error && !ar.data?.length) { $('raMarketBody').innerHTML = `<div class="panel-state err">${escapeHtml(ar.error.message)}</div>`; return; }
   raState.artists = ar.data || [];
   raState.cache = {}; (cache.data || []).forEach(c => { raState.cache[raKey(c.soundcloud)] = c; });
   ensureScWidget(); // preload the SoundCloud Widget API so the first ▶ plays instantly
@@ -19458,7 +19527,7 @@ async function loadMarket() {
   if (ev.error) { $('marketBody').innerHTML = `<div class="panel-state err">${escapeHtml(ev.error.message)}</div>`; return; }
   raState.events = ev.data || []; raState.mine = mine.data || []; raState.venues = ven.data || [];
   // Full artist pool (city/partner) + scan cache so Buzz/NYC work here even if the radio tab hasn't loaded.
-  if (!raState.artists?.length) { const { data } = await sbAll(() => sb.from('ra_artists').select('name,instagram,soundcloud,follower_count,genres,next_event_date,next_venue,city,is_partner,source').gte('next_event_date', new Date().toISOString().slice(0, 10)), 'ra_id'); raState.artists = data || []; }
+  if (!raState.artists?.length) raState.artists = (await raLoadArtists(raState.events)).data || [];
   if (!Object.keys(raState.cache || {}).length) { try { const { data } = await scSummaryAll(); const m = {}; (data || []).forEach(c => { m[raKey(c.soundcloud)] = c; }); raState.cache = m; } catch (_) { /* ignore */ } }
   if (!marketState.month) { const d = new Date(); marketState.month = new Date(d.getFullYear(), d.getMonth(), 1); }
   await raLoadWatch();
@@ -20404,16 +20473,17 @@ async function raRefresh(btn) {
     // Always ask for pull-dice's ceiling (900). Scaling it to 14 shows a day cut 28 shows
     // off the end of a window holding New Year's Eve (420 candidates, 392 asked for).
     // The function stops at its own deadline and says what it did not reach.
-    const diceDetail = 900; let diceMissed = [], diceUnread = 0;
-    try { const r = await sb.functions.invoke('pull-dice', { body: { from: winStart, to: winCut, maxDetail: diceDetail } }); if (r.error) throw r.error; dice = r.data?.saved || 0; dropped = r.data?.dropped_over_cap || 0; diceLast = r.data?.last_date || null; diceMissed = r.data?.search_failed || []; diceUnread = r.data?.not_reached || 0; if (r.data?.prune_skipped) keptOld.push('DICE: ' + r.data.prune_skipped); } catch (_) { failed.push('DICE'); }
+    const diceDetail = 900; let diceMissed = [], diceUnread = 0, diceBlank = 0;
+    try { const r = await sb.functions.invoke('pull-dice', { body: { from: winStart, to: winCut, maxDetail: diceDetail } }); if (r.error) throw r.error; dice = r.data?.saved || 0; diceBlank = r.data?.details_missing || 0; dropped = r.data?.dropped_over_cap || 0; diceLast = r.data?.last_date || null; diceMissed = r.data?.search_failed || []; diceUnread = r.data?.not_reached || 0; if (r.data?.prune_skipped) keptOld.push('DICE: ' + r.data.prune_skipped); } catch (_) { failed.push('DICE'); }
     toast(`Pulled ${data.events_saved} RA${tm ? ` + ${tm} Ticketmaster` : ''}${dice ? ` + ${dice} DICE` : ''} shows · ${data.artists_with_soundcloud} artists w/ SoundCloud`
       + ` · RA to ${data.to || '?'}, DICE ${winStart}→${winCut}${diceLast ? ` (reached ${diceLast})` : ''}`
       + (data.truncated ? ` · ⚠ RA had more listings than the page budget` : '')
       + (dropped ? ` · ⚠ ${dropped} DICE shows over the detail cap — narrow the window` : '')
       + (diceMissed.length ? ` · ⚠ DICE lost these searches even after retrying: ${diceMissed.join(', ')}. Pull again.` : '')
       + (diceUnread ? ` · ⚠ DICE ran out of time before ${diceUnread} shows. Narrow the window.` : '')
+      + (diceBlank ? ` · ⚠ ${diceBlank} DICE shows came back without a lineup. Pull again.` : '')
       + (failed.length ? ` · ⚠ ${failed.join(' + ')} didn't answer` : '')
-      + (keptOld.length ? ` · ⚠ old shows kept, not pruned (${keptOld.join('; ')})` : ''), (failed.length || dropped || diceMissed.length || diceUnread || data.truncated || keptOld.length) ? 'err' : 'ok');
+      + (keptOld.length ? ` · ⚠ old shows kept, not pruned (${keptOld.join('; ')})` : ''), (failed.length || dropped || diceMissed.length || diceUnread || diceBlank || data.truncated || keptOld.length) ? 'err' : 'ok');
     raState.events = []; raState.venues = []; raState.sceneEvents = null;   // force fresh reload of the scene data (both map modes)
     if (document.querySelector('#panel-scene-map.active')) await loadSceneMap();
     else if (document.querySelector('#panel-market.active')) await loadMarket();
@@ -20540,7 +20610,7 @@ async function loadSceneMap() {
     }
     if (sceneState.mode === 'radio') { await ensureRadioShows(); if (sceneState.listings) await ensureSceneHistory(); }
     else {
-      if (!raState.artists?.length) { const { data } = await sbAll(() => sb.from('ra_artists').select('name,soundcloud,follower_count,city,is_partner,source,genres,next_event_date').gte('next_event_date', new Date().toISOString().slice(0, 10)), 'ra_id'); raState.artists = data || []; }
+      if (!raState.artists?.length) raState.artists = (await raLoadArtists(raState.events)).data || [];
       if (!Object.keys(raState.cache || {}).length) { try { const { data } = await scSummaryAll(); const m = {}; (data || []).forEach(c => { m[raKey(c.soundcloud)] = c; }); raState.cache = m; } catch (_) {} }
       await ensureRadioArtists();
     }
@@ -21476,7 +21546,7 @@ function renderRaRadio() {
     return `<div class="hub-li" style="flex-wrap:wrap;${w ? 'box-shadow:inset 4px 0 0 var(--gold,#e9b949);padding-left:12px;' : ''}">
       <div class="li-main">
         <strong>${escapeHtml(a.name)}</strong>${watchChip}${buzzChip} ${raSourceTag(a.source)}${nycTag(a)}${a.is_partner ? ` <span class="role-chip" style="cursor:default;background:var(--green,#1f7a1f);color:#fff;font-size:.58rem;padding:1px 6px;" title="Added by you as a partner / manual entry">🤝 partner</span>` : ''}${(c && c.ok && c.followers != null) ? ` <span class="li-sub" title="SoundCloud followers, from the last scan">· ☁ ${fmtNum(c.followers)}</span>` : ''}${(a.follower_count && (a.source || 'ra') === 'ra') ? ` <span class="li-sub" title="People following them on ra.co">· ${fmtNum(a.follower_count)} RA followers</span>` : ''} ${badge}
-        <div class="li-sub">${a.next_event_date ? 'Playing ' + escapeHtml(a.next_venue || 'NYC') + ' · ' + escapeHtml(fmtDate(a.next_event_date)) : '<span style="color:var(--gold,#B5791F)">Partner · no upcoming show tracked</span>'}${(a.genres || []).length ? ' · ' + escapeHtml((a.genres || []).slice(0, 2).join(', ')) : ''}${a.city ? ' · 📍 ' + escapeHtml(a.city) : ''}</div>
+        <div class="li-sub">${a.next_event_date ? 'Playing ' + escapeHtml(a.next_venue || 'NYC') + ' · ' + escapeHtml(fmtDate(a.next_event_date)) + (a.titleOnly ? ' <span style="color:var(--gold,#B5791F)" title="The name is in the event title, not on its lineup. Could be a tribute night, so check before using it.">⚠ from the event title</span>' : '') : '<span style="color:var(--gold,#B5791F)">Partner · no upcoming show tracked</span>'}${(a.genres || []).length ? ' · ' + escapeHtml((a.genres || []).slice(0, 2).join(', ')) : ''}${a.city ? ' · 📍 ' + escapeHtml(a.city) : ''}</div>
       </div>
       <span style="display:flex;gap:6px;">
         ${a.soundcloud ? `<button class="hub-mini" data-ra-play="${escapeHtml(a.soundcloud)}" data-ra-name="${escapeHtml(a.name)}" title="Play their SoundCloud profile">▶</button>
@@ -21524,7 +21594,7 @@ function renderRaRadio() {
         <button class="hub-btn ghost" data-ra-prodtoggle style="${raState.producersOnly ? 'background:var(--green,#1f7a1f);color:#fff;' : ''}" title="Hide DJs who don't post original songs">🎛 Producers only</button>
         <button class="hub-btn ghost" data-ra-noscoggle style="${raState.showNoSc ? 'background:var(--gold,#B5791F);color:#fff;' : ''}" title="Show only artists that still have no SoundCloud link after a refresh — check Beatport by name instead">🛒 No-SoundCloud${noScCount ? ` (${noScCount})` : ''}</button>
         <span class="li-sub">Window:</span>${[2, 3, 4, 6].map(weekBtn).join('')}
-        <label class="li-sub" style="display:flex;align-items:center;gap:4px;">from <input type="date" class="modal-input" data-ra-startdate value="${escapeHtml(raState.radioStart || new Date().toISOString().slice(0, 10))}" title="First day of the window. Deliberately NOT capped at the pool's last date — set it further out and hit ↻ Pull shows to extend the pool to meet it." style="max-width:150px;"></label>
+        <label class="li-sub" style="display:flex;align-items:center;gap:4px;">from <input type="date" class="modal-input" data-ra-startdate value="${escapeHtml(raState.radioStart || localToday())}" title="First day of the window. Deliberately NOT capped at the pool's last date — set it further out and hit ↻ Pull shows to extend the pool to meet it." style="max-width:150px;"></label>
         ${poolLast ? `<span class="li-sub" title="Furthest show currently in the pool, per source. Pick a start date inside this and 'Pull shows' again to extend it.">📅 pool to <b>${escapeHtml(poolLast)}</b>${coverNote ? ` · ${coverNote}` : ''}${wCut > poolLast ? ` · <span style="color:var(--gold,#B5791F)">⚠ window runs past the pool — pull again</span>` : ''}</span>` : ''}
         ${anyFilter ? '<button class="hub-mini" data-ra-clearfilters title="Reset search, genre and venue">✕ clear filters</button>' : ''}
         <span style="margin-left:auto;">${scanBar}</span>
@@ -22600,7 +22670,8 @@ async function raAddTrack(scTrackId) {
   const c = raState.cache[raState.openArtist];
   const t = c && c.songs && c.songs.find(x => x.sc_track_id === scTrackId); if (!t) return;
   // The show this artist is playing (soonest match — artists are ordered by date).
-  const show = raState.artists.find(x => raKey(x.soundcloud) === raState.openArtist) || {};
+  // From the window, so an episode is never stamped with a show from before it airs.
+  const show = raWindowPool().find(x => x.key === raState.openArtist) || raState.artists.find(x => raKey(x.soundcloud) === raState.openArtist) || {};
   const sort = (raState.playlist.tracks.length + 1) * 10;
   const { error } = await sb.from('sc_playlist_tracks').insert({
     playlist_id: raState.playlist.id, sc_track_id: t.sc_track_id, title: t.title, artist_name: c.username || t.artist_name,
@@ -22653,13 +22724,11 @@ function raPublishTracklist() {
 // once kept its old numbers forever — including numbers produced by a bug.
 // `force` drops the cached rows for this window first so they're re-read.
 async function raRescan() {
-  const keys = raWindowScannable().map(a => a.key);
-  if (!keys.length) { toast('No artists in this window', 'ok'); return; }
-  if (!confirm(`Re-read ${keys.length} artist${keys.length === 1 ? '' : 's'} from SoundCloud?\n\nThe cached song lists are discarded and pulled again. Use this after a fix to how songs are read — otherwise "Scan for producers" is enough.`)) return;
-  await sb.from('sc_artist_cache').delete().in('soundcloud', keys);
-  keys.forEach(k => { delete raState.cache[k]; });
-  renderRaMarket();
-  raScan();
+  const n = raWindowScannable().length;
+  if (!n) { toast('No artists in this window', 'ok'); return; }
+  if (!confirm(`Re-read ${n} artist${n === 1 ? '' : 's'} from SoundCloud?\n\nEvery song list is pulled again. Use this after a fix to how songs are read — otherwise “Refresh music & data” is enough.`)) return;
+  // Saved lists stay until each new one arrives. Deleting them first lost the lot when a scan failed.
+  raScan(true);
 }
 // A scan used to read only artists with NO cache row, so a profile read once kept
 // that song list forever and never showed anything released after it (2026-11-30:
@@ -22668,22 +22737,39 @@ async function raRescan() {
 const RA_SCAN_MAX_AGE_DAYS = 14;
 const raScanDue = (c) => !c || c.ok === false || !c.scanned_at
   || (Date.now() - Date.parse(c.scanned_at)) > RA_SCAN_MAX_AGE_DAYS * 86400000;
-async function raScan() {
-  const todo = raWindowScannable().filter(a => raScanDue(raState.cache[a.key])).map(a => a.key);
+async function raScan(force) {
+  const pool = raWindowScannable();
+  const todo = pool.filter(a => force === true || raScanDue(raState.cache[a.key])).map(a => a.key);
   if (!todo.length) { toast(`All artists in this window were read from SoundCloud in the last ${RA_SCAN_MAX_AGE_DAYS} days`, 'ok'); return; }
   raState.scanning = true; raState.scanCancel = false; raState.scanDone = 0; raState.scanTotal = todo.length; renderRaMarket();
-  for (let i = 0; i < todo.length && !raState.scanCancel; i += 20) {
-    const batch = todo.slice(i, i + 20);
-    try {
-      await sb.functions.invoke('sc-enrich', { body: { urls: batch, maxMinutes: raState.maxMin } });
-      const { data: rows } = await sb.from('sc_artist_cache').select('soundcloud,username,followers,is_producer,song_count,set_count,songs,ok,sc_track_count,scanned_at').in('soundcloud', batch);
+  const unread = [];
+  const lost = await raBatches('sc-enrich', todo, 20, urls => ({ urls, maxMinutes: raState.maxMin }), {
+    stop: () => raState.scanCancel,
+    onData: async (data, batch) => {
+      unread.push(...(data.unread || []));
+      const { data: rows, error } = await sb.from('sc_artist_cache').select('soundcloud,username,followers,is_producer,song_count,set_count,songs,ok,sc_track_count,scanned_at,city').in('soundcloud', batch);
+      if (error) throw error;
       (rows || []).forEach(r => { raState.cache[raKey(r.soundcloud)] = r; });
-    } catch (_) { /* skip batch, keep going */ }
-    raState.scanDone = Math.min(i + 20, todo.length); renderRaMarket();
-  }
+    },
+    onStep: (n) => { raState.scanDone = n; renderRaMarket(); },
+  });
   raState.scanning = false;
-  toast(raState.scanCancel ? `Stopped — scanned ${raState.scanDone}` : `Scan complete — ${Object.values(raState.cache).filter(c => c.is_producer).length} producers found`, 'ok');
+  const miss = new Set([...lost, ...unread]);
+  const names = pool.filter(a => miss.has(a.key)).map(a => a.name);
+  const done = raState.scanCancel ? `Stopped after ${raState.scanDone} of ${todo.length}` : `Read ${todo.length - miss.size} of ${todo.length} artists`;
+  toast(done + (names.length ? ` · ⚠ SoundCloud did not answer for ${names.length}: ${raNameSome(names)}. Press Refresh music & data again.` : ''), names.length ? 'err' : 'ok');
   renderRaMarket();
+}
+// Ask sc-match about artists with no link, put what it finds on their rows, and return
+// how many matched plus the names SoundCloud never answered for.
+async function raFindLinks(names, onStep) {
+  const found = {}, unread = [];
+  const lost = await raBatches('sc-match', names, 25, part => ({ names: part, write: true }), {
+    onData: (data) => { unread.push(...(data.unread || [])); (data.results || []).forEach(r => { if (r.matched && r.soundcloud) found[r.name.toLowerCase()] = r.soundcloud; }); },
+    onStep,
+  });
+  raState.artists.forEach(a => { if (!a.soundcloud) { const s = found[(a.name || '').trim().toLowerCase()]; if (s) a.soundcloud = s; } });
+  return { matched: Object.keys(found).length, lost: [...new Set([...lost, ...unread])] };
 }
 // Find a SoundCloud profile for every artist in the window that has no link yet
 // (DICE / Ticketmaster / some RA). sc-match writes the confident matches back to
@@ -22695,18 +22781,10 @@ async function raMatchSc(btn) {
   if (!confirm(`Search SoundCloud for ${names.length} artist${names.length === 1 ? '' : 's'} with no link yet?\n\nOnly a confident match is kept (verified / exact name), so some won't resolve. Matched artists are then scanned for songs.`)) return;
   const label = btn ? btn.textContent : '';
   if (btn) btn.disabled = true;
-  let matched = 0; const found = {};
-  for (let i = 0; i < names.length; i += 25) {
-    const batch = names.slice(i, i + 25);
-    if (btn) btn.textContent = `☁ Matching ${Math.min(i + 25, names.length)}/${names.length}…`;
-    try {
-      const { data } = await sb.functions.invoke('sc-match', { body: { names: batch, write: true } });
-      (data?.results || []).forEach(r => { if (r.matched && r.soundcloud) { found[r.name.toLowerCase()] = r.soundcloud; matched++; } });
-    } catch (_) { /* keep going */ }
-  }
-  raState.artists.forEach(a => { if (!a.soundcloud) { const s = found[(a.name || '').toLowerCase()]; if (s) a.soundcloud = s; } });
+  const { matched, lost } = await raFindLinks(names, n => { if (btn) btn.textContent = `☁ Matching ${n}/${names.length}…`; });
   if (btn) { btn.disabled = false; btn.textContent = label; }
-  toast(`Matched ${matched} of ${names.length} to SoundCloud${matched ? ' — scanning for songs…' : ''}`, matched ? 'ok' : 'err');
+  toast(`Matched ${matched} of ${names.length} to SoundCloud${matched ? ' — scanning for songs…' : ''}`
+    + (lost.length ? ` · ⚠ SoundCloud did not answer for ${lost.length}: ${raNameSome(lost)}` : ''), matched && !lost.length ? 'ok' : 'err');
   renderRaMarket();
   if (matched) raScan();
 }
@@ -22720,15 +22798,8 @@ async function raRefreshAll(btn) {
   if (btn) btn.disabled = true;
   // 1) match the no-link artists so they can be read this same pass
   if (names.length) {
-    const found = {};
-    for (let i = 0; i < names.length; i += 25) {
-      if (btn) btn.textContent = `☁ Finding SoundCloud ${Math.min(i + 25, names.length)}/${names.length}…`;
-      try {
-        const { data } = await sb.functions.invoke('sc-match', { body: { names: names.slice(i, i + 25), write: true } });
-        (data?.results || []).forEach(r => { if (r.matched && r.soundcloud) found[r.name.toLowerCase()] = r.soundcloud; });
-      } catch (_) { /* keep going */ }
-    }
-    raState.artists.forEach(a => { if (!a.soundcloud) { const s = found[(a.name || '').toLowerCase()]; if (s) a.soundcloud = s; } });
+    const { lost } = await raFindLinks(names, n => { if (btn) btn.textContent = `☁ Finding SoundCloud ${n}/${names.length}…`; });
+    if (lost.length) toast(`⚠ SoundCloud did not answer for ${lost.length} artist${lost.length === 1 ? '' : 's'}: ${raNameSome(lost)}. Press Refresh music & data again.`, 'err');
   }
   if (btn) { btn.disabled = false; btn.textContent = label; }
   // 2) read songs + followers for everyone not yet scanned
@@ -24073,18 +24144,29 @@ function raOpenTrackEdit(id) {
 // Search ra_artists (future NYC shows) by name and render pick-able results into
 // the dropdown under the search box.
 let raShowSearchSeq = 0;
+// The show to print beside a song: the artist's first one on or after the day the episode
+// airs, else their next one.
+function raShowFor(a) {
+  const today = localToday(), air = raAirDate(raState.playlist || {}), end = '9999-12-31';
+  return (air > today && raShowInWindow(a, air, end)) || raShowInWindow(a, today, end);
+}
 async function raShowSearch(term) {
   const box = $('raShowResults'); if (!box) return;
   term = (term || '').trim();
   if (term.length < 2) { box.style.display = 'none'; return; }
   const seq = ++raShowSearchSeq;
-  const today = new Date().toISOString().slice(0, 10);
-  const { data } = await sb.from('ra_artists')
-    .select('name,next_event_date,next_venue,next_cost,next_event_url,genres')
-    .gte('next_event_date', today).ilike('name', `%${term}%`)
-    .order('next_event_date').limit(12);
+  // From the bills, so someone whose first show has passed is still found; accents ignored.
+  if (!raState.events?.length) raState.events = (await sbAll(() => sb.from('ra_events').select('ra_id,title,event_date,venue_name,venue_id,attending,is_pick,genres,content_url,lineup,source,fetched_at').gte('event_date', localToday()), 'ra_id')).data || [];
+  if (!raState.artists?.length) raState.artists = (await raLoadArtists(raState.events)).data || [];
   if (seq !== raShowSearchSeq) return; // a newer keystroke already fired
-  const rows = data || [];
+  const q = searchFold(term), had = new Set(), rows = [];
+  for (const a of raState.artists) {
+    if (!searchFold(a.name).includes(q) || had.has(searchFold(a.name))) continue;
+    const s = raShowFor(a); if (!s) continue;
+    had.add(searchFold(a.name));
+    rows.push({ ...a, next_event_date: s.date, next_venue: s.venue, next_cost: s.cost, next_event_url: s.url });
+  }
+  rows.sort((a, b) => a.next_event_date.localeCompare(b.next_event_date)).splice(12);
   if (!rows.length) { box.innerHTML = `<div class="li-sub" style="padding:9px 11px;">No upcoming NYC show for “${escapeHtml(term)}”. Try the remixer's name, or type the date/venue below by hand.</div>`; box.style.display = 'block'; return; }
   raShowHits = {};
   box.innerHTML = rows.map((r, i) => {
@@ -24498,20 +24580,23 @@ async function raDoFinalize() {
 async function raRefreshShowInfo(btn) {
   if (btn) { btn.disabled = true; btn.textContent = '↻ Refreshing…'; }
   try {
-    const today = new Date().toISOString().slice(0, 10);
-    const [{ data: arts }, { data: cache }] = await Promise.all([
-      sbAll(() => sb.from('ra_artists').select('name,soundcloud,genres,next_event_date,next_venue,next_cost,next_event_url').gte('next_event_date', today), 'ra_id'),
+    const [{ data: arts, error: artErr }, { data: cache }] = await Promise.all([
+      raLoadArtists(raState.events),
       sbAll(() => sb.from('sc_artist_cache').select('soundcloud,username').not('username', 'is', null), 'soundcloud'),
     ]);
+    if (artErr) throw artErr;
     // Match on a NORMALIZED name (case/accents/punctuation-insensitive, "&"→"and")
     // instead of a raw lowercase string — otherwise "Artbat" vs "ARTBAT" or an
     // accented name silently misses.
     const byUser = {}; (cache || []).forEach(c => { if (c.username) byUser[raNorm(c.username)] = raKey(c.soundcloud); });
     const bySc = {}, byName = {};
     (arts || []).forEach(a => {
-      if (a.soundcloud && !bySc[raKey(a.soundcloud)]) bySc[raKey(a.soundcloud)] = a;   // soonest show wins (arts ordered by date)
+      const s = raShowFor(a); if (!s) return;
+      const r = { ...a, next_event_date: s.date, next_venue: s.venue, next_cost: s.cost, next_event_url: s.url };
+      const sooner = (cur) => !cur || r.next_event_date < cur.next_event_date;
+      if (a.soundcloud && sooner(bySc[raKey(a.soundcloud)])) bySc[raKey(a.soundcloud)] = r;
       const nn = raNorm(a.name);
-      if (nn && !byName[nn]) byName[nn] = a;
+      if (nn && sooner(byName[nn])) byName[nn] = r;
     });
     // Resolve an artist FIELD to its soonest RA show. Rekordbox/manual entries
     // often credit collaborators in one field — "Claude VonStroke, Nala",

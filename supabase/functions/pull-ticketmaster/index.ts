@@ -82,7 +82,11 @@ Deno.serve(async (req) => {
         apikey: key, classificationName: "Dance/Electronic", city, startDateTime: start, endDateTime: end,
         size: "100", page: String(page), sort: "date,asc",
       });
-      const r = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, { headers: { "Accept": "application/json" } });
+      const ask = () => fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(15000) })
+        .catch(() => new Response("", { status: 504 }));
+      let r = await ask();
+      // A rate limit or a hiccup is asked again; a 4xx is an answer.
+      for (let a = 0; a < 2 && (r.status === 429 || r.status >= 500); a++) { await new Promise((z) => setTimeout(z, 1200 * (a + 1))); r = await ask(); }
       // Only a dead FIRST call is fatal — one borough 404ing must not throw away
       // the four that answered.
       if (!r.ok) { if (firstCall) return err(502, `Ticketmaster responded ${r.status}.`); incomplete.push(`${city} page ${page + 1}: HTTP ${r.status}`); break; }

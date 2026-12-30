@@ -100,7 +100,7 @@ const MAX_PAGES = 12;
 //
 // Pages come back date-ascending, so once a whole page sits beyond the window
 // there is nothing later worth asking for.
-async function search(tag: string, cutoff: string, stopAt: number, stats: { pages: number; lastStatus: string; failed: string[] }): Promise<any[]> {
+async function search(tag: string, cutoff: string, stopAt: number, stats: { pages: number; lastStatus: string; failed: string[]; capped: string[] }): Promise<any[]> {
   const out: any[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
@@ -139,6 +139,8 @@ async function search(tag: string, cutoff: string, stopAt: number, stats: { page
     if (!cursor || !fresh) break;
     // This page is entirely past the window; every later page is later still.
     if (earliest !== "9999-99-99" && earliest > cutoff) break;
+    // More pages exist inside the window than we are willing to read: say so.
+    if (page === MAX_PAGES - 1) stats.capped.push(tag);
   }
   return out;
 }
@@ -188,7 +190,7 @@ Deno.serve(async (req) => {
 
     // 1. Collect candidate events across the genre tags (dedup by id).
     const cand = new Map<string, any>();
-    const searchStats = { pages: 0, lastStatus: "", failed: [] as string[] };
+    const searchStats = { pages: 0, lastStatus: "", failed: [] as string[], capped: [] as string[] };
     // Tags run in parallel: through the database each page is a queue-and-poll round
     // trip, so sequential tags would spend most of the wall clock waiting.
     const perTag = await Promise.all(TAGS.map((tag) => search(tag, cutoff, T0 + 60_000, searchStats)));
@@ -222,6 +224,7 @@ Deno.serve(async (req) => {
     const rows: Record<string, unknown>[] = [];
     const artistMap = new Map<string, Record<string, unknown>>();
     let scanned = 0, kept = 0, detailOk = 0;
+    const unread: Record<string, unknown>[] = [];   // shows whose detail page never came back
 
     // Refuse to start work we cannot finish. The edge runtime's wall clock is
     // ~150s; a full 900-id pass is 18 rounds of 50 through the database. Stopping at a deadline and
@@ -251,7 +254,13 @@ Deno.serve(async (req) => {
         const top = d.summary_lineup?.top_artists || [];
         const lineup = top.map((a: any) => ({ name: a.name })).filter((a: any) => a.name);
         kept++;
-        rows.push({
+        // No detail page, so no lineup and no link: UNKNOWN, not empty. Writing [] here
+        // blanked the lineup a previous pull had saved.
+        if (!details[k]) unread.push({
+          ra_id: `dice:${id}`, source: "dice", title: d.name, event_date: date, start_time: start || null,
+          venue_name: venue.name || null, is_ticketed: true, fetched_at: new Date().toISOString(),
+        });
+        else rows.push({
           ra_id: `dice:${id}`, source: "dice", title: d.name || base.name,
           event_date: date, start_time: start || null, venue_name: venue.name || null,
           area_id: null, attending: null, interested_count: null,
@@ -297,9 +306,10 @@ Deno.serve(async (req) => {
     countQ = pruneBefore ? countQ.lt("event_date", pruneBefore) : countQ.lte("event_date", cutoff);
     const { count: existingInRange } = await countQ;
     const prior = existingInRange || 0;
-    const savedInRange = pruneBefore ? rows.filter((r) => (r.event_date as string) < pruneBefore).length : rows.length;
+    const savedInRange = pruneBefore ? [...rows, ...unread].filter((r) => (r.event_date as string) < pruneBefore).length : rows.length + unread.length;
     const shrunk = prior >= 20 && savedInRange < prior * 0.5;
     const pruneSkipped = searchStats.failed.length ? `search pages failed: ${searchStats.failed.join(", ")}`
+      : searchStats.capped.length ? `more than ${MAX_PAGES} pages of ${searchStats.capped.join(", ")}`
       : shrunk ? `pull returned ${savedInRange} shows where ${prior} were stored for this range`
       : null;
 
@@ -320,6 +330,10 @@ Deno.serve(async (req) => {
         console.error("dice ra_events:", error.message);
         return err(500, `Could not save DICE events (batch ${i / SAVE_BATCH + 1}): ${error.message}. Nothing was deleted; existing DICE shows are kept.`);
       }
+    }
+    if (unread.length) {
+      const { error } = await admin.from("ra_events").upsert(unread, { onConflict: "ra_id" });
+      if (error) return err(500, `Could not save ${unread.length} DICE events: ${error.message}. Nothing was deleted; existing DICE shows are kept.`);
     }
     let pruned = 0;
     if (!pruneSkipped) {
@@ -351,8 +365,8 @@ Deno.serve(async (req) => {
       success: true, source: "dice",
       // Searches still unanswered after the retries, by name: whole genres may be missing.
       search_failed: searchStats.failed, search_error: searchStats.failed.length ? searchStats.lastStatus : null,
-      details_missing: ids.length ? scanned - detailOk : 0,
-      status: (droppedOverCap > 0 || timedOut || artistError || pruneSkipped) ? "PARTIAL" : "OK",
+      details_missing: unread.length, search_capped: searchStats.capped,
+      status: (droppedOverCap > 0 || timedOut || artistError || pruneSkipped || unread.length) ? "PARTIAL" : "OK",
       // What the prune did, how far it reached, or why it did not run.
       pruned_events: pruned, prune_skipped: pruneSkipped, pruned_before: pruneBefore,
       candidates: cand.size, in_window_candidates: inRange.length,

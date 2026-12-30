@@ -139,7 +139,8 @@ Deno.serve(async (req) => {
     // (Keith overriding) → the episode's drop_date → today. A start already in
     // the past is ignored either way; there is no point offering a DJ a show
     // that has happened.
-    const todayIso = new Date().toISOString().slice(0, 10);
+    // New York's date, not UTC's: after 7 PM here UTC is already tomorrow and tonight's shows vanished.
+    const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
     const iso = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
     const startRaw = iso(params.start);
     const dropIso = iso(ep.drop_date);
@@ -182,12 +183,13 @@ Deno.serve(async (req) => {
       // raWindowPool() in dashboard.html — keep the two in step.
       // Keyed lowercase (names on a bill drift in casing); `name` keeps the
       // original spelling, which is what ra_artists.name is queried on.
-      const showByName: Record<string, { date: string; venue: string | null; genres: string[]; name: string }> = {};
+      const showByName: Record<string, { date: string; venue: string | null; genres: string[]; name: string; url: string | null }> = {};
       for (let off = 0; ; off += EV_PAGE) {
         const { data: evs, error: evErr } = await admin.from("ra_events")
-          .select("event_date, venue_name, venue_id, genres, lineup")
+          .select("ra_id, event_date, venue_name, venue_id, genres, lineup, content_url")
           .gte("event_date", from).lte("event_date", to)
-          .order("event_date", { ascending: true })
+          // ra_id breaks ties, or a day straddling a page boundary skips or repeats shows (§18).
+          .order("event_date", { ascending: true }).order("ra_id", { ascending: true })
           .range(off, off + EV_PAGE - 1);
         if (evErr) return err(500, "Could not read the show listings.");
         if (!evs || !evs.length) break;
@@ -199,7 +201,7 @@ Deno.serve(async (req) => {
             // Events arrive date-ascending, so the FIRST hit is the soonest show
             // this artist plays inside the window — that's what the DJ should see.
             const k = n.toLowerCase();
-            if (!showByName[k]) showByName[k] = { date: e.event_date, venue: e.venue_name || null, genres: e.genres || [], name: n };
+            if (!showByName[k]) showByName[k] = { date: e.event_date, venue: e.venue_name || null, genres: e.genres || [], name: n, url: e.content_url || null };
             const vn = (e.venue_name || "").trim();
             if (vn) {
               const list = showsByName[k] || (showsByName[k] = []);
@@ -218,7 +220,8 @@ Deno.serve(async (req) => {
       const rows: any[] = [];
       for (let i = 0; i < billed.length; i += ART_CHUNK) {
         const chunk = billed.slice(i, i + ART_CHUNK);
-        const { data } = await admin.from("ra_artists").select(SEL).in("name", chunk);
+        const { data, error: ce } = await admin.from("ra_artists").select(SEL).in("name", chunk);
+        if (ce) return err(500, "Could not read the artists.");
         if (data) rows.push(...data);
       }
       // Case-insensitive retry is not free, so instead sweep the artists whose own
@@ -229,7 +232,7 @@ Deno.serve(async (req) => {
       for (let off = 0; ; off += EV_PAGE) {
         const { data } = await admin.from("ra_artists").select(SEL)
           .gte("next_event_date", from).lte("next_event_date", to)
-          .order("next_event_date", { ascending: true })
+          .order("next_event_date", { ascending: true }).order("ra_id", { ascending: true })
           .range(off, off + EV_PAGE - 1);
         if (!data || !data.length) break;
         rows.push(...data);
@@ -254,6 +257,8 @@ Deno.serve(async (req) => {
           ...a,
           next_event_date: useShow ? s.date : (own || a.next_event_date),
           next_venue: useShow ? (s.venue || a.next_venue) : a.next_venue,
+          // The link must belong to the show printed beside it, not to an earlier one.
+          next_event_url: useShow ? s.url : a.next_event_url,
           genres: (useShow && s.genres.length) ? [...new Set([...(a.genres || []), ...s.genres])] : (a.genres || []),
         };
       }).filter((a: any) => a.next_event_date >= from && a.next_event_date <= to);
