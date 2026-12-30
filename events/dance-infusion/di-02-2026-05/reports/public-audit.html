@@ -64,7 +64,7 @@
 </style>
 </head>
 <body>
-<div class="pdfbar"><div class="wrap"><span class="brand">DANCE INFUSION · AUDIT</span><button class="btn" onclick="window.print()">Export as PDF</button></div></div>
+<div class="pdfbar"><div class="wrap"><a class="brand" href="/dance-infusion">DANCE INFUSION · AUDIT</a><button class="btn" onclick="window.print()">Export as PDF</button></div></div>
 <div id="app"><div class="err" style="display:none" id="err"></div></div>
 <script>
 const money = (n,d=0) => '$' + Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -74,7 +74,7 @@ async function getJSON(p){const r=await fetch(p+'?t='+Date.now());if(!r.ok)throw
 function render(d2){
   const c = d2.config;
   // To the mission (live from json)
-  const mission = (c.ms_society_owed||0)+(c.ms_society_already_paid||0)+(c.ms_society_personal_paid||0)+(c.ms_society_bluevine_paid||0)+(c.third_party_ms_donations||0);
+  const mission = c.to_mission || (c.ms_society_owed||0)+(c.ms_society_already_paid||0)+(c.ms_society_personal_paid||0)+(c.ms_society_bluevine_paid||0)+(c.third_party_ms_donations||0);
   // Event operating costs = expenses e1-e4 (NOT e5/e6, which are donations to MS). Grouped.
   const ex = id => { const e=(d2.expenses||[]).find(x=>x.id===id); return e?e.amount:0; };
   const venue = ex('e1') + ex('e4');        // Signal NYC bar pre-purchase + additional invoice
@@ -137,7 +137,7 @@ function render(d2){
   </div></section>
 
   <section style="border-bottom:0"><div class="wrap">
-    <a class="backlink" href="impact-report.html">← Back to the impact report</a>
+    <a class="backlink" href="/dance-infusion/2">← Back to the impact report</a>
   </div></section>
 
   <footer><div class="wrap">
@@ -150,7 +150,7 @@ function render(d2){
 const SB_URL='https://yaytdosxfhcqatmhctzk.supabase.co', SB_KEY='sb_publishable_IkigzWOTU3ZSMK9DxqwwJw_AaQkShCi';
 async function fromSupabase(){
   try{
-    const r=await fetch(SB_URL+'/rest/v1/v_public_impact_report?select=impact_report&order=event_date.desc&limit=1',{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
+    const r=await fetch(SB_URL+'/rest/v1/v_public_impact_report?select=impact_report&id=eq.ff2b1917-9a3f-42f8-8b9f-4a1deec2338e',{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
     if(!r.ok)return null; const rows=await r.json();
     const j=rows&&rows[0]&&rows[0].impact_report; if(!j||!Object.keys(j).length)return null;
     return { config:j.config||{}, expenses:j.expenses||[], audit:j.audit||null };

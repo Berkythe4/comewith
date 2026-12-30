@@ -8661,7 +8661,8 @@ async function openImpactReportEditor(id) {
     <div class="kpi-section-h">Story</div>
     <div class="modal-form-row"><label class="modal-label">Why we dance</label><textarea class="modal-textarea" name="ir_why" rows="4">${escapeHtml(nar.why_we_dance || '')}</textarea></div>
     <div class="modal-form-row"><label class="modal-label">The night</label><textarea class="modal-textarea" name="ir_night" rows="4">${escapeHtml(nar.the_event || '')}</textarea></div>
-    <div class="modal-form-row"><label class="modal-label">What's next (Dance Infusion #3 teaser)</label><textarea class="modal-textarea" name="ir_next" rows="3" placeholder="Teaser for Dance Infusion #3 — date drop, sponsor interest, follow @DanceInfusionNYC…">${escapeHtml(nar.whats_next || '')}</textarea></div>
+    ${id === 'ff2b1917-9a3f-42f8-8b9f-4a1deec2338e' ? '' : `<div class="modal-form-row"><label class="modal-label">The money (blank = section hidden)</label><textarea class="modal-textarea" name="ir_money" rows="5" placeholder="Plain words: how much reached the mission against our goal, and why.">${escapeHtml(nar.the_money || '')}</textarea></div>`}
+    <div class="modal-form-row"><label class="modal-label">What's next</label><textarea class="modal-textarea" name="ir_next" rows="3" placeholder="Teaser for the next Dance Infusion — date drop, sponsor interest, follow @DanceInfusionNYC…">${escapeHtml(nar.whats_next || '')}</textarea></div>
     <div class="kpi-section-h">Human moment (pull quote)</div>
     <div class="modal-form-row"><label class="modal-label">Quote</label><textarea class="modal-textarea" name="ir_quote" rows="2" placeholder="Leave blank to hide the quote until you have consent.">${escapeHtml(hm.quote || '')}</textarea></div>
     <div class="modal-form-row"><label class="modal-label">Attribution</label><input class="modal-input" name="ir_quote_by" value="${escapeHtml(hm.attribution || '')}" placeholder="— Name, role"></div>
@@ -8702,6 +8703,7 @@ async function submitImpactReport(id) {
   c.narratives = c.narratives || {};
   c.narratives.why_we_dance = kpiVal('ir_why') || '';
   c.narratives.the_event = kpiVal('ir_night') || '';
+  if ($('kpiModalBody').querySelector('[name="ir_money"]')) c.narratives.the_money = kpiVal('ir_money') || '';
   c.narratives.whats_next = kpiVal('ir_next') || '';
   c.human_moment = c.human_moment || {};
   c.human_moment.quote = kpiVal('ir_quote') || '';
@@ -16142,9 +16144,9 @@ document.addEventListener('click', async (e) => {
 // This array is the fallback if the key is empty.
 let VENDOR_CATEGORIES = ['Software & Subscriptions', 'Equipment & Gear', 'Marketing & Ads', 'Travel', 'Talent & Contractors', 'Venue & Space', 'Supplies', 'Professional Development', 'Platform & Fees', 'Other'];
 // ---- Site Editor (public-site CMS over site_content) ----
-const SITE_SECTIONS = { brand: 'Brand & logo', strip: 'Ticker strip', hero: 'Hero', lane1: 'What we do', lane2: 'What we do', lane3: 'What we do', events: 'Events section', rooms: 'Recent rooms', di: 'Dance Infusion (charity)', book: 'Booking', contact: 'Contact', footer: 'Footer', news: 'Newsletter', watch: 'Watch page', ops: 'Dashboard settings' };
-const SITE_ORDER = ['brand', 'strip', 'hero', 'lane1', 'lane2', 'lane3', 'events', 'rooms', 'di', 'book', 'contact', 'news', 'footer', 'watch', 'ops'];
-const SITE_AREAS = new Set(['hero.lede', 'di.body', 'di.story', 'di.safer', 'book.body', 'news.note', 'watch.body']);
+const SITE_SECTIONS = { brand: 'Brand & logo', strip: 'Ticker strip', hero: 'Hero', lane1: 'What we do', lane2: 'What we do', lane3: 'What we do', events: 'Events section', rooms: 'Recent rooms', di: 'Dance Infusion (charity)', dip: 'Dance Infusion page', book: 'Booking', contact: 'Contact', footer: 'Footer', news: 'Newsletter', watch: 'Watch page', ops: 'Dashboard settings' };
+const SITE_ORDER = ['brand', 'strip', 'hero', 'lane1', 'lane2', 'lane3', 'events', 'rooms', 'di', 'dip', 'book', 'contact', 'news', 'footer', 'watch', 'ops'];
+const SITE_AREAS = new Set(['hero.lede', 'di.body', 'di.story', 'di.safer', 'dip.lede', 'dip.why', 'dip.sponsor', 'dip.volunteer', 'dip.join', 'book.body', 'news.note', 'watch.body']);
 const SITE_BOOLS = new Set(['di.donate_show', 'di.ticket_show', 'di.tiers_show']); // rendered as checkboxes
 const SITE_LABELS = {
   'brand.logo': 'Logo image', 'brand.favicon': 'Favicon image (browser tab icon)', 'brand.logo_tint': 'Logo color (blends on the dark site)', 'brand.wordmark': 'Wordmark (text shown if no logo)', 'brand.nav_cta': 'Nav button label',
@@ -16154,6 +16156,7 @@ const SITE_LABELS = {
   'di.tiers_show': 'Show the $ donation tiles ($25 / $50 / $150)',
   'di.ticket_show': 'Show "Tickets" button', 'di.ticket_label': 'Tickets button text', 'di.ticket_url': 'Tickets link (URL)',
   'di.donate_show': 'Show "Donate" button', 'di.donate_label': 'Donate button text', 'di.donate_url': 'Donate link (URL)',
+  'dip.lede': 'Intro under the headline', 'dip.why_h': '"Why" heading', 'dip.why': '"Why" paragraph', 'dip.nights_h': 'Past events heading', 'dip.help_h': 'Get involved heading', 'dip.sponsor': 'Sponsor text', 'dip.volunteer': 'Play or help out text', 'dip.join_h': 'Mailing list heading', 'dip.join': 'Mailing list text',
   'contact.email': 'Contact email', 'contact.ig': 'Instagram handle', 'contact.ig_url': 'Instagram URL', 'contact.location': 'Location',
   'ops.ra_guestlist_type': 'RA guest-list export "Type" (must match a list name on your RA event)',
   'ops.vendor_categories': 'Vendor categories (separate with " · "; "Other" is always kept)',
@@ -16245,7 +16248,7 @@ function renderSiteEditor() {
   keys.forEach(k => { const sec = siteSecFor(k); if (idx[sec] == null) { idx[sec] = groups.length; groups.push({ sec, keys: [] }); } groups[idx[sec]].keys.push(k); });
   const grouped = new Set(); SITE_BTN_GROUPS.forEach(g => [g.show, g.label, g.url].forEach(k => grouped.add(k)));
   let html = SITE_EDITOR_CSS + `<div class="se-bar">
-    <div class="kpi-hint" style="margin:0;max-width:58ch">Edit any text on the public site — changes go live on save. Preview: <a href="index.html" target="_blank">home ↗</a> · <a href="watch.html" target="_blank">watch ↗</a></div>
+    <div class="kpi-hint" style="margin:0;max-width:58ch">Edit any text on the public site — changes go live on save. Preview: <a href="index.html" target="_blank">home ↗</a> · <a href="watch.html" target="_blank">watch ↗</a> · <a href="/dance-infusion" target="_blank">Dance Infusion ↗</a></div>
     <button class="hub-btn" data-site-save>Save all changes</button></div>`;
   for (const g of groups) {
     const cards = SITE_BTN_GROUPS.filter(b => g.keys.some(k => k.split('.')[0] === b.sec));
