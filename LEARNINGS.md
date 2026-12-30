@@ -3877,3 +3877,14 @@ in public for six months, and every sweep passed because the view is MEANT to an
 **`hidden` loses to any class that sets `display`.** The homepage showed an empty "Next up - Get tickets" card whenever no event was public. Public pages now carry `[hidden]{display:none!important}`.
 
 **Netlify rewrites `<a>` tags on deploy** and mangles quotes inside an inline style (`style="font-family:'DM Mono'"` arrived broken). Links are styled with a class. Local and live HTML differ, so check live.
+
+---
+
+## 184. Same file name is a hint, same bytes is proof (321, 2026-12-30)
+
+DI #1's gallery was DI #2's, uploaded twice. Keith remembered DI #1 photos in it and asked for confirmed duplicates only, so the test was storage's own checksum and size on every file: 251 of 251 equal.
+The migration deletes on that match and stops if the count is not 251. `file_hash` could not have told us: it is empty on that upload.
+
+**Cutting a function out with "up to the next comment" takes its neighbours too.** It removed two helpers from artist.html; `node --check` passed, and only opening the page caught it.
+
+**Pages that fill themselves in with JavaScript have no link preview.** An edge function that answers robots only fixes that without slowing anyone else's page down.

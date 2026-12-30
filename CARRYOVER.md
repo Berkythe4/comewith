@@ -1,3 +1,23 @@
+# Carryover - 2026-12-30 (3) Public site refresh, /danceinfusion (keith-comewith machine)
+
+On `master`, deployed. Migration **321** (316 is still only on the parked branch, next free number is **322**). LEARNINGS ends at **§184**.
+
+## This session shipped
+- **comewith.org/danceinfusion** (old hyphen address forwards); "Milestone: $10,000".
+- One menu on every public page, a readable logo, a homepage hero with a photo and one plain sentence, a signup box when no date is announced, 3 past events, shorter phone page, real link previews.
+- DI #1 is Sep 6 2025. All 251 of its gallery photos were byte-identical to DI #2's: rows removed (saved in `backups/di1_event_photos_pre321_2026-12-30.json`, files kept in storage). Only its cover photo is left.
+
+## DI #3 report: still a DRAFT, to go out the first week of January
+1. **MS Society paid $1,965 on 2026-12-01 (Keith).** Not booked as a cost: DI #1 and #2's payments are not in `expenses` either.
+2. Needs DI #3 photos. Keith has not ruled on "The money" (a little under 30% against the promised 50%).
+3. Event -> Impact report -> tick "Show on the public site"; Campaigns -> "DI#3 Impact Report" -> test -> send.
+
+## Open
+- **DI #1's two SoundCloud sets do not play** (oembed 404: private or deleted). Keith makes them public or gives new links.
+- DI #1 has no photos of its own on this machine; Keith to find them. 32LVS has no photo.
+
+---
+
 # Carryover - 2026-12-30 (2) Dance Infusion's own page + DI #3 report prep (keith-comewith machine)
 
 On `master`, deployed. Migration **320** (316 is still only on the parked branch, next free number is **321**). LEARNINGS ends at **§183**.

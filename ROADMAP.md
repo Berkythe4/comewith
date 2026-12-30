@@ -2177,3 +2177,5 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 
 ### 2026-12-30 (2) (keith-comewith, Dance Infusion page)
 **Done - 320: comewith.org/dance-infusion, short report links, public report data narrowed to a whitelist, DI #3 report and email drafted (not published, not sent).** LEARNINGS §183.
+
+**Done - 321: public site refresh - /danceinfusion (hyphen forwards), one shared menu, new logo, hero with photo, link previews, DI #1 date and gallery.** LEARNINGS §184.

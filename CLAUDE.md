@@ -1287,10 +1287,19 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - Episode material lives in **`COMEWITHRADIO/Episode N/`**, MP4 included (git-ignored). Show name in the video
   header is **Come With NYC Radio**.
 
-## Dance Infusion page (`dance-infusion.html`, 320) — added 2026-12-30
+## Public site shell (321) — added 2026-12-30
 
+- **One menu: `assets/site-nav.js`** on home, Watch, Radio, event, artist and Dance Infusion. Change a link there only; never write a `<nav>` into a page.
+- **Link previews: `netlify/edge-functions/share-preview.js`** fills the title, text and picture for robots only (event, artist, radio `?s=`), from public views. People's requests skip it.
+  Default picture `assets/share.jpg`.
+- **Logo = `assets/come-with-logo.svg`** (Site Editor's `brand.logo` wins). Homepage photo = `assets/home-hero*.webp`, by Dozen Fingers Photography: keep the credit.
+- **The homepage shows 3 past events**, and the Upcoming box is a signup form while nothing is public.
+
+## Dance Infusion page (`danceinfusion.html`, 320-321) — added 2026-12-30
+
+- **The address is comewith.org/danceinfusion, no hyphen (Keith, 2026-12-30).** `/dance-infusion*` forwards to it. $10,000 is a "Milestone", never a goal.
 - **Live-read, nothing typed in:** numbers and buttons are `site_content` `di.*` (shared with the homepage), its own copy is `dip.*`, the nights are `v_public_recap`, the next date appears when an event is public.
-- **A new impact report = one line in `_redirects`** (`/dance-infusion/<n>`). The homepage and the page link to the published ones by number.
+- **A new impact report = one line in `_redirects`** (`/danceinfusion/<n>`). The homepage and the page link to the published ones by number.
 - **`v_public_impact_report` is a WHITELIST of keys.** A field a report page needs is added there, or it is not public. Never return the whole jsonb. §183.
 - **Never publish or email "$X to the MS Society" before that payment is made.** Publishing and sending are Keith's.
 - **Style a link with a class, never quotes inside an inline style**: Netlify rewrites `<a>` tags on deploy and breaks them.
