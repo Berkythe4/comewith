@@ -121,8 +121,8 @@
   .srow select{padding:5px 8px;font-size:.82rem;border-radius:8px}
   .srow .money{text-align:right;font-size:.86rem} .srow .money .big{font-weight:700} .srow .money .sub{font-size:.76rem;color:var(--dim)}
   /* calendar */
-  .calhd{display:flex;align-items:center;gap:10px;margin:18px 0 10px}
-  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .calhd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:18px 0 10px}
+  .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
   .cal .dow{font-family:'DM Mono';font-size:.7rem;color:var(--dim);text-align:center;padding:4px}
   .cal .day{background:var(--bg2);border:1px solid var(--line);border-radius:9px;min-height:96px;padding:5px 6px;font-size:.78rem}
   .cal .day.out{opacity:.35} .cal .day.today{border-color:var(--lime)} .cal .day .num{font-family:'DM Mono';color:var(--dim);font-size:.7rem}
@@ -310,6 +310,7 @@
         <select id="bkEng" style="width:auto" title="Type of work"><option value="">All work</option></select>
         <select id="bkVt" style="width:auto" title="Venue type"><option value="">Any venue type</option></select>
         <select id="bkPay" style="width:auto" title="Payment type"><option value="">Any payment type</option></select>
+        <span style="flex:1"></span><button class="btn sm" id="bkExp">⬇ Export</button>
       </div>
       <div class="card" id="bkShows" style="margin-bottom:16px">
         <div class="row" style="margin-bottom:4px"><span id="bkLeg"></span><span style="flex:1"></span><select id="bkRange" style="width:auto;padding:5px 8px" title="Period"><option value="12m">Last 12 months</option><option value="year">This year</option><option value="lastyear">Last year</option><option value="all">All time</option></select><h2 style="margin:0">Shows by month</h2></div>
@@ -322,7 +323,7 @@
     <section id="t-calendar" class="hidden">
       <div class="calbar"><span>📅 <b>See your bookings in Google Calendar</b> <span class="muted small">— or Apple / Outlook. Updates every few hours.</span></span>
         <span style="flex:1"></span><a class="btn sm pri" id="gcalAdd" target="_blank" rel="noopener">Add to Google Calendar</a><button class="btn sm" data-go="settings">Other calendars</button></div>
-      <div class="calhd"><button class="btn sm" id="calPrev">‹</button><h2 id="calTitle" style="margin:0;min-width:180px"></h2><button class="btn sm" id="calNext">›</button><button class="btn sm ghost" id="calToday">Today</button><span style="flex:1"></span><label class="row small hidden" id="extTogW" style="gap:6px"><input type="checkbox" id="extTog" checked style="width:auto"> Show my own calendars</label><a class="small" id="extManage">＋ Your own calendars</a></div>
+      <div class="calhd"><button class="btn sm" id="calPrev">‹</button><h2 id="calTitle" style="margin:0;min-width:180px"></h2><button class="btn sm" id="calNext">›</button><button class="btn sm ghost" id="calToday">Today</button><span style="flex:1"></span><label class="row small hidden" id="extTogW" style="gap:6px"><input type="checkbox" id="extTog" checked style="width:auto"> Show my own calendars</label><a class="small" id="extManage">＋ Your own calendars</a><button class="btn sm" id="calExp">⬇ Export</button></div>
       <div class="small" id="extNote" style="margin:-4px 0 8px"></div>
       <div class="cal" id="cal"></div>
       <h2 style="margin-top:24px">Coming up</h2><div class="list" id="upcoming"></div>
@@ -337,7 +338,7 @@
         <span style="flex:1"></span>
         <button class="btn sm" id="costNew">+ Add cost</button><button class="btn sm pri" id="invNew">+ New invoice</button>
       </div>
-      <div class="small dim2" id="mfNote" style="margin:0 0 12px"></div>
+      <div class="row" style="margin:0 0 12px"><span class="small dim2" id="mfNote" style="flex:1;min-width:200px"></span><button class="btn sm" id="expOpen">⬇ Export</button></div>
       <div class="tiles mtiles" id="tiles"></div>
       <div class="card" style="margin-bottom:16px">
         <div class="row" style="margin-bottom:4px"><span class="lg"><i style="background:#74a81c"></i>Earned</span><span class="lg"><i style="background:#e0488f"></i>Costs</span><span style="flex:1"></span><h2 style="margin:0" id="mcTitle">By month</h2></div>
@@ -346,13 +347,12 @@
       </div>
       <div class="seg" id="mSeg" style="margin-bottom:12px"></div>
       <div id="mPanel"></div>
-      <div class="row small" style="margin-top:22px"><span class="muted">For your accountant, or your own spreadsheet:</span><button class="btn sm" id="expOpen">⬇ Export…</button></div>
     </section>
 
     <section id="t-contacts" class="hidden">
       <div class="seg" id="ctSeg" style="margin:18px 0 0;vertical-align:middle"></div><span id="ctTidyInf"></span>
       <div id="ctTidy" class="hidden" style="margin-top:14px"></div>
-      <div class="toolbar" id="ctBar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctKind" style="width:auto"><option value="">All contacts</option><option value="person">People</option><option value="company">Companies &amp; collectives</option><option value="venue">Venues</option></select><select id="ctRole" style="width:auto"><option value="">Every role</option></select><select id="ctSort" style="width:auto" title="Sort"><option value="busy">Most booked</option><option value="name">Name A–Z</option><option value="paid">Most paid</option><option value="last">Last booked</option><option value="new">Recently added</option></select><span style="flex:1"></span><button class="btn pri sm" id="ctNew">+ New contact</button></div>
+      <div class="toolbar" id="ctBar"><input id="ctSearch" placeholder="Search name, company, email…" style="max-width:300px"><select id="ctKind" style="width:auto"><option value="">All contacts</option><option value="person">People</option><option value="company">Companies &amp; collectives</option><option value="venue">Venues</option></select><select id="ctRole" style="width:auto"><option value="">Every role</option></select><select id="ctSort" style="width:auto" title="Sort"><option value="busy">Most booked</option><option value="name">Name A–Z</option><option value="paid">Most paid</option><option value="last">Last booked</option><option value="new">Recently added</option></select><span style="flex:1"></span><button class="btn sm" id="ctExp">⬇ Export</button><button class="btn pri sm" id="ctNew">+ New contact</button></div>
       <div id="ctList"></div>
     </section>
 
@@ -375,13 +375,13 @@
     <section id="t-notes" class="hidden">
       <div class="toolbar"><div class="seg" id="nSeg"><button data-nf="open">Open</button><button data-nf="done">Done</button><button data-nf="all">All</button></div>
         <input id="nSearch" placeholder="Search your notes…" style="max-width:260px"><select id="nType" style="width:auto"><option value="">Any type</option><option value="bug">Bug</option><option value="enhancement">Enhancement</option><option value="idea">Idea</option></select>
-        <span style="flex:1"></span><button class="btn pri sm" id="nNew">＋ Log note</button></div>
+        <span style="flex:1"></span><button class="btn sm" id="nExp">⬇ Export</button><button class="btn pri sm" id="nNew">＋ Log note</button></div>
       <p class="muted small" style="margin:0 0 12px">Something broken, or something you wish it did? Your notes go straight to the top of the Come With team’s list. Every note you’ve sent stays here, with our reply and the result.</p>
       <div id="nList"></div>
     </section>
 
     <section id="t-settings" class="hidden">
-      <div class="seg" id="sSeg" style="margin:18px 0 14px"><button data-stab="profile">Public profile</button><button data-stab="invoicing">Invoicing</button><button data-stab="sending">Sending invoices</button><button data-stab="calendar">Calendar</button><button data-stab="account">Account</button></div>
+      <div class="seg" id="sSeg" style="margin:18px 0 14px"><button data-stab="profile">Public profile</button><button data-stab="invoicing">Invoicing</button><button data-stab="sending">Sending invoices</button><button data-stab="email">Email</button><button data-stab="calendar">Calendar</button><button data-stab="account">Account</button></div>
       <div class="card sp" data-sp="profile" style="max-width:760px">
         <h2>Your public page</h2>
         <p class="muted small" style="margin:-4px 0 12px">What promoters and fans see at your link. Fees, contacts and notes are never shown.</p>
@@ -435,6 +435,15 @@
           <div class="small dim2">Fill-ins: {client} {event} {amount} {due} {no} {name}. Reminders use their own short wording.</div>
           <button class="btn pri" data-ssave>Save sending defaults</button><div class="smsg"></div>
       </div>
+      <div class="card sp hidden" data-sp="email" style="max-width:760px">
+        <h2 id="mailH">Email people from here</h2>
+        <p class="muted small" style="margin:-4px 0 10px">Press ✉ on a booking or a contact and a new message opens in your own email, already addressed. You press Send there, so it comes from you and stays in your Sent folder. We never see your inbox.</p>
+        <div class="small muted" style="font-weight:700">Which email do you use?</div>
+        <div id="mailForm"></div>
+        <div class="row" style="margin-top:12px"><button class="btn pri" id="mailSave">Save</button><button class="btn" id="mailTry">Try it: open a test message</button></div>
+        <div id="mailMsg"></div>
+        <p class="small dim2" style="margin-top:10px">On a phone, ✉ always opens the phone’s own mail app. To make that Gmail or Outlook, change the default mail app in your phone’s settings.</p>
+      </div>
       <div class="card sp hidden" data-sp="calendar" style="max-width:760px">
         <h2>Calendar</h2>
           <p class="muted small" style="margin-bottom:12px">Your bookings as a calendar feed. Add it once and every booking (with holds marked) shows up in your own calendar. It's one-way: change bookings here, not in Google. Fees, emails and notes are never in the feed.</p>
@@ -461,7 +470,7 @@
         <div class="g2"><label class="f">New password<input id="aPw" type="password" autocomplete="new-password"></label><label class="f">Type it again<input id="aPw2" type="password" autocomplete="new-password"></label></div>
         <div class="row"><button class="btn" id="aPwSave">Change password</button><span style="flex:1"></span><button class="btn ghost sm" data-signout>Sign out</button></div>
         <div id="aMsg"></div>
-        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With, payments Come With makes to you, and the names of stages you add to a venue from the shared venue list (Come With sees who added each one, and approves it before other artists do). If you report a problem, the person who runs this tool may look at the data behind it to fix it. Export a year from <a data-go="money">Money &amp; invoices</a>.</p></div>
+        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With, payments Come With makes to you, and the names of stages you add to a venue from the shared venue list (Come With sees who added each one, and approves it before other artists do). If you report a problem, the person who runs this tool may look at the data behind it to fix it. </p><div class="row" style="margin-top:10px"><button class="btn sm" id="allExp">⬇ Download everything</button><span class="small muted">Every gig, payment, invoice, cost, contact, note and change.</span></div></div>
       </div>
     </section>
     <div style="height:70px"></div>
@@ -470,7 +479,7 @@
 
 <!-- booking modal -->
 <div id="modal" class="modal hidden"><div class="card">
-  <div class="mh"><h2 id="mTitle">Booking</h2><span id="mPills"></span><button class="btn ghost sm" data-close="modal" style="margin-left:auto">✕</button></div>
+  <div class="mh"><h2 id="mTitle">Booking</h2><span id="mPills"></span><span style="flex:1"></span><button class="btn sm" id="mMail" title="Write to who booked you, from your own email">✉ Email</button><button class="btn sm" id="mExp">⬇ Export</button><button class="btn ghost sm" data-close="modal">✕</button></div>
   <div id="mReq"></div>
   <div class="g3">
     <label class="f">Status<select id="f_status"></select></label>
@@ -593,7 +602,7 @@
   <label class="f">Notes<textarea id="c_notes" rows="3"></textarea></label>
   <div id="cDup" class="small" style="color:var(--amber);margin-bottom:8px"></div>
   <div id="cHist"></div>
-  <div class="row"><button class="btn pri" id="cSave">Save contact</button><button class="btn sm" id="cBook">+ New booking with them</button><button class="btn sm" id="cMerge">Merge…</button><button class="btn danger sm" id="cDel" style="margin-left:auto">Delete</button></div>
+  <div class="row"><button class="btn pri" id="cSave">Save contact</button><button class="btn sm" id="cMail">✉ Email</button><button class="btn sm" id="cBook">+ New booking with them</button><button class="btn sm" id="cExp">⬇ Export</button><button class="btn sm" id="cMerge">Merge…</button><button class="btn danger sm" id="cDel" style="margin-left:auto">Delete</button></div>
   <div id="cMsg"></div>
 </div></div>
 
@@ -657,11 +666,12 @@
     <label class="f">Subject<input id="i_send_subject"></label>
     <label class="f">Message (optional — we write a short one if blank)<textarea id="i_send_msg" rows="3"></textarea></label>
     <div class="row"><button class="btn pri" id="iSendGo">Send invoice</button><span class="small muted">It goes from “<span id="iFrom"></span> via Come With”, with the PDF<span id="iSendAtt"></span> attached. Replies come to you.</span></div>
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="iSendOwn">✉ Open in my own email instead</button><span class="small muted" style="flex:1;min-width:220px">The message opens with a link to the invoice, and the PDF downloads for you to attach (any ticked files too). A draft is marked sent, so the link works.</span></div>
     <div id="iSends" class="small muted" style="margin-top:8px"></div>
   </div>
   <div id="iHistSec" class="sec hidden"><h2>History</h2><div id="iHist" class="small"></div></div>
   <div class="row" style="margin-top:6px">
-    <button class="btn pri" id="iSave">Save</button><button class="btn" id="iPdf">Preview PDF</button><button class="btn" id="iSend">✉ Send…</button><button class="btn hidden" id="iFile">📥 File with Come With</button>
+    <button class="btn pri" id="iSave">Save</button><button class="btn" id="iPdf">Preview PDF</button><button class="btn" id="iDl">⬇ PDF</button><button class="btn" id="iSend">✉ Send…</button><button class="btn hidden" id="iFile">📥 File with Come With</button>
     <button class="btn" id="iPaid">＋ Record payment</button><a class="btn ghost sm" id="iLink" target="_blank" rel="noopener">Client view ↗</a>
     <button class="btn danger sm" id="iVoid" style="margin-left:auto">Void</button>
   </div>
@@ -689,13 +699,23 @@
   <div class="row"><button class="btn pri" id="lSave">Save</button><span style="flex:1"></span><button class="btn ghost sm hidden" id="lDel" style="color:var(--hot)">Remove</button></div>
   <div id="lMsg"></div>
 </div></div>
-<div id="xModal" class="modal hidden"><div class="card" style="max-width:760px">
-  <div class="mh"><h2>Export</h2><button class="btn ghost sm" data-close="xModal" style="margin-left:auto">✕</button></div>
+<div id="xModal" class="modal top hidden" style="z-index:72"><div class="card" style="max-width:760px">
+  <div class="mh"><h2 id="xTitle">Export</h2><button class="btn ghost sm" data-close="xModal" style="margin-left:auto">✕</button></div>
   <div class="small muted" id="xScope"></div>
-  <div class="small dim2" style="margin-top:4px">Tick the lists you want, then the columns. Your picks are remembered for next time.</div>
+  <div class="row" id="xChoice" style="gap:16px;margin-top:10px"></div>
+  <div class="row" id="xFmts" style="margin-top:12px;gap:8px 16px"></div>
+  <div class="small dim2" id="xNote" style="margin-top:6px"></div>
+  <div class="small muted" id="xHow" style="margin-top:12px">Tick the lists you want, then the columns. Your picks are remembered for next time.</div>
   <div id="xLists"></div>
-  <div class="row" style="margin-top:14px;gap:16px"><label class="row small" style="gap:6px"><input type="radio" name="xFmt" value="xlsx" checked style="width:auto"> One Excel file (a sheet per list)</label><label class="row small" style="gap:6px"><input type="radio" name="xFmt" value="csv" style="width:auto"> CSV files (one per list)</label></div>
-  <div class="row" style="margin-top:14px"><button class="btn pri" id="xGo">Download</button><span id="xMsg" class="small"></span></div>
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="xGo">Download</button><button class="btn" id="xMail">✉ Email it</button><span id="xMsg" class="small"></span></div>
+</div></div>
+<!-- first ✉: which mail do they use -->
+<div id="eModal" class="modal hidden" style="z-index:78"><div class="card" style="max-width:480px">
+  <div class="mh"><h2>Which email do you use?</h2><button class="btn ghost sm" data-close="eModal" style="margin-left:auto">✕</button></div>
+  <p class="small muted" style="margin:-4px 0 8px">We only ask once. The message opens there, ready for you to send. Change it any time in Settings, under Email.</p>
+  <div id="eForm"></div>
+  <div class="row" style="margin-top:12px"><button class="btn pri" id="eGo">Save and open my email</button></div>
+  <div id="eMsg"></div>
 </div></div>
 <!-- merge two contacts -->
 <div id="gModal" class="modal hidden" style="z-index:70"><div class="card" style="max-width:520px">
@@ -725,6 +745,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as D from './assets/dj-bookings.js';
 import * as H from './assets/dj-help.js';
+import * as X from './assets/dj-share.js';
 
 const SUPABASE_URL = 'https://yaytdosxfhcqatmhctzk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_IkigzWOTU3ZSMK9DxqwwJw_AaQkShCi';
@@ -770,7 +791,7 @@ async function boot() {
   if (recovering) return show('vSetPw');
   const { data: me, error } = await sb.rpc('dj_me');
   if (error || !me || !me.length) return show('vNoArtist');
-  S.me = me[0];
+  S.me = me[0]; S.email = session.user.email || '';
   $('meName').textContent = S.me.display_name;
   $('viewPub').href = pubUrl();
   show('vApp');
@@ -1199,6 +1220,7 @@ function renderList() {
   for (const b of list) by[grp.get(b.id)].push(b);
   const asc = (a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999');
   by.reply.sort(asc); by.upcoming.sort(asc); by.settle.sort(asc); by.history.sort((a, b) => asc(b, a)); by.closed.sort((a, b) => asc(b, a));
+  S.bkShown = D.GROUPS.filter((g) => !S.bkGroups.size || S.bkGroups.has(g.key)).flatMap((g) => by[g.key]);
   const segs = [['all', 'All', list.length], ...D.GROUPS.map((g) => [g.key, g.key === 'closed' ? 'Declined' : g.label, by[g.key].length])];
   const on = (k) => k === 'all' ? !S.bkGroups.size : S.bkGroups.has(k);
   $('bkSeg').innerHTML = segs.map(([k, l, n]) => `<button data-g="${k}" class="${on(k) ? 'on' : ''}" title="${k === 'all' ? 'Show everything' : 'Click to add or remove'}">${k !== 'all' && on(k) ? '✓ ' : ''}${l}<span class="c">${n}</span></button>`).join('');
@@ -1509,17 +1531,13 @@ $('mChart').addEventListener('click', (e) => { const m = e.target.closest('[data
 $('impTpl').onclick = () => downloadCsv('bookings-template.csv', D.IMPORT_TEMPLATE[0], D.IMPORT_TEMPLATE.slice(1));
 
 // ------------------------------------------------------------------ export: pick the lists, then the columns
-// Uses the filters on screen. Timestamps are local time. Money columns are plain numbers so a spreadsheet can add them.
-const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-function downloadCsv(name, head, rows) {
-  const blob = new Blob(['\ufeff' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
+// Every screen exports through this one box (X_SRC says what each hands over). Timestamps are local time. Money columns are plain numbers so a spreadsheet can add them.
+const downloadCsv = (name, head, rows) => saveFile(new File([X.csvText(head, rows)], name, { type: 'text/csv' }));
 const ts = (v) => { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return ''; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const contactName = (id) => S.contacts.find((c) => c.id === id)?.display_name || '';
 // [key, header, on by default, value(row)]
 const XCOLS = {
-  gigs: { label: 'Gigs', rows: () => S.bookings.filter((b) => !b.deleted_at && mfIn(b.event_date) && (!S.mView.gids || S.mView.gids.has(b.id))).sort((a, b) => a.event_date.localeCompare(b.event_date)),
+  gigs: { label: 'Gigs', 
     cols: [['date', 'Date', 1, (b) => b.event_date], ['event', 'Event', 1, (b) => b.event_name], ['venue', 'Venue', 1, (b) => b.venue_name], ['stage', 'Stage', 0, (b) => b.venue_room], ['venue_type', 'Venue type', 1, (b) => D.venueTypeLabel(venueTypeOf(b))], ['city', 'City', 1, (b) => b.city],
       ['type', 'Type of work', 1, (b) => D.engagementLabel(b.engagement || 'dj_set')], ['pay_type', 'Payment type', 1, (b) => D.payLabel(b)], ['pay_percent', 'Percent', 0, (b) => b.pay_percent], ['set_total', 'Total for the set', 0, (b) => b.set_total], ['djs', 'DJs', 0, (b) => b.dj_count], ['hours', 'Hours', 1, (b) => D.hoursOf(b)], ['per_hour', 'Pay per hour', 1, (b) => D.payPerHour(b, S.payments)],
       ['no_fee', 'Free gig (why)', 1, (b) => b.no_fee ? D.reasonLabel(b.no_fee_reason) + (b.no_fee_note ? ' — ' + b.no_fee_note : '') : ''], ['status', 'Status', 1, (b) => b.status], ['reason', 'Status reason', 1, (b) => b.status_reason ? D.reasonLabel(b.status_reason) + (b.status_note ? ' — ' + b.status_note : '') : ''],
@@ -1527,82 +1545,230 @@ const XCOLS = {
       ['invoiced', 'Invoiced', 1, (b) => b.billed || ''], ['worth', 'Worth', 1, (b) => D.gigMoney(b, S.payments, S.costs).earned], ['received', 'Received', 1, (b) => D.gigMoney(b, S.payments, S.costs).received],
       ['pending', 'To confirm', 0, (b) => D.gigMoney(b, S.payments, S.costs).pending || ''], ['owed', 'Owed', 1, (b) => D.gigMoney(b, S.payments, S.costs).owed || ''], ['costs', 'Costs', 1, (b) => D.gigMoney(b, S.payments, S.costs).costs],
       ['net', 'Profit', 1, (b) => D.gigMoney(b, S.payments, S.costs).profit],
-      ['set', 'Set time', 0, (b) => [b.set_start, b.set_end].filter(Boolean).join('–')], ['cw', 'Come With event', 0, (b) => b.come_with_event_id ? 'yes' : ''], ['notes', 'Notes', 0, (b) => b.notes],
+      ['set', 'Set time', 1, (b) => [b.set_start, b.set_end].filter(Boolean).join('–')], ['cw', 'Come With event', 0, (b) => b.come_with_event_id ? 'yes' : ''], ['notes', 'Notes', 0, (b) => b.notes],
       ['created', 'Created at', 1, (b) => ts(b.created_at)], ['updated', 'Last changed at', 1, (b) => ts(b.updated_at)]] },
-  payments: { label: 'Payments', rows: () => S.mView.pays.slice().reverse(),
+  payments: { label: 'Payments', 
     cols: [['paid_on', 'Paid on', 1, (p) => p.paid_on], ['gig', 'Gig', 1, (p) => title(S.bookings.find((b) => b.id === p.booking_id) || {})], ['gig_date', 'Gig date', 1, (p) => S.bookings.find((b) => b.id === p.booking_id)?.event_date],
       ['kind', 'Kind', 1, (p) => p.kind], ['how', 'How', 1, (p) => p.method], ['ref', 'Reference', 1, (p) => p.reference], ['invoice', 'Invoice', 1, (p) => S.invoices.find((i) => i.id === p.invoice_id)?.invoice_no || ''],
       ['from_cw', 'From Come With', 0, (p) => p.cw_expense_id ? 'yes' : ''], ['confirmed', 'Confirmed', 1, (p) => p.confirmed_at === null ? (p.disputed_at ? 'not received' : 'not yet') : 'yes'],
       ['dispute', 'Not-received reason', 0, (p) => p.dispute_reason ? D.reasonLabel(p.dispute_reason) : ''], ['amount', 'Amount', 1, (p) => Number(p.amount)],
       ['created', 'Recorded at', 1, (p) => ts(p.created_at)], ['confirmed_at', 'Confirmed at', 1, (p) => ts(p.confirmed_at)], ['disputed_at', 'Flagged at', 0, (p) => ts(p.disputed_at)]] },
-  invoices: { label: 'Invoices', rows: () => S.mView.invs.slice().reverse(),
+  invoices: { label: 'Invoices', 
     cols: [['no', 'Number', 1, (i) => i.invoice_no], ['issued', 'Issued', 1, (i) => i.issue_date], ['due', 'Due', 1, (i) => i.due_date], ['bill_to', 'Bill to', 1, (i) => i.bill_to_name],
       ['email', 'Bill-to email', 0, (i) => i.bill_to_email], ['event', 'Event', 1, (i) => i.event_name], ['to_cw', 'Bill to Come With', 0, (i) => i.to_come_with ? 'yes' : ''], ['status', 'Status', 1, (i) => invState(i)],
       ['void_reason', 'Void reason', 0, (i) => i.void_reason ? D.reasonLabel(i.void_reason) + (i.void_note ? ' — ' + i.void_note : '') : ''],
       ['total', 'Total', 1, (i) => D.invoiceTotals(i.lines, invPays(i)).total], ['paid', 'Paid', 1, (i) => D.invoiceTotals(i.lines, invPays(i)).paid], ['balance', 'Due now', 1, (i) => i.status === 'void' ? 0 : D.invoiceTotals(i.lines, invPays(i)).balance],
       ['created', 'Created at', 1, (i) => ts(i.created_at)], ['sent_at', 'Sent at', 1, (i) => ts(i.sent_at)], ['viewed_at', 'First viewed at', 1, (i) => ts(i.viewed_at)], ['paid_at', 'Paid at', 1, (i) => ts(i.paid_at)], ['updated', 'Last changed at', 0, (i) => ts(i.updated_at)]] },
-  costs: { label: 'Costs', rows: () => S.mView.cs.slice().reverse(),
+  costs: { label: 'Costs', 
     cols: [['date', 'Date', 1, (c) => c.cost_date], ['gig_date', 'Gig date (counts in)', 1, (c) => c.booking_id ? gigDateOf(c.booking_id) : ''], ['category', 'Category', 1, (c) => c.category], ['what', 'What', 1, (c) => c.description],
       ['gig', 'Gig', 1, (c) => c.booking_id ? title(S.bookings.find((b) => b.id === c.booking_id) || {}) : 'business cost'], ['receipt', 'Receipt', 1, (c) => S.files.some((f) => f.cost_id === c.id) ? 'yes' : ''],
       ['amount', 'Amount', 1, (c) => Number(c.amount)], ['created', 'Recorded at', 1, (c) => ts(c.created_at)], ['updated', 'Last changed at', 0, (c) => ts(c.updated_at)]] },
-  activity: { label: 'Change history', async: true,
+  activity: { label: 'Change history',
     cols: [['at', 'When', 1, (a) => ts(a.at)], ['item_type', 'Item', 1, (a) => ({ booking: 'Booking', payment: 'Payment', invoice: 'Invoice', cost: 'Cost', contact: 'Contact', link: 'Social link', person: 'Person tagged' })[a.entity] || a.entity],
       ['gig', 'Gig', 1, (a) => a.booking_id ? title(S.bookings.find((b) => b.id === a.booking_id) || {}) : a.entity === 'contact' ? contactName(a.entity_id) : ''], ['action', 'Action', 1, (a) => a.action],
       ['change', 'What changed', 1, (a) => D.describeActivity(a)], ['reason', 'Reason', 1, (a) => a.reason ? D.reasonLabel(a.reason) : ''], ['note', 'Note', 1, (a) => a.note], ['by', 'By', 1, (a) => a.by_cw ? 'Come With' : 'you']] },
+  contacts: { label: 'Contacts',
+    cols: [['name', 'Name', 1, (c) => c.display_name], ['kind', 'Kind', 1, (c) => ({ person: 'Person', company: 'Company', venue: 'Venue' })[c.kind] || c.kind], ['company', 'Works at', 1, (c) => c.kind === 'person' ? c.company : ''], ['job', 'What they do', 1, (c) => D.functionLabel(c.contact_function)],
+      ['email', 'Email', 1, (c) => c.email], ['phone', 'Phone', 1, (c) => c.phone], ['instagram', 'Instagram', 1, (c) => c.instagram], ['website', 'Website', 1, (c) => c.website], ['address', 'Address', 1, (c) => c.address], ['city', 'City', 1, (c) => c.city],
+      ['venue_type', 'Venue type', 1, (c) => D.venueTypeLabel(c.venue_type)], ['stages', 'Stages', 1, (c) => (c.rooms || []).join(', ')], ['roles', 'What they are to you', 1, (c) => (c.roles || []).filter((r) => r !== 'venue').map((r) => D.contactRoleLabel(r, c.kind)).join(', ')],
+      ['places', 'Venues they work with', 1, (c) => (c.places || []).join(', ')], ['people', 'People there', 1, (c) => c.kind === 'person' ? '' : folkAt(c.id).map((p) => p.display_name).join(', ')], ['gigs', 'Bookings', 1, (c) => bookingsOf(c.id).length], ['paid', 'Paid you', 1, (c) => Math.round(bookingsOf(c.id).reduce((t, b) => t + paid(b), 0) * 100) / 100],
+      ['last', 'Last booked', 1, (c) => bookingsOf(c.id).map((b) => b.event_date || '').sort().pop() || ''], ['notes', 'Notes', 0, (c) => c.notes], ['created', 'Added at', 0, (c) => ts(c.created_at)]] },
+  people: { label: 'People tagged',
+    cols: [['gig', 'Gig', 1, (p) => title(contactGig(p))], ['date', 'Gig date', 1, (p) => contactGig(p).event_date], ['name', 'Name', 1, (p) => contactName(p.contact_id)], ['role', 'Role', 1, (p) => roleLabel(p.role)], ['email', 'Email', 1, (p) => contactOf(p.contact_id)?.email], ['phone', 'Phone', 1, (p) => contactOf(p.contact_id)?.phone], ['instagram', 'Instagram', 1, (p) => contactOf(p.contact_id)?.instagram]] },
+  links: { label: 'Social links',
+    cols: [['gig', 'Gig', 1, (l) => title(contactGig(l))], ['date', 'Gig date', 1, (l) => contactGig(l).event_date], ['kind', 'What', 1, (l) => kindOf(l.kind)[1]], ['label', 'Label', 1, (l) => l.label], ['url', 'Link', 1, (l) => l.url], ['handle', 'Handle', 1, (l) => l.handle]] },
+  notes: { label: 'Notes',
+    cols: [['at', 'Sent', 1, (n) => ts(n.created_at)], ['type', 'Type', 1, (n) => n.type], ['page', 'Page', 1, (n) => n.page], ['note', 'Note', 1, (n) => n.note], ['status', 'Status', 1, (n) => n.status === 'done' ? 'done' : n.first_response_at ? 'answered' : 'open'],
+      ['replies', 'Replies', 1, (n) => n.replies.map((r) => `${r.by_team ? r.who : 'You'} (${ts(r.at)}): ${r.body}`).join('\n')]] },
 };
+const contactGig = (r) => S.bookings.find((b) => b.id === r.booking_id) || {};
+// What each screen hands to the export box: the rows it shows right now (its own filters), nothing else.
+// rows: list -> rows, or an async function for one that has to be fetched. off: lists that start unticked.
+const byDate = (a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999');
+function gigParts(bk) {
+  const ids = new Set(bk.map((b) => b.id)), has = (r) => ids.has(r.booking_id);
+  return { gigs: bk.slice().sort(byDate), payments: S.payments.filter(has).sort((a, b) => a.paid_on.localeCompare(b.paid_on)), invoices: S.invoices.filter(has).sort((a, b) => a.issue_date.localeCompare(b.issue_date)),
+    costs: S.costs.filter(has).sort((a, b) => a.cost_date.localeCompare(b.cost_date)), people: S.people.filter((p) => has(p) && contactOf(p.contact_id)), links: S.links.filter(has) };
+}
+const calUpcoming = () => S.bookings.filter((b) => b.event_date && b.event_date >= todayISO() && !['declined', 'cancelled'].includes(b.status)).sort(byDate);
+const X_SRC = {
+  money: () => { const f = mf(), g = S.mView.gids; return { title: 'Export your money', file: 'dj-money', tag: f.from === f.to ? f.from : `${f.from}_to_${f.to}`, off: ['activity'],
+    what: `Uses your filters: <b>${esc(mfLabel())}</b>. Change them on the Money screen first to export a different slice.`,
+    rows: { gigs: S.bookings.filter((b) => mfIn(b.event_date) && (!g || g.has(b.id))).sort(byDate), payments: S.mView.pays.slice().reverse(), invoices: S.mView.invs.slice().reverse(), costs: S.mView.cs.slice().reverse(),
+      activity: () => { const [ty, tm] = f.to.split('-').map(Number); return loadActivityForExport({ from: new Date(f.from + '-01T00:00:00'), to: new Date(ty, tm, 1), ids: g }); } } }; },
+  bookings: () => ({ title: 'Export bookings', file: 'bookings', what: `The <b>${plural(S.bkShown.length, 'booking')}</b> your search and filters show.`, rows: { gigs: S.bkShown.slice().sort(byDate) } }),
+  calendar: () => { const ym = `${S.cal.y}-${String(S.cal.m + 1).padStart(2, '0')}`; return { title: 'Export your calendar', file: 'gigs', fmt: 'ics', choices: [['month', ymLabel(ym, true)], ['up', 'Everything coming up']],
+    what: 'Your gigs only: your own calendars are never included. A calendar file is a one-time copy; “Add to Google Calendar” is the one that stays up to date.',
+    pick: (k) => ({ gigs: k === 'up' ? calUpcoming() : S.bookings.filter((b) => String(b.event_date || '').startsWith(ym)).sort(byDate) }) }; },
+  contacts: () => ({ title: 'Export contacts', file: 'contacts', what: `The <b>${plural(S.ctShown.length, 'contact')}</b> your search and filters show.`, rows: { contacts: S.ctShown } }),
+  booking: (b) => ({ title: 'Export this booking', file: 'booking-' + slug(title(b)), what: `Everything saved on <b>${esc(title(b))}</b>. Changes you haven’t saved yet aren’t included.`, off: ['activity'],
+    rows: { ...gigParts([b]), activity: () => loadActivityForExport({ ids: new Set([b.id]) }) } }),
+  contact: (c) => { const g = gigParts(bookingsOf(c.id)); g.invoices = S.invoices.filter((i) => i.contact_id === c.id || g.invoices.includes(i)); delete g.people; delete g.links;
+    return { title: 'Export this contact', file: 'contact-' + slug(c.display_name), what: `<b>${esc(c.display_name)}</b>, and your bookings and money with them.`, rows: { contacts: [c], ...g } }; },
+  notes: () => ({ title: 'Export your notes', file: 'notes', what: `The <b>${plural(S.nShown.length, 'note')}</b> on screen, with every reply.`, rows: { notes: S.nShown } }),
+  all: () => ({ title: 'Download everything', file: 'everything', what: 'All of it, from the first booking on, whatever your filters say. Files you uploaded (receipts, contracts) stay on their bookings.',
+    rows: { ...gigParts(S.bookings), invoices: S.invoices, costs: S.costs, contacts: S.contacts, notes: S.notes, activity: () => loadActivityForExport({}) } }),
+};
+const slug = (s) => String(s || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'export';
 const xPrefs = () => { try { return JSON.parse(localStorage.getItem('dj-export') || '{}'); } catch { return {}; } };
-function openExport() {
-  const pr = xPrefs();
-  $('xScope').innerHTML = `Uses your filters: <b>${esc(mfLabel())}</b>. Change them on the Money screen first to export a different slice.`;
-  $('xLists').innerHTML = Object.entries(XCOLS).map(([k, L]) => { const on = pr.lists ? pr.lists.includes(k) : k !== 'activity', cols = pr.cols?.[k];
-    return `<div class="xl ${on ? 'on' : ''}" data-xl="${k}"><label class="xh"><input type="checkbox" data-xlist ${on ? 'checked' : ''}> <b>${L.label}</b> <span class="dim2 small">${L.async ? 'every change, with who and when' : ''}</span></label>
+const xFmt = () => document.querySelector('input[name="xFmt"]:checked').value;
+function openExport(kind, arg) {
+  const x = S.x = { kind, tag: todayISO(), off: [], ...X_SRC[kind](arg) }; if (x.pick) x.rows = x.pick(x.choices[0][0]);
+  $('xTitle').textContent = x.title; $('xScope').innerHTML = x.what;
+  $('xChoice').innerHTML = x.choices ? x.choices.map(([k, l], i) => `<label class="row small" style="gap:6px"><input type="radio" name="xPick" value="${k}" ${i ? '' : 'checked'} style="width:auto"> ${esc(l)}</label>`).join('') : '';
+  const fm = [['xlsx', 'Excel'], ['csv', 'CSV'], ['pdf', 'Print / PDF'], ...(x.rows.gigs ? [['ics', 'Calendar file (.ics)']] : []), ...(x.rows.contacts ? [['vcf', 'Contact cards for your phone (.vcf)']] : [])];
+  $('xFmts').innerHTML = fm.map(([k, l]) => `<label class="row small" style="gap:6px"><input type="radio" name="xFmt" value="${k}" ${k === (x.fmt || 'xlsx') ? 'checked' : ''} style="width:auto"> ${l}</label>`).join('');
+  drawXLists(); msg('xMsg', ''); $('xModal').classList.remove('hidden');
+}
+function drawXLists() {
+  const x = S.x, pr = xPrefs(), off = pr.off?.[x.kind] || x.off;
+  $('xLists').innerHTML = Object.entries(x.rows).map(([k, r]) => { const L = XCOLS[k], n = Array.isArray(r) ? r.length : null, on = n !== 0 && !off.includes(k), cols = pr.cols?.[k];
+    return `<div class="xl ${on ? 'on' : ''}" data-xl="${k}"><label class="xh"><input type="checkbox" data-xlist ${on ? 'checked' : ''} ${n === 0 ? 'disabled' : ''}> <b>${L.label}</b> <span class="dim2 small">${n == null ? 'every change, with who and when' : n || 'none'}</span></label>
       <div class="xcols">${L.cols.map(([c, h, d]) => `<label><input type="checkbox" value="${c}" ${(cols ? cols.includes(c) : d) ? 'checked' : ''}>${esc(h)}</label>`).join('')}</div>
       <div class="xmini"><a data-xall>all</a> · <a data-xnone>none</a> · <a data-xdef>defaults</a></div></div>`; }).join('');
-  msg('xMsg', ''); $('xModal').classList.remove('hidden');
+  xFmtUi();
 }
-$('expOpen').onclick = openExport;
+function xFmtUi() {
+  const f = xFmt(), list = !['ics', 'vcf'].includes(f), g = S.x.rows.gigs || [], n = g.filter(X.inIcs).length;
+  $('xLists').classList.toggle('hidden', !list); $('xHow').classList.toggle('hidden', !list);
+  $('xNote').textContent = f === 'ics' ? `${plural(n, 'gig')} as calendar entries: event, venue, times and who booked you. Never fees, emails or notes.${n < g.length ? ` ${g.length - n} without a date, declined or cancelled ${g.length - n === 1 ? 'is' : 'are'} left out.` : ''}`
+    : f === 'vcf' ? `${plural(S.x.rows.contacts.length, 'contact')}. Open the file on your phone or in Google Contacts to add them. Your private notes are left out.`
+    : f === 'pdf' ? 'Opens a clean page to print, or choose “Save as PDF” there. Empty columns are dropped.' : f === 'csv' ? 'One file per list.' : 'One file, with a sheet per list.';
+  $('xGo').textContent = f === 'pdf' ? 'Open to print' : 'Download'; $('xMail').classList.toggle('hidden', f === 'pdf');
+}
+$('xFmts').onchange = xFmtUi;
+$('xChoice').onchange = (e) => { S.x.rows = S.x.pick(e.target.value); drawXLists(); };
+$('expOpen').onclick = () => openExport('money'); $('bkExp').onclick = () => openExport('bookings'); $('calExp').onclick = () => openExport('calendar'); $('ctExp').onclick = () => openExport('contacts');
+$('nExp').onclick = () => openExport('notes'); $('allExp').onclick = () => openExport('all'); $('mExp').onclick = () => openExport('booking', S.editing); $('cExp').onclick = () => openExport('contact', S.ct);
 $('xLists').addEventListener('click', (e) => {
   const box = e.target.closest('[data-xl]'); if (!box) return; const L = XCOLS[box.dataset.xl];
   const set = (fn) => box.querySelectorAll('.xcols input').forEach((c, i) => { c.checked = fn(L.cols[i]); });
   if (e.target.closest('[data-xall]')) set(() => true); else if (e.target.closest('[data-xnone]')) set(() => false); else if (e.target.closest('[data-xdef]')) set((c) => !!c[2]);
 });
 $('xLists').addEventListener('change', (e) => { const c = e.target.closest('[data-xlist]'); if (c) c.closest('[data-xl]').classList.toggle('on', c.checked); });
-async function loadActivityForExport() {
-  const f = mf(), from = new Date(f.from + '-01T00:00:00'), [ty, tm] = f.to.split('-').map(Number), to = new Date(ty, tm, 1);
+async function loadActivityForExport({ from, to, ids }) {
   const out = []; let last = 0;
   for (;;) {
-    const { data, error } = await sb.from('dj_activity').select('*').gte('at', from.toISOString()).lt('at', to.toISOString()).gt('id', last).order('id').limit(1000);
-    if (error) throw error; out.push(...data); if (data.length < 1000) break; last = data[data.length - 1].id;
+    let q = sb.from('dj_activity').select('*').gt('id', last).order('id').limit(1000);
+    if (from) q = q.gte('at', from.toISOString()); if (to) q = q.lt('at', to.toISOString()); if (ids?.size === 1) q = q.eq('booking_id', [...ids][0]);
+    const { data, error } = await q; if (error) throw error; out.push(...data); if (data.length < 1000) break; last = data[data.length - 1].id;
   }
-  const g = S.mView.gids;
-  return g ? out.filter((a) => a.booking_id && g.has(a.booking_id)) : out;
+  return ids ? out.filter((a) => a.booking_id && ids.has(a.booking_id)) : out;
 }
+// Ticked lists and columns -> [{name, head, rows}]. Throws with what to fix. Picks are remembered per screen; a list that
+// was only unticked because it was empty is not remembered as unwanted.
+async function xSheets() {
+  const boxes = [...$('xLists').querySelectorAll('[data-xl]')], val = (b) => [...b.querySelectorAll('.xcols input')].filter((c) => c.checked).map((c) => c.value), on = (b) => b.querySelector('[data-xlist]');
+  const picks = boxes.filter((b) => on(b).checked).map((b) => ({ k: b.dataset.xl, cols: val(b) }));
+  if (!picks.length) throw new Error(boxes.every((b) => on(b).disabled) ? 'There’s nothing here to export yet.' : 'Tick at least one list.');
+  const empty = picks.find((p) => !p.cols.length); if (empty) throw new Error(`Pick at least one column for ${XCOLS[empty.k].label}.`);
+  const pr = xPrefs(), was = pr.off?.[S.x.kind] || S.x.off;
+  pr.cols = { ...pr.cols, ...Object.fromEntries(boxes.map((b) => [b.dataset.xl, val(b)])) };
+  pr.off = { ...pr.off, [S.x.kind]: boxes.filter((b) => on(b).disabled ? was.includes(b.dataset.xl) : !on(b).checked).map((b) => b.dataset.xl) }; delete pr.lists;
+  localStorage.setItem('dj-export', JSON.stringify(pr));
+  const out = [];
+  for (const p of picks) {
+    const L = XCOLS[p.k], cols = L.cols.filter((c) => p.cols.includes(c[0])), r = S.x.rows[p.k], rows = Array.isArray(r) ? r : await r();
+    out.push({ name: L.label, head: cols.map((c) => c[1]), rows: rows.map((o) => cols.map((c) => { const v = c[3](o); return v == null ? '' : v; })) });
+  }
+  return out;
+}
+async function xFiles() {
+  const f = xFmt(), x = S.x, base = `${x.file}-${x.tag}`;
+  if (f === 'ics') { const n = x.rows.gigs.filter(X.inIcs).length; if (!n) throw new Error('No gigs with a date here.'); return { files: [new File([X.icsText(x.rows.gigs, { name: S.me.display_name })], base + '.ics', { type: 'text/calendar' })], say: plural(n, 'gig') }; }
+  if (f === 'vcf') { if (!x.rows.contacts.length) throw new Error('No contacts here.'); return { files: [new File([X.vcfText(x.rows.contacts)], base + '.vcf', { type: 'text/vcard' })], say: plural(x.rows.contacts.length, 'contact') }; }
+  const sheets = await xSheets(), say = sheets.map((s) => `${s.name} (${s.rows.length})`).join(', ');
+  if (f === 'csv') return { say, files: sheets.map((s) => new File([X.csvText(s.head, s.rows)], `${sheets.length > 1 || x.kind === 'money' ? slug(s.name) + '-' + x.tag : base}.csv`, { type: 'text/csv' })) };
+  XLSX ||= await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+  const wb = XLSX.utils.book_new();
+  for (const s of sheets) { const ws = XLSX.utils.aoa_to_sheet([s.head, ...s.rows]); ws['!cols'] = s.head.map((h, i) => ({ wch: Math.min(48, s.rows.reduce((m, r) => Math.max(m, String(r[i] ?? '').length), h.length) + 2) })); XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31)); }
+  return { say, files: [new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], base + '.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })] };
+}
+function saveFile(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
+const saveFiles = (fs) => fs.forEach((f, i) => setTimeout(() => saveFile(f), i * 400));
+// One row reads best as a list of facts; many rows as a table. Columns with nothing in them are dropped.
+function printPage(w, heading, sheets) {
+  const body = sheets.filter((s) => s.rows.length).map((s) => { const keep = s.head.map((_, i) => i).filter((i) => s.rows.some((r) => String(r[i]) !== '')), num = (i) => s.rows.every((r) => r[i] === '' || typeof r[i] === 'number');
+    return `<h2>${esc(s.name)}</h2>` + (s.rows.length === 1 ? `<table class="one">${keep.map((i) => `<tr><th>${esc(s.head[i])}</th><td>${esc(s.rows[0][i])}</td></tr>`).join('')}</table>`
+      : `<table><thead><tr>${keep.map((i) => `<th${num(i) ? ' class="n"' : ''}>${esc(s.head[i])}</th>`).join('')}</tr></thead><tbody>${s.rows.map((r) => `<tr>${keep.map((i) => `<td${num(i) ? ' class="n"' : ''}>${esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>`); }).join('');
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(heading)}</title><style>@page{size:landscape;margin:12mm}body{font:11px/1.4 Arial,sans-serif;color:#111;margin:20px}h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px}p{margin:2px 0 0;color:#555}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #ccc;padding:3px 6px 3px 0;white-space:pre-wrap;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}.n{text-align:right}.one{width:auto}.one th{width:170px;color:#555;font-weight:normal}</style><h1>${esc(heading)}</h1><p>${esc(S.me.display_name)} · ${esc(fmtShort(todayISO()))}</p>${body || '<p>Nothing to show.</p>'}`);
+  w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 300);
+}
+const xBusy = (on) => { $('xGo').disabled = $('xMail').disabled = on; if (on) msg('xMsg', 'Building…', true); };
 $('xGo').onclick = async () => {
-  const picks = [...$('xLists').querySelectorAll('[data-xl]')].filter((b) => b.querySelector('[data-xlist]').checked)
-    .map((b) => ({ k: b.dataset.xl, cols: [...b.querySelectorAll('.xcols input')].filter((c) => c.checked).map((c) => c.value) }));
-  if (!picks.length) return msg('xMsg', 'Tick at least one list.');
-  const empty = picks.find((p) => !p.cols.length); if (empty) return msg('xMsg', `Pick at least one column for ${XCOLS[empty.k].label}.`);
-  localStorage.setItem('dj-export', JSON.stringify({ lists: picks.map((p) => p.k), cols: Object.fromEntries([...$('xLists').querySelectorAll('[data-xl]')].map((b) => [b.dataset.xl, [...b.querySelectorAll('.xcols input')].filter((c) => c.checked).map((c) => c.value)])) }));
-  const fmt = document.querySelector('input[name="xFmt"]:checked').value, f = mf(), tag = f.from === f.to ? f.from : `${f.from}_to_${f.to}`;
-  $('xGo').disabled = true; msg('xMsg', 'Building…', true);
+  const w = xFmt() === 'pdf' ? window.open('', '_blank') : null; // inside the click, so popup blockers allow it
+  if (xFmt() === 'pdf' && !w) return msg('xMsg', 'Your browser blocked the new tab. Allow pop-ups for this page and try again.');
+  xBusy(true);
   try {
-    const sheets = [];
-    for (const p of picks) {
-      const L = XCOLS[p.k], cols = L.cols.filter((c) => p.cols.includes(c[0]));
-      const rows = p.k === 'activity' ? await loadActivityForExport() : L.rows();
-      sheets.push({ name: L.label, head: cols.map((c) => c[1]), rows: rows.map((r) => cols.map((c) => { const v = c[3](r); return v == null ? '' : v; })) });
-    }
-    if (fmt === 'csv') sheets.forEach((s, i) => setTimeout(() => downloadCsv(`${s.name.toLowerCase().replace(/\s+/g, '-')}-${tag}.csv`, s.head, s.rows), i * 400));
-    else {
-      XLSX ||= await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
-      const wb = XLSX.utils.book_new();
-      for (const s of sheets) { const ws = XLSX.utils.aoa_to_sheet([s.head, ...s.rows]); ws['!cols'] = s.head.map((h, i) => ({ wch: Math.min(48, Math.max(h.length, ...s.rows.map((r) => String(r[i] ?? '').length)) + 2) })); XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31)); }
-      XLSX.writeFile(wb, `dj-money-${tag}.xlsx`);
-    }
-    msg('xMsg', `Downloaded ${sheets.map((s) => `${s.name} (${s.rows.length})`).join(', ')}.`, true);
-  } catch (e) { msg('xMsg', 'Export failed: ' + (e.message || e)); }
-  $('xGo').disabled = false;
+    if (w) { const sheets = await xSheets(); printPage(w, S.x.kind === 'booking' ? title(S.editing) : S.x.kind === 'contact' ? S.ct.display_name : S.x.title.replace(/^Export (your )?/, '').replace(/^./, (c) => c.toUpperCase()), sheets); msg('xMsg', 'Opened in a new tab.', true); }
+    else { const r = await xFiles(); saveFiles(r.files); msg('xMsg', `Downloaded ${r.say}.`, true); }
+  } catch (e) { w?.close(); msg('xMsg', e.message || String(e)); }
+  xBusy(false);
 };
+// Email an export. A phone can hand the file straight to its mail app; a computer can't put a file into someone else's
+// webmail, so there it downloads and the message opens next to it, and we say to attach it.
+$('xMail').onclick = () => withMail(async (mail) => {
+  xBusy(true);
+  try {
+    const r = await xFiles(), subject = `${S.me.display_name}: ${S.x.title.replace(/^(Export|Download) (your |this )?/, '')}`;
+    if (PHONE && navigator.canShare?.({ files: r.files })) { try { await navigator.share({ files: r.files, title: subject }); msg('xMsg', 'Handed to your phone to send.', true); return xBusy(false); } catch (e) { if (e.name === 'AbortError') { msg('xMsg', ''); return xBusy(false); } } }
+    saveFiles(r.files); const names = r.files.map((f) => f.name).join(', ');
+    if (r.files.length > 1) await new Promise((ok) => setTimeout(ok, r.files.length * 400));
+    mail.open({ subject, body: `Hi,\n\nAttached: ${names}\n\n${S.me.display_name}` }); msg('xMsg', `Downloaded ${names}. Attach ${r.files.length > 1 ? 'them' : 'it'} to the email that just opened.`, true);
+  } catch (e) { mail.cancel(); msg('xMsg', e.message || String(e)); }
+  xBusy(false);
+});
+
+// ------------------------------------------------------------------ email: ✉ opens a message in the artist's OWN mail (319)
+// They pick their mail once. We open it filled in; they press Send there, so it comes from them and sits in their Sent.
+const PHONE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function withMail(fn, use) {
+  const app = use?.app || S.settings?.email_app, from = use ? use.from : S.settings?.email_from;
+  if (!app && !PHONE) return askMail(() => withMail(fn));
+  const web = X.isWebMail(app, PHONE), w = web ? window.open('', '_blank') : null; // open now, inside the click
+  if (web && !w) return toast('Your browser blocked the new tab. Allow pop-ups for this page and try again.', true);
+  return fn({ cancel: () => w?.close(), open: (m) => {
+    const u = X.mailUrl(app || 'device', m, { from, phone: PHONE });
+    if (w) { w.opener = null; w.location.replace(u); toast(`Opened in ${X.mailLabel(app)}`); } else { location.href = u; if (!PHONE) toast('Opening your mail app. Nothing happened? Pick another in Settings → Email'); }
+  } });
+}
+const writeTo = ({ to, name, subject }) => withMail((mail) => mail.open({ to, subject, body: `Hi${name ? ' ' + name : ''},\n\n` }));
+const callName = (c) => c?.kind === 'person' ? c.display_name.trim().split(/\s+/)[0] : '';
+const mailA = (c) => c.email ? `<a data-mailc="${c.id}" title="Write to ${esc(c.display_name)}">✉ ${esc(c.email)}</a>` : '';
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-mailc]'); if (!a) return; e.stopPropagation(); e.preventDefault(); const c = contactOf(a.dataset.mailc); if (c) writeTo({ to: c.email, name: callName(c) }); }, true);
+$('cMail').onclick = () => { const to = $('c_email').value.trim(); if (!to) { msg('cMsg', 'Add their email first.'); return $('c_email').focus(); } writeTo({ to, name: callName(S.ct) }); };
+// The person who booked it, else the company or venue, else what the request or import carried.
+$('mMail').onclick = () => {
+  const b = S.editing, c = [contactOf(b.booker_person_id), contactOf(b.contact_id)].find((x) => x?.email), to = c?.email || b.promoter_email;
+  if (!to) return toast(who(b) ? `No email for ${whoLine(b)} yet. Add it to their contact first.` : 'Add who booked you first.', true);
+  writeTo({ to, name: c ? callName(c) : (b.promoter_name || '').split(' ')[0], subject: [title(b), b.event_date && fmtD(b.event_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })].filter(Boolean).join(' · ') });
+};
+// The same few questions in the first-time box and in Settings.
+function drawMailForm(el) {
+  const s = S.settings || {}, app = s.email_app || X.guessMailApp(S.email), nm = 'mail_' + el.id;
+  el.innerHTML = X.MAIL_APPS.map(([k, l, sub]) => `<label class="row" style="gap:9px;margin:7px 0;cursor:pointer;flex-wrap:nowrap"><input type="radio" name="${nm}" value="${k}" ${k === app ? 'checked' : ''} style="width:auto"><span>${l}${sub ? ` <span class="small muted">${sub}</span>` : ''}</span></label>`).join('')
+    + `<label class="f" data-mfrom style="margin-top:10px">Which Gmail address? (only if you use more than one)<input data-mfromi type="email" value="${esc(s.email_from || '')}" placeholder="you@gmail.com"></label>`;
+  const ui = () => el.querySelector('[data-mfrom]').classList.toggle('hidden', el.querySelector('input[type=radio]:checked')?.value !== 'gmail'); el.onchange = ui; ui();
+}
+function readMailForm(el) {
+  const app = el.querySelector('input[type=radio]:checked')?.value, from = app === 'gmail' ? el.querySelector('[data-mfromi]').value.trim() || null : null;
+  if (!app) throw new Error('Pick the one you use.'); if (from && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) throw new Error('That Gmail address doesn’t look right.');
+  return { email_app: app, email_from: from };
+}
+async function saveMail(row) {
+  S.settings = { ...S.settings, ...row };
+  const { data: { user } } = await sb.auth.getUser(), { error } = await sb.from('dj_settings').update(row).eq('owner_user_id', user.id); if (error) throw error;
+}
+let mailNext = null;
+function askMail(next) { mailNext = next; drawMailForm($('eForm')); msg('eMsg', ''); $('eModal').classList.remove('hidden'); }
+$('eGo').onclick = () => {
+  let row; try { row = readMailForm($('eForm')); } catch (e) { return msg('eMsg', e.message); }
+  saveMail(row).catch((e) => toast('Couldn’t save your email choice: ' + e.message, true)); // carry on in the same click, so the new tab is allowed
+  $('eModal').classList.add('hidden'); const n = mailNext; mailNext = null; n?.();
+};
+$('mailSave').onclick = async () => { try { await saveMail(readMailForm($('mailForm'))); msg('mailMsg', 'Saved.', true); } catch (e) { msg('mailMsg', e.message); } };
+$('mailTry').onclick = () => { let row; try { row = readMailForm($('mailForm')); } catch (e) { return msg('mailMsg', e.message); }
+  withMail((mail) => mail.open({ to: S.email, subject: 'Test from the booking tool', body: 'If you can read this in a new message, with the subject filled in, it works.' }), { app: row.email_app, from: row.email_from }); };
 $('invNew').onclick = () => openInvoice(null, null);
 
 // ------------------------------------------------------------------ contact picker (used wherever a contact is entered)
@@ -1791,7 +1957,7 @@ function openModal(b, preset) {
   bkPerson = b?.booker_person_id || null; syncVenue(contactOf(vid), true); syncBooker(contactOf(cid), !!bkPerson); payUi();
   document.querySelector(`input[name=custMode][value=${b?.client_contact_id ? 'other' : 'same'}]`).checked = true; $('custRow').classList.toggle('hidden', !b?.client_contact_id);
   $('mHist').innerHTML = ''; $('mHistN').textContent = ''; if (b) loadHistory('booking', b.id, 'mHist', 'mHistN');
-  $('mDel').classList.toggle('hidden', !b); $('mMore').classList.toggle('hidden', !b);
+  $('mDel').classList.toggle('hidden', !b); for (const x of ['mMore', 'mMail', 'mExp']) $(x).classList.toggle('hidden', !b);
   if (b) { renderPayments(); renderCosts(); renderLinks(); renderPeople(); renderBkInvoices(); renderFiles(); }
   $('p_paid_on').value = todayISO(); $('p_file').value = ''; $('p_fileName').textContent = '';
   $('modal').classList.remove('hidden');
@@ -1907,7 +2073,7 @@ function renderPeople() {
     .sort((x, y) => PEOPLE_ROLES.findIndex((r) => r[0] === x.p.role) - PEOPLE_ROLES.findIndex((r) => r[0] === y.p.role) || x.c.display_name.localeCompare(y.c.display_name));
   $('mPeopleN').textContent = rows.length ? '· ' + rows.length : '';
   $('mPeople').innerHTML = rows.length ? `<div class="links">${rows.map(({ p, c }) => `<div class="lnk"><span class="ic">${c.kind === 'venue' ? '🏛' : c.kind === 'company' ? '🏢' : '👤'}</span>
-      <div style="min-width:0;flex:1"><div class="nm"><a data-contact="${c.id}">${esc(c.display_name)}</a></div><div class="small dim2">${esc([c.company && c.kind === 'person' ? c.company : '', c.instagram ? '@' + String(c.instagram).replace(/^@/, '') : '', c.email].filter(Boolean).join(' · '))}</div></div>
+      <div style="min-width:0;flex:1"><div class="nm"><a data-contact="${c.id}">${esc(c.display_name)}</a></div><div class="small dim2">${[esc(c.company && c.kind === 'person' ? c.company : ''), esc(c.instagram ? '@' + String(c.instagram).replace(/^@/, '') : ''), mailA(c)].filter(Boolean).join(' · ')}</div></div>
       <select data-prole="${p.id}" style="width:auto;padding:5px 8px">${PEOPLE_ROLES.map(([k, l]) => `<option value="${k}" ${k === p.role ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn ghost sm" data-punt="${p.id}" title="Untag">✕</button></div>`).join('')}</div>` : '<div class="muted small">Tag the promoter, other artists on the bill, crew, the photographer, friends who came — anyone from your contacts.</div>';
   $('tagRole').innerHTML = PEOPLE_ROLES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
@@ -2147,7 +2313,7 @@ function openContact(c, preset, done) {
   $('orgList').innerHTML = S.contacts.filter((x) => x.kind !== 'person').map((x) => `<option value="${esc(x.display_name)}">`).join('');
   $('venList').innerHTML = S.contacts.filter((x) => x.kind === 'venue' && x.id !== c?.id).map((x) => `<option value="${esc(x.display_name)}">`).join('');
   $('c_kind').value = v.kind || 'person'; ctKindUi(); ctVenue = v.cw_venue_id || null; $('cVen').classList.add('hidden');
-  $('cDel').classList.toggle('hidden', !c); $('cBook').classList.toggle('hidden', !c || !!done); $('cMerge').classList.toggle('hidden', !c || !!done || S.contacts.filter((x) => (x.kind === 'person') === (c.kind === 'person')).length < 2);
+  $('cDel').classList.toggle('hidden', !c); for (const x of ['cBook', 'cMail', 'cExp']) $(x).classList.toggle('hidden', !c || !!done); $('cMerge').classList.toggle('hidden', !c || !!done || S.contacts.filter((x) => (x.kind === 'person') === (c.kind === 'person')).length < 2);
   const bk = c ? bookingsOf(c.id).sort((a, b) => (b.event_date || '').localeCompare(a.event_date || '')) : [];
   const inv = c ? S.invoices.filter((i) => i.contact_id === c.id) : [];
   const got = bk.reduce((t, b) => t + paid(b), 0);
@@ -2251,7 +2417,7 @@ function drawCtPeople() {
   const P = S.ctP, now = S.ct ? folkAt(S.ct.id).filter((p) => !P.unlink.has(p.id)) : [], old = $('c_company').value.trim();
   $('cPeopleN').textContent = now.length + P.add.length ? '· ' + (now.length + P.add.length) : '';
   $('cPeopleRows').innerHTML = now.map((p) => { const n = S.bookings.filter((b) => b.booker_person_id === p.id || b.contact_id === p.id).length;
-      return `<div class="prow"><a data-cperson="${p.id}">${KIND_ICON[p.kind]} ${esc(p.display_name)}</a><span class="small muted">${esc([fnAt(p, S.ct.id), n ? `booked you ×${n}` : ''].filter(Boolean).join(' · '))}</span><span class="small muted" style="overflow:hidden;text-overflow:ellipsis">${esc([p.email, p.phone].filter(Boolean).join(' · '))}</span><button type="button" class="btn ghost sm" data-cpunlink="${p.id}" title="They don't work here any more. The contact stays.">✕</button></div>`; }).join('')
+      return `<div class="prow"><a data-cperson="${p.id}">${KIND_ICON[p.kind]} ${esc(p.display_name)}</a><span class="small muted">${esc([fnAt(p, S.ct.id), n ? `booked you ×${n}` : ''].filter(Boolean).join(' · '))}</span><span class="small muted" style="overflow:hidden;text-overflow:ellipsis">${[mailA(p), esc(p.phone)].filter(Boolean).join(' · ')}</span><button type="button" class="btn ghost sm" data-cpunlink="${p.id}" title="They don't work here any more. The contact stays.">✕</button></div>`; }).join('')
     + P.add.map((p, i) => `<div class="prow"><span>👤 ${esc(p.name)}</span><span class="small muted">${esc(D.functionLabel(p.fn))}</span><span class="small" style="color:var(--lime)">${p.id ? 'links your contact' : 'new'} when you save</span><button type="button" class="btn ghost sm" data-cpundo="${i}">✕</button></div>`).join('')
     + (old ? `<div class="small" style="padding:6px 0;color:var(--amber)">“${esc(old)}” is typed as this contact’s company. <a data-cpold>Add ${esc(old)} as a person here</a> · <a data-cpdrop>remove it</a></div>` : '');
 }
@@ -2411,14 +2577,14 @@ function renderContacts() {
   const SORT = { busy: (a, b) => st[b.id].open - st[a.id].open || st[b.id].n - st[a.id].n || st[b.id].last.localeCompare(st[a.id].last) || nm(a).localeCompare(nm(b)),
     name: (a, b) => nm(a).localeCompare(nm(b)), paid: (a, b) => st[b.id].paid - st[a.id].paid || nm(a).localeCompare(nm(b)),
     last: (a, b) => st[b.id].last.localeCompare(st[a.id].last) || nm(a).localeCompare(nm(b)), new: (a, b) => String(b.created_at).localeCompare(String(a.created_at)) };
-  list.sort(SORT[$('ctSort').value] || SORT.busy);
+  list.sort(SORT[$('ctSort').value] || SORT.busy); S.ctShown = list;
   if (!S.contacts.length) { $('ctList').innerHTML = '<div class="card"><b>Your contact list is empty.</b> <span class="muted">Promoters, venues and agents you work with land here — add one now, or pick “Add as a new contact” when you enter who booked you.</span></div>'; return; }
   $('ctList').innerHTML = `<div class="list">${list.map((c) => {
     const bk = bookingsOf(c.id), got = bk.reduce((t, b) => t + paid(b), 0), open = st[c.id]?.open || 0;
     const last = bk.map((b) => b.event_date).filter(Boolean).sort().pop();
     return `<div class="item" data-contact="${c.id}"><div class="datebox" style="font-size:1.3rem">${KIND_ICON[c.kind] || '👤'}</div>
       <div><div class="t">${esc(c.display_name)}${c.company && c.kind === 'person' ? `<span class="muted" style="font-weight:400"> · ${esc(c.company)}</span>` : ''}</div>
-      <div class="s">${(c.roles || []).filter((r) => r !== 'venue').map((r) => `<span class="pill">${esc(D.contactRoleLabel(r, c.kind))}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id || c.cw_venue_id ? ' <span class="pill mint">from Come With</span>' : ''} ${c.venue_type ? `<span class="pill">${esc(D.venueTypeLabel(c.venue_type))}</span> ` : ''}${esc([D.functionLabel(c.contact_function), c.email, c.phone, c.city].filter(Boolean).join(' · '))}</div>
+      <div class="s">${(c.roles || []).filter((r) => r !== 'venue').map((r) => `<span class="pill">${esc(D.contactRoleLabel(r, c.kind))}</span>`).join(' ')}${c.cw_actor_id || c.cw_guest_id || c.cw_venue_id ? ' <span class="pill mint">from Come With</span>' : ''} ${c.venue_type ? `<span class="pill">${esc(D.venueTypeLabel(c.venue_type))}</span> ` : ''}${[esc(D.functionLabel(c.contact_function)), mailA(c), esc(c.phone), esc(c.city)].filter(Boolean).join(' · ')}</div>
       ${folkAt(c.id).length || c.rooms?.length || c.places?.length ? `<div class="s">${esc([folkAt(c.id).length ? 'People: ' + folkAt(c.id).map((p) => p.display_name).join(', ') : '', c.places?.length ? 'Venues: ' + c.places.join(', ') : '', c.rooms?.length ? 'Stages: ' + c.rooms.join(', ') : ''].filter(Boolean).join(' · '))}</div>` : ''}</div>
       <div class="r">${open ? `<span class="pill req">${open} open</span> ` : ''}${plural(bk.length, 'booking')}${got ? ' · ' + D.fmtMoney(got) : ''}${last ? `<br>last ${esc(fmtShort(last))}` : ''}</div></div>`;
   }).join('') || '<div class="muted" style="padding:12px">Nobody matches.</div>'}</div>`;
@@ -2642,14 +2808,36 @@ async function saveInvoice() {
 }
 const afterInvoice = () => { render(); if (S.editing && !$('modal').classList.contains('hidden')) renderBkInvoices(); };
 $('iSave').onclick = async () => { try { await saveInvoice(); toast(`Invoice ${S.inv.invoice_no} saved`); afterInvoice(); } catch (e) { msg('iMsg', e.message); } };
+async function invoicePdf() {
+  const r = await fnCall('dj-invoice', { action: 'pdf', invoice_id: S.inv.id }), bin = atob(r.pdf_base64), u8 = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+  return new File([u8], r.filename, { type: 'application/pdf' });
+}
 $('iPdf').onclick = async () => {
   const w = window.open('', '_blank'); // open now, inside the click, so popup blockers allow it
-  try { await saveInvoice(); afterInvoice(); $('iPdf').disabled = true; const r = await fnCall('dj-invoice', { action: 'pdf', invoice_id: S.inv.id });
-    const bin = atob(r.pdf_base64), u8 = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
-    const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
-    if (w) w.location = url; else window.open(url, '_blank');
-  } catch (e) { if (w) w.close(); msg('iMsg', e.message); }
+  try { await saveInvoice(); afterInvoice(); $('iPdf').disabled = true; const url = URL.createObjectURL(await invoicePdf()); if (w) w.location = url; else window.open(url, '_blank'); }
+  catch (e) { if (w) w.close(); msg('iMsg', e.message); }
   $('iPdf').disabled = false;
+};
+$('iDl').onclick = async () => { $('iDl').disabled = true; msg('iMsg', ''); try { await saveInvoice(); afterInvoice(); const f = await invoicePdf(); saveFile(f); toast('Downloaded ' + f.name); } catch (e) { msg('iMsg', e.message); } $('iDl').disabled = false; };
+// The invoice from the artist's OWN mail. We can't see whether they press Send, so only a draft changes: it is marked sent
+// first, because a draft's link and PDF don't work for a client. A failure before the message opens puts the draft back.
+$('iSendOwn').onclick = () => {
+  const to = $('i_send_to').value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return msg('iMsg', 'Add a valid email to send it to.');
+  withMail(async (mail) => {
+    $('iSendOwn').disabled = true; msg('iMsg', ''); let marked = false;
+    try {
+      await saveInvoice(); const id = S.inv.id;
+      const set = async (row) => { const { error } = await sb.from('dj_invoices').update(row).eq('id', id); if (error) throw error; };
+      if (S.inv.status === 'draft') { await set({ status: 'sent', sent_at: new Date().toISOString(), sent_to: to }); marked = true; }
+      let f; try { f = await invoicePdf(); } catch (e) { if (marked) await set({ status: 'draft', sent_at: null, sent_to: null }); throw e; }
+      saveFile(f);
+      const text = fillTpl($('i_send_msg').value).trim() || fillTpl('Hi {client},\n\nHere’s my invoice {no}' + ($('i_event_name').value ? ' for {event}' : '') + '. {amount} is due' + ($('i_due_date').value ? ' by {due}' : '') + '.\n\nThanks,\n{name}');
+      mail.open({ to, cc: $('i_send_cc').value, subject: fillTpl($('i_send_subject').value), body: `${text}\n\nView it online: https://comewith.org/dj-invoice.html?t=${S.inv.public_token}` });
+      toast(`Attach ${f.name} and press Send`); $('iModal').classList.add('hidden'); await load(); if (S.editing) refreshEditing();
+    } catch (e) { mail.cancel(); msg('iMsg', e.message); }
+    $('iSendOwn').disabled = false;
+  });
 };
 // The send box starts from the artist's saved defaults (Settings → Sending invoices). A send after the first is a
 // REMINDER: own subject and wording, logged, and it never changes the invoice's status.
@@ -2768,6 +2956,7 @@ function renderSettings() {
   document.querySelectorAll('[data-sp]').forEach((el) => el.classList.toggle('hidden', el.dataset.sp !== (S.sTab || 'profile')));
   if ((S.sTab || 'profile') === 'profile' && S.prof && !S.profFilled) { S.profFilled = true; openProfileFields(); }
   sb.auth.getUser().then(({ data }) => { $('aEmail').value = data?.user?.email || ''; });
+  if (S.sTab === 'email' && !$('mailForm').contains(document.activeElement)) drawMailForm($('mailForm'));
   if ((S.sTab || 'profile') === 'calendar') { drawExtCals(); loadExt(); }
 }
 $('sSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-stab]'); if (!b) return; S.sTab = b.dataset.stab; renderSettings(); if (S.sTab === 'profile') openProfileFields(); });
@@ -3018,7 +3207,7 @@ function renderNotes() {
   const q = $('nSearch').value.trim().toLowerCase(), ty = $('nType').value;
   const pool = S.notes.filter((n) => (!ty || n.type === ty) && (!q || [n.note, n.page, ...n.replies.map((r) => r.body)].join(' ').toLowerCase().includes(q)));
   $('nSeg').querySelectorAll('button').forEach((b) => { const k = b.dataset.nf; b.classList.toggle('on', S.nf === k); b.textContent = `${k[0].toUpperCase() + k.slice(1)} ${pool.filter((n) => k === 'all' || n.status === k).length}`; });
-  const list = pool.filter((n) => S.nf === 'all' || n.status === S.nf || n.unread);
+  const list = S.nShown = pool.filter((n) => S.nf === 'all' || n.status === S.nf || n.unread);
   const typed = Object.fromEntries([...$('nList').querySelectorAll('textarea')].filter((t) => t.value).map((t) => [t.dataset.nr, t.value])); // a refresh never wipes a reply being typed
   const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   $('nList').innerHTML = list.map((n) => {

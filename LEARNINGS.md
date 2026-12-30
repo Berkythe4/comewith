@@ -3853,3 +3853,16 @@ remains. Rounding a fixed percentage each time leaves a cent stranded on one lin
 running total and the difference is booked, for the same reason. 400 random splits are checked in the test.
 
 A refund never edits what was already paid out. It takes back what is unpaid and flags the rest, because the money is really in someone's pocket.
+
+---
+
+## 182. "Send it for me" and "open it for me" are different promises (319, 2026-12-30)
+
+(181 is held by the parked branch `filming-editing-316`.) Artists wanted to email from the tool through their own provider. Three ways: we send with their reply-to (invoices already do),
+we connect their mailbox with Google / Microsoft sign-in, or we open a filled-in message in the mail they already use. The third needs no review, no stored token and works for every
+provider, and the mail sits in their own Sent folder. Its limits are said on screen: a web link cannot attach a file, and we cannot see whether they pressed Send. Real sending from a
+connected Gmail means Google's sensitive-scope review and a 100-user cap until it passes: revisit it when the tool has more artists.
+
+An export button at the bottom of one screen is the same as no export button. The first tester asked for a feature that had been live for nine days.
+
+Do not run the prod sweeps beside the browser test: the database refused a connection in the middle of the test's cleanup and left a throwaway login behind.

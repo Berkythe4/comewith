@@ -14,10 +14,11 @@ export const TIPS = [
   ['bkRange', 'Gigs per month, split by type of work. Upcoming gigs are lighter. Click a month to see only its gigs.', { after: true }],
   // calendar
   ['gcalAdd', 'One way: your bookings show in your own calendar. Change them here, not there. Fees, emails and notes are never sent.', { after: true, step: 'ready' }],
+  ['calExp', 'Your gigs as a calendar file, a spreadsheet or a page to print. It’s a one-time copy. To stay up to date, use Add to Google Calendar instead.', { after: true }],
   // money
   ['mfClear', 'These filters drive everything on this page, the export included. Filter by gig and costs not tied to a gig are left out.', { after: true, step: 'review' }],
   ['mcTitle', 'Each gig counts in the month it happened, whenever it was paid. Costs not tied to a gig use their own date.', { after: true }],
-  ['expOpen', 'Downloads what your filters show, as one Excel file or CSVs. You choose the lists and columns.', { after: true, step: 'review' }],
+  ['expOpen', 'Takes what your filters show as Excel, CSV or a page to print. You choose the lists and columns. Every screen has its own Export, and Settings, Account downloads everything.', { after: true, step: 'review' }],
   // contacts
   ['ctKind', 'Your own contact list. Only you see it in this tool. Keep one contact per venue or company, and add its people and stages inside it.', { after: true, step: 'contacts' }],
   // import
@@ -61,12 +62,14 @@ export const TIPS = [
   ['i_booking', 'Links the invoice to a gig, so its payments and history stay together.'],
   ['iPayCount', 'Part payments are fine: add each one. The invoice shows as paid when they add up to the total.', { step: 'paid' }],
   ['iAttCount', 'Ticked files are emailed along with the PDF.'],
+  ['iSendOwn', 'Use this when you’d rather it came from your own address. We can’t see whether you pressed Send, so check your Sent folder.', { after: true, step: 'invoice' }],
   ['iLink', 'The page your client sees online, with the invoice and how to pay you.', { after: true }],
   ['iVoid', 'Cancels the invoice but keeps it on record. It asks for a reason.', { after: true }],
   // settings
   ['invoicingH', 'Fill this in once and every invoice uses it: your name, address and how people pay you.', { step: 'invoice' }],
   ['s_invoice_prefix', 'The letters in front of the number, like KL-0007.'],
   ['s_default_terms_days', 'How many days clients get to pay. Sets the due date on new invoices.'],
+  ['mailH', 'Used by every ✉ in the tool. We only open the message. You check it and press Send in your own email.', { step: 'contacts' }],
   ['calUrl', 'Anyone with this link can see your dates, venues and contact names, never fees. Shared it by mistake? Make a new link below and the old one stops working.'],
   // notes
   ['nNew', 'Tell us about a bug, an improvement or an idea. You can edit a note until we answer it. Our reply and the result show up right here.', { after: true, step: 'help' }],
@@ -89,7 +92,7 @@ export const STEPS = [
   { id: 'import', phase: 'setup', icon: '⬆', name: 'Bring in past gigs', sum: 'From a spreadsheet, or skip it',
     how: ['Download the template and fill in one row per gig. Your own CSV or Excel file works too.', 'Upload it, or paste the rows in.', 'Check that each column landed in the right place.', 'Look through the preview. Pick a contact wherever it asks.', 'Press Import. Bringing in the same sheet again only fills in blanks.'], go: ['import', 'Open Import'] },
   { id: 'contacts', phase: 'setup', icon: '👥', name: 'Set up your contacts', sum: 'Venues, companies and people',
-    how: ['Make one contact per venue or company, not one per stage.', 'Open it and add its people, and the stages you play.', 'If a promoter works with several venues, link them under “Venues they work with”.', 'If you see “To tidy”, work through it. It links old gigs and spots duplicates.'], go: ['contacts:tidy', 'Open Contacts'] },
+    how: ['Make one contact per venue or company, not one per stage.', 'Open it and add its people, and the stages you play.', 'If a promoter works with several venues, link them under “Venues they work with”.', 'If you see “To tidy”, work through it. It links old gigs and spots duplicates.', 'Click ✉ next to an email to write to them from your own mailbox. The first time, we ask which email you use.'], go: ['contacts:tidy', 'Open Contacts'] },
   { id: 'log', phase: 'book', icon: '📥', name: 'Log the booking', sum: 'As soon as someone asks',
     how: ['Press + New booking. Requests from your page arrive on their own.', 'Put in the date, event and venue. Add the stage if there is one.', 'Pick who booked you, and who there you dealt with.', 'Leave it as Inquiry or Hold until it’s certain.'], note: 'On a Come With lineup? We add the booking for you.', go: ['new-booking', '+ New booking'] },
   { id: 'money', phase: 'book', icon: '🤝', name: 'Agree the money', sum: 'Fee, deposit, who pays',
@@ -99,11 +102,11 @@ export const STEPS = [
   { id: 'after', phase: 'play', icon: '🎧', name: 'Wrap up the gig', sum: 'The day after',
     how: ['Set the status to Played. Home reminds you if you forget.', 'Check the hours you played.', 'Add your costs and snap the receipts.', 'Tag who was there and save the photo and video links.'], go: ['bookings', 'Open Bookings'] },
   { id: 'invoice', phase: 'paid', icon: '🧾', name: 'Send the invoice', sum: 'We email it for you',
-    how: ['First time only: fill in Settings, then Invoicing.', 'Open the booking and press + Create invoice.', 'Check it with Preview PDF.', 'Press Send. Sending it again goes out as a reminder.'], note: 'Come With is paying? Tick “This is a bill to Come With” and file it instead.', go: ['new-invoice', '+ New invoice'] },
+    how: ['First time only: fill in Settings, then Invoicing.', 'Open the booking and press + Create invoice.', 'Check it with Preview PDF.', 'Press Send. Sending it again goes out as a reminder.', 'Rather send it yourself? Choose “Open in my own email instead” and attach the PDF.'], note: 'Come With is paying? Tick “This is a bill to Come With” and file it instead.', go: ['new-invoice', '+ New invoice'] },
   { id: 'paid', phase: 'paid', icon: '💵', name: 'Record the payment', sum: 'Deposits and part payments too',
     how: ['Open the booking or the invoice and add the payment.', 'Enter the amount, the date and how it was paid.', 'It shows as paid once payments reach your fee.', 'If Come With paid you, Home asks you to confirm. Press “I received it”, or “Not received” if it isn’t there.'], go: ['money', 'Open Money & invoices'] },
   { id: 'review', phase: 'paid', icon: '📈', name: 'See how you’re doing', sum: 'And hand it to your accountant',
-    how: ['Open Money & invoices and choose the dates.', 'Filter by gig, type of work or who pays.', 'Check what you earned, what’s owed and your pay per hour.', 'Press Export for a spreadsheet of what’s on screen.'], go: ['money', 'Open Money & invoices'] },
+    how: ['Open Money & invoices and choose the dates.', 'Filter by gig, type of work or who pays.', 'Check what you earned, what’s owed and your pay per hour.', 'Press Export for a spreadsheet of what’s on screen, or email it to your accountant from there.'], go: ['money', 'Open Money & invoices'] },
 ];
 export const HELP_STEP = { id: 'help', icon: '💬', name: 'Stuck, or have an idea?', sum: 'Tell us, and see what came of it',
   how: ['Press ＋ Log note at the top of any page.', 'Say what happened, or what would help.', 'Open Notes to see our reply and whether it’s done.', 'Not fixed? Reply to reopen it.'], go: ['note', '＋ Log note'] };

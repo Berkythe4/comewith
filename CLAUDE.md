@@ -628,6 +628,12 @@ imported; 248 had to merge them. LEARNINGS §122.
 - **Every artist can search the public venue list: `dj_public_venues()` (296).** Public = `source='scene'`, an `ra_id`, or
   `venues.public_listing`; never TBA rows, never `contact_*` / notes (a venue's published number is `public_phone`). New rooms get
   their details from `scripts/enrich_venues_public.py --write` (dry by default, fills blanks only).
+- **Every screen exports through ONE box (319, 2026-12-30): `openExport(kind)`, and `X_SRC` says what each screen hands over** - the rows it shows, with its
+  own filters. Columns live once, in `XCOLS`. A new list = an `XCOLS` entry plus a row in `X_SRC`; never a second export path. File formats are pure functions in
+  `assets/dj-share.js`: CSV cells are disarmed there (public "Book me" text lands in these files), and `.ics` follows the calendar feed's privacy rule and UIDs.
+- **✉ opens the artist's OWN mail, it never sends (319).** `dj_settings.email_app` (codes = `MAIL_APPS` = the CHECK; add one in both), asked once by `withMail()`, changed in
+  Settings -> Email. Open the tab inside the click, before any await, or the browser blocks it. A phone always gets `mailto:`. Webmail links can't carry a file: download it and
+  say to attach it. We can't know they pressed Send, so never log it as sent; the one exception is a draft invoice, marked sent because a draft's link is dead.
 - **The calendar is a one-way ICS feed (`dj-calendar?t=<calendar_token>`)**: status, event, venue, times, contact name
   only - never fees, emails, phones or notes. Rotating the token kills the old link.
 - **The "Book me" form** goes through `dj-booking-request` (no JWT, service role): unknown, private and closed

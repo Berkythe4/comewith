@@ -1,3 +1,19 @@
+# Carryover - 2026-12-30 DJ tool: export everywhere, email from their own mail (keith-comewith machine)
+
+On `master`, deployed. Migration **319** (prod = 319; **316 is still only on the parked branch**, next free number is **320**). LEARNINGS ends at **§182** (181 is on that branch).
+No edge function changed. post_apply no FAIL; five financial views anon 401; anon sweep clean; signed-in sweep PASS. 54 unit tests, 98 browser checks on prod, test data deleted.
+
+## This session shipped (Kristen's request, through Keith)
+- **⬇ Export** on Bookings, Calendar, Money (moved up from the bottom), Contacts, Notes, inside a booking and a contact; **Download everything** in Settings -> Account.
+- **✉** on bookings, contacts and tagged people opens a filled-in message in their own Gmail / Outlook / Yahoo / mail app. Asked once, changed in Settings -> Email.
+- Invoices: **⬇ PDF**, and **Open in my own email instead** next to Send. The calendar now fits a phone.
+
+## Open
+1. **Nobody has tried ✉ signed in to a real Gmail, Outlook or Yahoo yet**: the test fakes those sites. Settings -> Email -> "Try it" is the check, and once on a phone.
+2. **`SBP_PAT` works again**, so the filming branch below is no longer blocked by it.
+
+---
+
 # Carryover - 2026-12-29 Filming and editing: built and tested, PARKED on a branch (keith-comewith machine)
 
 **Not live.** Branch **`filming-editing-316`** (pushed). Repo and prod are both still at migration **315**; 316 exists only on the branch and has never run on prod.

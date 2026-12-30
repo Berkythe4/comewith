@@ -2170,3 +2170,7 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 
 **Done - 313-314: one-visit rental form, private form, signed PDF, countersign, pickup / return, Mark paid + receipt, Rental settings, sales tax.** LEARNINGS §177-178.
 **Backlog:** late fees and damage are not billed automatically; cancelling does not email the renter; tax held for the state is not shown beside the cash figure.
+
+### 2026-12-30 (keith-comewith, DJ booking tool)
+**Done - 319: export on every screen of the DJ tool (Excel, CSV, print / PDF, calendar file, contact cards, download everything); ✉ opens the artist's own email, filled in.** LEARNINGS §182.
+**Backlog:** sending from a connected Gmail / Outlook (needs Google's review); a zip of uploaded receipts.

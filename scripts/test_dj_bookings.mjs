@@ -452,6 +452,39 @@ test('dupePairs asks about the same contact twice, and only that', () => {
   assert.equal(P[0].key, 'dupe:1:2');
 });
 
+// ---- export + email (assets/dj-share.js)
+const X = await import('../assets/dj-share.js');
+test('mail links: right app, everything encoded, a phone always gets its own mail app', () => {
+  const m = { to: 'a+b@x.co', cc: 'c@x.co, d@x.co', subject: 'Loft & Co · 50%', body: 'Hi Bo,\n\nSee you?' }, p = (u) => new URL(u).searchParams;
+  const g = X.mailUrl('gmail', m, { from: 'me@gmail.com' }); assert.ok(g.startsWith('https://mail.google.com/mail/?')); assert.ok(!/[+ ]/.test(g));
+  assert.deepEqual([p(g).get('to'), p(g).get('cc'), p(g).get('su'), p(g).get('body'), p(g).get('authuser')], ['a+b@x.co', 'c@x.co,d@x.co', m.subject, m.body, 'me@gmail.com']);
+  for (const [k, h] of [['outlook', 'outlook.live.com'], ['office365', 'outlook.office.com'], ['yahoo', 'compose.mail.yahoo.com']]) { const u = X.mailUrl(k, m); assert.equal(new URL(u).host, h); assert.equal(p(u).get('subject'), m.subject); assert.equal(p(u).get('body'), m.body); assert.equal(p(u).get('to'), m.to); }
+  assert.equal(X.mailUrl('device', { to: 'a@x.co' }), 'mailto:a@x.co'); assert.ok(X.mailUrl('gmail', m, { phone: true }).startsWith('mailto:a%2Bb@x.co?')); assert.ok(/%0D%0A%0D%0ASee/.test(X.mailUrl('device', m)));
+  assert.equal(X.mailUrl('device', { to: 'a@x.co?bcc=evil@x.co', subject: 's' }), 'mailto:a@x.co%3Fbcc%3Devil@x.co?subject=s'); // an address can't add fields
+  assert.ok(X.isWebMail('gmail', false) && !X.isWebMail('gmail', true) && !X.isWebMail('device', false));
+  assert.deepEqual(['a@gmail.com', 'a@hotmail.co.uk', 'a@yahoo.com', 'a@icloud.com', 'a@comewith.org', ''].map(X.guessMailApp), ['gmail', 'outlook', 'yahoo', 'device', '', '']);
+});
+test('csv: quotes what it must, disarms formulas, leaves handles, phones and amounts alone', () => {
+  assert.equal(X.csvCell('=HYPERLINK("http://x","y")'), '"\'=HYPERLINK(""http://x"",""y"")"'); assert.equal(X.csvCell("+cmd|' /C calc'!A0"), "'+cmd|' /C calc'!A0"); assert.equal(X.csvCell('@SUM(A1)'), "'@SUM(A1)");
+  for (const v of ['@refugenyc', '+1 (555) 010-0199', '-25.50', 'Ari Test']) assert.equal(X.csvCell(v), v); assert.equal(X.csvCell(-3), '-3'); assert.equal(X.csvCell(null), '');
+  assert.equal(X.csvText(['A', 'B'], [['x,y', 'l1\nl2']]), '\ufeffA,B\r\n"x,y","l1\nl2"');
+});
+test('calendar file: the feed’s rules - times, midnight, holds, and nothing private', () => {
+  const t = X.icsText([{ id: '1', status: 'confirmed', event_date: '2026-12-31', event_name: 'NYE, big', venue_name: 'Loft', city: 'NYC', set_start: '23:00:00', set_end: '01:30:00', fee: 777, notes: 'secret', promoter_name: 'Bo', promoter_email: 'bo@x.co' },
+    { id: '2', status: 'hold', event_date: '2027-01-02', venue_name: 'Ø'.repeat(60) }, { id: '3', status: 'cancelled', event_date: '2027-01-02' }, { id: '4', status: 'confirmed', event_date: null }], { name: 'Ari' });
+  assert.equal(t.split('BEGIN:VEVENT').length - 1, 2); assert.ok(/DTSTART:20261231T230000\r\nDTEND:20270101T013000/.test(t)); assert.ok(t.includes('SUMMARY:NYE\\, big @ Loft')); assert.ok(/DTSTART;VALUE=DATE:20270102\r\nDTEND;VALUE=DATE:20270103/.test(t));
+  assert.ok(t.includes('[Hold] ') && !/777|secret|bo@x/.test(t)); assert.ok(t.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)); assert.ok(t.replace(/\r\n /g, '').includes('Ø'.repeat(60)));
+});
+test('contact cards: names split, companies are companies, private notes stay out', () => {
+  const v = X.vcfText([{ kind: 'person', display_name: 'Ari De Test', company: 'Loft; Inc', email: 'a@x.co', phone: '555', instagram: '@ari', notes: 'secret' }, { kind: 'venue', display_name: 'Elsewhere', city: 'Brooklyn' }]);
+  assert.ok(v.includes('N:Test;Ari De;;;') && v.includes('ORG:Loft\\; Inc') && v.includes('URL:https://instagram.com/ari') && v.includes('N:;Elsewhere;;;;') === false && v.includes('N:Elsewhere;;;;') && v.includes('X-ABShowAs:COMPANY') && !v.includes('secret'));
+  assert.equal(v.split('END:VCARD').length - 1, 2);
+});
+test('mail apps: the codes are the ones the database accepts', async () => {
+  const sql = (await import('node:fs')).readFileSync(new URL('../supabase/migrations/319_dj_email_app.sql', import.meta.url), 'utf8');
+  assert.deepEqual(X.MAIL_APPS.map((a) => a[0]), [...sql.match(/email_app in \(([^)]*)\)/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]));
+});
+
 // ---- help (assets/dj-help.js): every icon has a home, every step leads somewhere
 const H = await import('../assets/dj-help.js');
 const PAGE = (await import('node:fs')).readFileSync(new URL('../bookings.html', import.meta.url), 'utf8');
