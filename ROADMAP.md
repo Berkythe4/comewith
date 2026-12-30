@@ -2174,3 +2174,6 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 ### 2026-12-30 (keith-comewith, DJ booking tool)
 **Done - 319: export on every screen of the DJ tool (Excel, CSV, print / PDF, calendar file, contact cards, download everything); ✉ opens the artist's own email, filled in.** LEARNINGS §182.
 **Backlog:** sending from a connected Gmail / Outlook (needs Google's review); a zip of uploaded receipts.
+
+### 2026-12-30 (2) (keith-comewith, Dance Infusion page)
+**Done - 320: comewith.org/dance-infusion, short report links, public report data narrowed to a whitelist, DI #3 report and email drafted (not published, not sent).** LEARNINGS §183.

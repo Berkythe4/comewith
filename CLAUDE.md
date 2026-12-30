@@ -1287,6 +1287,14 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - Episode material lives in **`COMEWITHRADIO/Episode N/`**, MP4 included (git-ignored). Show name in the video
   header is **Come With NYC Radio**.
 
+## Dance Infusion page (`dance-infusion.html`, 320) — added 2026-12-30
+
+- **Live-read, nothing typed in:** numbers and buttons are `site_content` `di.*` (shared with the homepage), its own copy is `dip.*`, the nights are `v_public_recap`, the next date appears when an event is public.
+- **A new impact report = one line in `_redirects`** (`/dance-infusion/<n>`). The homepage and the page link to the published ones by number.
+- **`v_public_impact_report` is a WHITELIST of keys.** A field a report page needs is added there, or it is not public. Never return the whole jsonb. §183.
+- **Never publish or email "$X to the MS Society" before that payment is made.** Publishing and sending are Keith's.
+- **Style a link with a class, never quotes inside an inline style**: Netlify rewrites `<a>` tags on deploy and breaks them.
+
 ## Media / recap links (must be publicly embeddable)
 
 - **Validate every recap/media URL through `resolve-media` before storing.**

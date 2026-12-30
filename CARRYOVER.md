@@ -1,3 +1,25 @@
+# Carryover - 2026-12-30 (2) Dance Infusion's own page + DI #3 report prep (keith-comewith machine)
+
+On `master`, deployed. Migration **320** (316 is still only on the parked branch, next free number is **321**). LEARNINGS ends at **§183**.
+Five financial views anon 401; anon and signed-in sweeps clean; post_apply no FAIL. 54 local and 40 live browser checks pass.
+
+## This session shipped
+- **comewith.org/dance-infusion**, edited in Site Editor ("Dance Infusion" = numbers shared with the homepage, "Dance Infusion page" = its own words). Short report links `/dance-infusion/2`, `/2/audit`, `/3`.
+- **Public report data is a whitelist now**: DI #2's bank balance and reconciliation notes were readable by anyone with the site key.
+- Homepage: empty "Next up" card, green sliver at the bottom edge, white newsletter box, wrong link font, report button that would have said #2 forever.
+
+## DI #3 report: DRAFT, to go out the first week of January. Nothing is published or sent
+1. **Confirm the $1,965 reached the MS Society.** No payment is recorded. By the books DI is about $397 short of paying it plus Frick Frack's $500 (about $293 once RA's $104.40 lands).
+2. DI #3 photos (the report shows the flyer) and, if there is one, a quote.
+3. Keith decides on "The money": it says a little under 30% reached the mission against the 50% promised in DI #2's audit.
+4. Event -> Impact report -> tick "Show on the public site"; then Campaigns -> "DI#3 Impact Report" -> test -> send (115 subscribed to `dance_infusion`, CC the two MS Society contacts from the DI #2 email).
+
+## Open
+- DI #1's public gallery is DI #2's 251 photos. DI #1's date reads Sep 8 2025; its RA export and notes say Sep 6. Neither changed.
+- Website design review given to Keith in chat; none of its design suggestions are built: one shared menu, real photos in the hero, who we are above the fold, link previews per event.
+
+---
+
 # Carryover - 2026-12-30 DJ tool: export everywhere, email from their own mail (keith-comewith machine)
 
 On `master`, deployed. Migration **319** (prod = 319; **316 is still only on the parked branch**, next free number is **320**). LEARNINGS ends at **§182** (181 is on that branch).

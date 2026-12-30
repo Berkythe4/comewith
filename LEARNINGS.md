@@ -3866,3 +3866,14 @@ connected Gmail means Google's sensitive-scope review and a 100-user cap until i
 An export button at the bottom of one screen is the same as no export button. The first tester asked for a feature that had been live for nine days.
 
 Do not run the prod sweeps beside the browser test: the database refused a connection in the middle of the test's cleanup and left a throwaway login behind.
+
+---
+
+## 183. Publishing a record publishes everything in it (320, 2026-12-30)
+
+`v_public_impact_report` returned the whole `events.impact_report` jsonb. The page drew ten fields; the API handed over all of them, so DI #2's bank balance and reconciliation notes sat
+in public for six months, and every sweep passed because the view is MEANT to answer 200. A public view over a jsonb column lists the keys it gives out. The sweeps test who can read, not what.
+
+**`hidden` loses to any class that sets `display`.** The homepage showed an empty "Next up - Get tickets" card whenever no event was public. Public pages now carry `[hidden]{display:none!important}`.
+
+**Netlify rewrites `<a>` tags on deploy** and mangles quotes inside an inline style (`style="font-family:'DM Mono'"` arrived broken). Links are styled with a class. Local and live HTML differ, so check live.

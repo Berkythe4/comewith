@@ -1,3 +1,4 @@
+- [Dance Infusion page](project_dance_infusion_page.md) — /dance-infusion live 2026-12-30 (320); DI #3 report + email are DRAFTS for the first week of January, waiting on the MS payment and Keith
 - [Filming and editing](project_filming_editing.md) — 316 built + tested, PARKED on branch filming-editing-316 (2026-12-29) until SBP_PAT is renewed; steps in CARRYOVER
 - [DJ MVP](project_dj_mvp.md) — FOCUS: DJ TOOL live with first alpha user Kristen (269-312, rounds 9-10 on 12-26: her feedback, merge, many venues); waiting on her To tidy run; next Resend SMTP → radio search tool
 - [2026 tax review](project_tax_review_2026.md) — local/private in planner data/tax_2026; gear = Keith/Consulting ledger, phone in thirds, DI = ELA fundraiser (off Schedule C), Simplifi omits Excluded rows
