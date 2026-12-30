@@ -49,6 +49,11 @@ PUBLIC_OK = {
 # The ones worth naming explicitly, so a failure reads as a sentence rather than
 # a table name.
 MUST_BE_EMPTY = [
+    ("radio_refresh_runs", "the nightly radio refresh log (323)"),
+    ("dj_sets", "a DJ's private sets (324)"),
+    ("dj_set_tracks", "the songs a DJ picked or passed on (324)"),
+    ("dj_watch", "the artists a DJ follows (324)"),
+    ("dj_listing_adds", "shows and artists DJs added (324)"),
     ("radio_episode_art", "every cover uploaded for an episode, unused ones too"),
     ("equipment_reports", "gear damage / missing reports and repair costs"),
     ("equipment_inventory", "gear, what it cost, who has it (public until 298)"),

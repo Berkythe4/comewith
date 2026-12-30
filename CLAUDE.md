@@ -1088,6 +1088,17 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
 - **Phase 1.1/2 pending:** YouTube auto-post at finalize; listener "export my
   saved playlist to my own SoundCloud" (OAuth per listener — designed, not built).
 
+## Nightly radio refresh + the DJ Music tab (323-324) — added 2026-12-30
+
+- **We never look inside a DJ's account (Keith, 2026-12-30): only when there is no other way to solve a problem.** `dj_sets` / `dj_set_tracks` / `dj_watch` have an OWNER policy
+  and nothing else. Never add an admin policy, view, function or screen that reads them. The Settings page says this to the DJ: keep it true.
+- **The tool is free to the collective's DJs.** Listings are presented as public data that can be incomplete, with "Report something missing" beside them (goes to Notes, page `DJ tool: Music`).
+- **`dj_listing_adds` is the one door**: a DJ's own show or artist is theirs at once, everyone's after `decide_listing()` (master admins). Approved = `source='manual'`, `ra_id 'man:dj-…'`, which no pull deletes.
+- **DJs read listings only through `dj_music_pool()` / `dj_music_songs()`**, never `ra_events` / `ra_artists` directly. Screen = `assets/dj-music.js`; its `fold()` is a third copy of `searchFold` (a test compares them).
+- **The refresh is `radio_refresh_kick()` -> `radio-nightly`, one slice per 5-minute tick, 5-7 AM New York.** Rules in `radio-nightly/steps.ts`. A new source = a step there plus `SOURCES` in dj-music.js. Run it by hand:
+  `select public.radio_refresh_kick(true)` (one slice each call). It reads its URL and key from the gear-watch vault secrets.
+- After any change: `node --test scripts/test_dj_music.mjs supabase/functions/radio-nightly/steps.test.ts`, then `node scripts/e2e_dj_music.mjs`. Never run two live e2e suites at once.
+
 ## The radio production run (per episode) - 265-267, 2026-12-11
 
 - **FOUR tasks per episode, anchored on the Thursday 3 PM drop:** Mon tracklist final -> Janelle (DJ),

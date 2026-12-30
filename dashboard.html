@@ -19335,6 +19335,7 @@ function raEnsureSongs() {
   return _raSongsP;
 }
 async function loadRaMarket() {
+  const nightly = raLoadNightly();
   $('raMarketBody').innerHTML = '<div class="panel-state"><span class="spinner"></span> Loading artists…</div>';
   const [cache, social, ev] = await Promise.all([
     scSummaryAll(),
@@ -19349,6 +19350,7 @@ async function loadRaMarket() {
   raState.artists = ar.data || [];
   raState.cache = {}; (cache.data || []).forEach(c => { raState.cache[raKey(c.soundcloud)] = c; });
   ensureScWidget(); // preload the SoundCloud Widget API so the first ▶ plays instantly
+  await nightly;
   raState.followed = new Set(); raState.reposted = new Set();
   (social.data || []).forEach(s => {
     const set = s.target_type === 'user' ? raState.followed : raState.reposted;
@@ -19472,10 +19474,50 @@ function renderRaMarket() {
   raMarkPlaying(); // the rebuild wiped the class; the dock is still playing
   raEnsureSongs(); // Build is open: fetch the window's song lists in the background (no-op once loaded)
 }
+// Nightly refresh + what DJs added (323-324). The run writes radio_refresh_runs; dj_listing_adds is readable by master
+// admins only (a DJ sees their own), so everyone else simply gets no approvals box. A DJ's sets, picks and follows are
+// never read here: no screen of ours may (Keith, 2026-12-30).
+async function raLoadNightly() {
+  const [st, ma] = await Promise.all([sb.rpc('radio_data_status'), sb.rpc('is_master_admin')]);
+  raState.nightly = st.error ? { error: st.error.message } : st.data; raState.adds = []; raState.addsErr = '';
+  if (ma.data !== true) return;
+  const { data, error } = await sbAll(() => sb.from('dj_listing_adds').select('*').eq('status', 'pending'), 'id');
+  if (error) { raState.addsErr = error.message; return; }
+  const ids = [...new Set((data || []).map(a => a.owner_user_id))], who = {};
+  if (ids.length) for (const x of (await sb.from('actors').select('user_id, display_name').in('user_id', ids).is('deleted_at', null).order('id')).data || []) who[x.user_id] ||= x.display_name;
+  raState.adds = (data || []).map(a => ({ ...a, who: who[a.owner_user_id] || 'a DJ' })).sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+function raNightlyBar() {
+  const n = raState.nightly; if (!n) return '';
+  if (n.error) return `<div class="li-sub" style="margin-bottom:8px;">Could not read when the listings were last updated: ${escapeHtml(n.error)}</div>`;
+  const nm = { ra: 'RA', dice: 'DICE', tm: 'Ticketmaster' }, src = n.sources || {}, late = (k) => !src[k] || Date.now() - Date.parse(src[k].updated) > 36 * 36e5;
+  const each = Object.keys(nm).map(k => `<span${late(k) ? ' style="color:#e08a4a;"' : ''}>${nm[k]} ${src[k] ? escapeHtml(new Date(src[k].updated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : 'no shows'}${late(k) ? ' ⚠' : ''}</span>`).join(' · ');
+  const l = n.last, bad = l && l.status !== 'ok';
+  const run = !l ? 'The nightly refresh has not run yet.' : bad ? `<b style="color:#e08a4a;">⚠ Nightly refresh ${escapeHtml(fmtDate(l.date))} ${l.status === 'failed' ? 'failed' : 'missed something'}:</b> ${escapeHtml((l.problems || []).join(' · '))}` : `Nightly refresh ${escapeHtml(fmtDate(l.date))}: all sources came back complete.`;
+  return `<div class="li-sub" id="raNightly" style="margin-bottom:8px;white-space:normal;">Listings updated: ${each}. ${run}</div>`;
+}
+function raAddsBox() {
+  if (raState.addsErr) return `<div class="panel-state err">Listings DJs added did not load: ${escapeHtml(raState.addsErr)}</div>`;
+  const rows = raState.adds || []; if (!rows.length) return '';
+  return `<div id="raAdds"><div class="hub-sec-bar"><h3>Added by DJs, to approve (${rows.length})</h3></div>
+    <div class="li-sub" style="margin:-4px 0 8px;white-space:normal;">Approve one and every DJ sees it, and the nightly refresh keeps it. Decline and only the DJ who added it knows.</div>
+    <div class="hub-list" style="margin-bottom:18px;">${rows.map(a => `<div class="hub-li" style="flex-wrap:wrap;gap:8px;"><div class="li-main" style="flex:1 1 260px;"><strong>${escapeHtml(a.artists.join(', '))}</strong> <span class="role-chip" style="cursor:default;">${a.kind}</span>
+      <div class="li-sub" style="white-space:normal;">${a.kind === 'show' ? `${escapeHtml(fmtDate(a.event_date))} · ${escapeHtml(a.venue_name)}${a.title ? ' · ' + escapeHtml(a.title) : ''} · ` : ''}Added by ${escapeHtml(a.who)}${[['Tickets', a.url], ['SoundCloud', a.soundcloud]].filter(x => /^https?:\/\//i.test(x[1] || '')).map(x => ` · <a href="${escapeHtml(x[1])}" target="_blank" rel="noopener">${x[0]}</a>`).join('')}${a.note ? ` · “${escapeHtml(a.note)}”` : ''}</div></div>
+      <div class="hub-li-actions" style="flex-wrap:nowrap;align-items:center;"><button class="hub-mini" data-ra-addok="${a.id}">Approve</button><button class="hub-mini danger" data-ra-addno="${a.id}">Decline</button></div></div>`).join('')}</div></div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ra-addok], [data-ra-addno]'); if (!b) return;
+  const ok = b.dataset.raAddok !== undefined, id = b.dataset.raAddok ?? b.dataset.raAddno;
+  const why = ok ? null : prompt('Why not? The DJ sees this (optional).'); if (!ok && why === null) return;
+  $('raAdds').querySelectorAll('button').forEach(x => { x.disabled = true; });
+  const { error } = await sb.rpc('decide_listing', { p_id: id, p_approve: ok, p_note: why });
+  toast(error ? error.message : ok ? 'Approved. Every DJ sees it now' : 'Declined', error ? 'err' : 'ok');
+  notifRefresh(); if (ok && !error) await loadRaMarket(); else { await raLoadNightly(); renderRaMarket(); }
+});
 // A small mode switch shared by both radio views (Build ⇄ Control Center).
 function raModeBar() {
   const b = (k, l, t) => `<button class="hub-btn ghost" data-ra-mode="${k}" style="${(raState.ccMode ? k === 'cc' : k === 'build') ? 'background:var(--accent,#5b7fb3);color:#fff;' : ''}" title="${t}">${l}</button>`;
-  return `<div style="display:flex;gap:6px;margin-bottom:10px;">${b('build', '🎛 Build', 'Build this week\'s station')}${b('cc', '🎚 Control Center', 'All episodes — tasks, notes, schedule, links')}</div>`;
+  return `${raNightlyBar()}${raAddsBox()}<div style="display:flex;gap:6px;margin-bottom:10px;">${b('build', '🎛 Build', 'Build this week\'s station')}${b('cc', '🎚 Control Center', 'All episodes — tasks, notes, schedule, links')}</div>`;
 }
 
 // ================= BEST NIGHTS module (panel-market) — scheduling intel =========
@@ -27498,6 +27540,7 @@ async function notifGoto(n) {
   else if (n.subject_type === 'task' && n.subject_id) { openEditTask(n.subject_id, () => {}); }
   else if (n.subject_type === 'note' && n.subject_id) { activateTab('notes'); if (n.kind === 'user_note') openNoteReply(n.subject_id); }
   else if (n.kind === 'stage_approval') { venuesState.view = 'list'; activateTab('venues'); }
+  else if (n.kind === 'radio_refresh' || n.kind === 'listing_approval') { activateTab('ra-market'); }
 }
 document.addEventListener('click', async (e) => {
   if (e.target.closest('#notifBtn')) { notifToggle(); return; }

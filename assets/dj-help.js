@@ -15,6 +15,9 @@ export const TIPS = [
   // calendar
   ['gcalAdd', 'One way: your bookings show in your own calendar. Change them here, not there. Fees, emails and notes are never sent.', { after: true, step: 'ready' }],
   ['calExp', 'Your gigs as a calendar file, a spreadsheet or a page to print. It’s a one-time copy. To stay up to date, use Add to Google Calendar instead.', { after: true }],
+  // music (these two are on the add form; the tab itself draws its own hints)
+  ['ma_artists', 'Spell names the way the artist does. Add everyone on the bill, one per line.', { step: 'music' }],
+  ['ma_sc', 'With their profile link we can read their songs in the next nightly update.'],
   // money
   ['mfClear', 'These filters drive everything on this page, the export included. Filter by gig and costs not tied to a gig are left out.', { after: true, step: 'review' }],
   ['mcTitle', 'Each gig counts in the month it happened, whenever it was paid. Costs not tied to a gig use their own date.', { after: true }],
@@ -99,6 +102,8 @@ export const STEPS = [
     how: ['Pick the payment type: flat fee, % of bar, hourly and so on.', 'Enter your fee. Sharing a set? Enter the total and the number of DJs instead.', 'Add the deposit and its due date, if there is one.', 'If a different company pays, set them as the customer.', 'Set the status to Confirmed.'], note: 'Playing for free? Pick “Free gig” so it isn’t counted as missing pay.', go: ['bookings', 'Open Bookings'] },
   { id: 'ready', phase: 'book', icon: '📅', name: 'Get it on your calendar', sum: 'And on your page',
     how: ['Add your set times and show times to the booking.', 'In Calendar, press Add to Google Calendar. You only do that once.', 'You can also show your personal calendars next to your gigs.', 'Tick “Show on my public profile” if fans should see the gig.'], go: ['calendar', 'Open Calendar'] },
+  { id: 'music', phase: 'play', icon: '🎵', name: 'Find music for your set', sum: 'Who’s in town, and their songs',
+    how: ['Open Music and choose the dates. It lists artists playing New York then.', 'Open an artist to hear their songs. Press ＋ Add, or Pass if it’s not for you.', 'Songs you’ve used or passed on before are marked, so you don’t repeat yourself.', 'Press ☆ to follow an artist and tick “Following” to see only them.', 'In My sets, put the songs in order and export the list.'], note: 'The listings are public and never complete. If something’s missing, add it or report it.', go: ['music', 'Open Music'] },
   { id: 'after', phase: 'play', icon: '🎧', name: 'Wrap up the gig', sum: 'The day after',
     how: ['Set the status to Played. Home reminds you if you forget.', 'Check the hours you played.', 'Add your costs and snap the receipts.', 'Tag who was there and save the photo and video links.'], go: ['bookings', 'Open Bookings'] },
   { id: 'invoice', phase: 'paid', icon: '🧾', name: 'Send the invoice', sum: 'We email it for you',

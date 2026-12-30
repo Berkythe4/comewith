@@ -3898,3 +3898,13 @@ The DICE pull was fixed on 12-29 and still artists were missing. Each cause was 
 - **`sc_artist_cache.ok = false` means the profile does not exist.** A rate limit is `unread`, never cached.
 - **A show without its detail page has an UNKNOWN lineup.** Never write `[]` over a saved one.
 - **Search folds accents** (`searchFold`, dashboard + dj.html), and "today" is New York's date.
+
+## 186. A nightly job is a row that remembers where it got to (323-324, 2026-12-30)
+
+- **The edge runtime stops a call at about 150 s; a full refresh takes longer.** `radio_refresh_runs` holds the step and what is left; cron calls every 5 minutes from 5 to 7 AM New York and each call does one slice.
+- **`radio-nightly` answers at once and works in the background.** `pull-dice` makes its own calls through pg_net, so a pg_net caller that waited for it would block the calls it is waiting for (214).
+- **The alarm must not depend on the thing it watches.** The 7 AM pass in `radio_refresh_kick()` closes a stuck run and rings the owner from SQL, even if the function never started.
+- **A worker that dies cannot count its own attempt.** The claim counts it, so one crashing step gives up after 3 tries instead of eating the night.
+- **"Updated" is the oldest source, not the newest**, and a source with no rows at all is named. One stuck feed must not hide behind two fresh ones.
+- **Private means no policy for us either.** `dj_sets`, `dj_set_tracks`, `dj_watch` have an owner policy only; `e2e_dj_music.mjs` asks as the site owner and expects nothing. Whoever holds the service key can still reach the rows, so the page says that instead of claiming we can't.
+- **Two live e2e runs at once disturb each other** (shared bells, realtime). Three false failures in `e2e_dj_bookings` came from that. Run live suites one after the other.

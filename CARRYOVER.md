@@ -1,3 +1,15 @@
+# Carryover - 2026-12-30 (5) Nightly radio refresh + the Music tab for DJs (DESKTOP)
+
+On `master`, deployed. Migrations **323, 324** (next free **325**; 316 is still parked). New function `radio-nightly`. LEARNINGS **§186**.
+- **Nightly refresh** 5-7 AM New York: RA, Ticketmaster, DICE (12 weeks in two halves), SoundCloud links, songs. A gap or failure rings Keith's bell; Come With Radio shows when each source last updated.
+- **Music tab in the DJ tool** (free to the collective's DJs): search, songs, private sets / passes / follows, history, export, public-data notice, "Report something missing" -> Notes, "Add a show or artist".
+- **What DJs add** waits on Come With Radio ("Added by DJs, to approve"). Tests: `test_dj_music.mjs`, `e2e_dj_music.mjs`, `radio-nightly/steps.test.ts`.
+- **Check the morning of 2026-12-31:** the first run cron starts by itself. `select * from radio_refresh_runs order by run_date desc`.
+- Not tested signed in as Keith: the approve / decline buttons on the dashboard (the function behind them is tested).
+- Open: RA and DICE are unofficial sources and could block us. Free use by our own DJs lowers the risk, it does not remove it; read their terms before charging or opening it wider.
+
+---
+
 # Carryover - 2026-12-30 (4) Radio data audit (DESKTOP)
 
 Live, no migration. Functions: pull-ra-market v39, pull-ticketmaster v31, pull-dice v35, sc-enrich v31, sc-match v25, dj-station v35. LEARNINGS **§185**.

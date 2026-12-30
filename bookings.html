@@ -143,6 +143,12 @@
   .map{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 12px}
   .file{display:inline-flex;gap:6px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:4px 9px;font-size:.8rem;margin:3px 4px 3px 0}
   /* contact picker */
+  .munote{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:var(--dim)} .munote>span{flex:1 1 320px} .munote b{color:var(--cream)} .munote b.muwarn,.muwarn{color:var(--amber)}
+  #muSeg{max-width:100%;overflow-x:auto;scrollbar-width:none} #muSeg button{white-space:nowrap;flex:0 0 auto} @media(max-width:520px){#muSeg button{padding:7px 9px;font-size:.8rem}}
+  .murow{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:10px 6px;border-bottom:1px solid var(--line)} .murow:last-child,.musong:last-child{border-bottom:0} .mumain{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+  .murow .t{font-weight:700;line-height:1.3} .murow .s{font-size:.8rem;color:var(--dim)} .murow .s a{color:inherit;text-decoration:underline;text-underline-offset:2px} .muacts{display:flex;gap:8px;align-items:center} .muacts .btn.on{color:var(--amber);border-color:var(--amber)}
+  .musongs{flex:1 0 100%;background:var(--bg2);border-radius:10px;padding:4px 10px} .musong{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem} .list>.musong{padding:7px 6px}
+  .muplay{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg2);border-top:1px solid var(--line);padding:8px 14px;display:flex;gap:10px;align-items:center} .muplay iframe{flex:1;height:120px;border:0;border-radius:8px;min-width:0}
   .nt{border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-bottom:9px;background:var(--panel)} .nt.unread{border-color:var(--lime)} .nt.done .nx{color:var(--dim)}
   .nt .nx{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;margin:7px 0} .nt .rp{border-left:2px solid var(--line);padding:4px 0 4px 11px;margin:7px 0;white-space:pre-wrap;overflow-wrap:anywhere} .nt .rp.team{border-left-color:var(--lime)}
   .mrow{display:grid;grid-template-columns:minmax(0,1.1fr) 150px minmax(0,1.2fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .mrow>div{min-width:0;overflow-wrap:anywhere}
@@ -240,6 +246,7 @@
       <button class="tab on" data-tab="home">Home</button>
       <button class="tab" data-tab="bookings">Bookings<span class="dot hidden" id="dotInq"></span></button>
       <button class="tab" data-tab="calendar">Calendar</button>
+      <button class="tab" data-tab="music">Music</button>
       <button class="tab" data-tab="money">Money &amp; invoices</button>
       <button class="tab" data-tab="contacts">Contacts</button>
       <button class="tab" data-tab="import">Import</button>
@@ -372,6 +379,8 @@
       </div>
     </section>
 
+    <section id="t-music" class="hidden"></section>
+
     <section id="t-notes" class="hidden">
       <div class="toolbar"><div class="seg" id="nSeg"><button data-nf="open">Open</button><button data-nf="done">Done</button><button data-nf="all">All</button></div>
         <input id="nSearch" placeholder="Search your notes…" style="max-width:260px"><select id="nType" style="width:auto"><option value="">Any type</option><option value="bug">Bug</option><option value="enhancement">Enhancement</option><option value="idea">Idea</option></select>
@@ -470,7 +479,7 @@
         <div class="g2"><label class="f">New password<input id="aPw" type="password" autocomplete="new-password"></label><label class="f">Type it again<input id="aPw2" type="password" autocomplete="new-password"></label></div>
         <div class="row"><button class="btn" id="aPwSave">Change password</button><span style="flex:1"></span><button class="btn ghost sm" data-signout>Sign out</button></div>
         <div id="aMsg"></div>
-        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts and files are yours. They don't show up in Come With's own tools, except a bill you file with Come With, payments Come With makes to you, and the names of stages you add to a venue from the shared venue list (Come With sees who added each one, and approves it before other artists do). If you report a problem, the person who runs this tool may look at the data behind it to fix it. </p><div class="row" style="margin-top:10px"><button class="btn sm" id="allExp">⬇ Download everything</button><span class="small muted">Every gig, payment, invoice, cost, contact, note and change.</span></div></div>
+        <div class="sec"><h2>Your data</h2><p class="small muted">Your bookings, money, contacts, files and music (sets, songs you picked or passed on, artists you follow) are yours. They don't show up in Come With's own tools, except a bill you file with Come With, payments Come With makes to you, and the names of stages you add to a venue from the shared venue list (Come With sees who added each one, and approves it before other artists do), and any show or artist you add in Music, which works the same way. The data is stored on Come With's system, so the person who runs this tool could reach it, but will only do that when there's no other way to fix a problem.</p><div class="row" style="margin-top:10px"><button class="btn sm" id="allExp">⬇ Download everything</button><span class="small muted">Every gig, payment, invoice, cost, contact, set, note and change.</span></div></div>
       </div>
     </section>
     <div style="height:70px"></div>
@@ -681,6 +690,21 @@
 <!-- profile modal -->
 
 
+<!-- Music: the player, and adding a show or artist -->
+<div class="muplay hidden" id="muPlay"><iframe id="muFrame" title="SoundCloud player" allow="autoplay"></iframe><button class="btn sm" id="muStop" aria-label="Close player">✕</button></div>
+<div id="maModal" class="modal hidden"><div class="card" style="max-width:560px">
+  <div class="mh"><h2>Add a show or artist</h2><button class="btn ghost sm" data-close="maModal" style="margin-left:auto" aria-label="Close">✕</button></div>
+  <p class="small muted" style="margin:-4px 0 12px">You see it right away. Come With checks it, then every DJ sees it. We see what you type here and that it came from you. Nothing else in your Music tab reaches us.</p>
+  <label class="f">What are you adding?<select id="ma_kind"><option value="show">A show</option><option value="artist">An artist</option></select></label>
+  <label class="f">Artists, one per line<textarea id="ma_artists" rows="2" maxlength="2000" style="min-height:0"></textarea></label>
+  <div id="maShow"><div class="g2"><label class="f">Date<input type="date" id="ma_date"></label><label class="f">Venue<input id="ma_venue" maxlength="160"></label></div>
+    <label class="f">Event name (optional)<input id="ma_title" maxlength="200"></label>
+    <label class="f">Ticket link (optional)<input id="ma_url" maxlength="500" placeholder="https://"></label></div>
+  <label class="f">Their SoundCloud (optional, one artist only)<input id="ma_sc" maxlength="200" placeholder="https://soundcloud.com/their-name"></label>
+  <label class="f">Anything we should know? (optional)<input id="ma_note" maxlength="1000"></label>
+  <div class="row"><button class="btn pri" id="maGo">Add it</button></div><div id="maMsg" class="err" role="status"></div>
+</div></div>
+
 <div id="nModal" class="modal top hidden"><div class="card" style="max-width:560px">
   <div class="mh"><h2 id="nTitle">Log a note</h2><button class="btn ghost sm" data-close="nModal" style="margin-left:auto">✕</button></div>
   <div class="g2"><label class="f">Type<select id="n_type"><option value="idea">Idea</option><option value="enhancement">Enhancement</option><option value="bug">Bug</option></select></label>
@@ -746,6 +770,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import * as D from './assets/dj-bookings.js';
 import * as H from './assets/dj-help.js';
 import * as X from './assets/dj-share.js';
+import { mountMusic } from './assets/dj-music.js';
 
 const SUPABASE_URL = 'https://yaytdosxfhcqatmhctzk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_IkigzWOTU3ZSMK9DxqwwJw_AaQkShCi';
@@ -967,7 +992,7 @@ function helpGo(to) {
 
 // ------------------------------------------------------------------ nav
 function go(tab) {
-  S.tab = tab;
+  S.tab = tab; S.muTab = false;   // the Music tab loads when it is opened, not on every live update of a booking
   document.querySelectorAll('#tabs .tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
   document.querySelectorAll('section[id^="t-"]').forEach((s) => s.classList.toggle('hidden', s.id !== 't-' + tab));
   render(); window.scrollTo({ top: 0 });
@@ -988,7 +1013,7 @@ document.querySelectorAll('.modal').forEach((m) => m.addEventListener('mousedown
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const open = [...document.querySelectorAll('.modal:not(.hidden)')]; if (open.length) open[open.length - 1].classList.add('hidden'); } });
 function render() {
   const billed = D.billedByBooking(S.invoices); for (const b of S.bookings) b.billed = billed[b.id] || null;
-  ({ home: renderHome, bookings: renderList, calendar: renderCal, money: renderMoney, contacts: renderContacts, settings: renderSettings, notes: renderNotes })[S.tab]?.();
+  ({ home: renderHome, bookings: renderList, calendar: renderCal, money: renderMoney, contacts: renderContacts, settings: renderSettings, notes: renderNotes, music: () => { if (S.muTab !== true) { S.muTab = true; MU.start(); } } })[S.tab]?.();
 }
 const title = (b) => b.event_name || b.venue_name || b.promoter_name || b.promoter_company || 'Untitled';
 const where = (b) => [b.event_name && b.venue_name ? b.venue_name : '', b.city].filter(Boolean).join(' · ');
@@ -1577,6 +1602,10 @@ const XCOLS = {
     cols: [['gig', 'Gig', 1, (p) => title(contactGig(p))], ['date', 'Gig date', 1, (p) => contactGig(p).event_date], ['name', 'Name', 1, (p) => contactName(p.contact_id)], ['role', 'Role', 1, (p) => roleLabel(p.role)], ['email', 'Email', 1, (p) => contactOf(p.contact_id)?.email], ['phone', 'Phone', 1, (p) => contactOf(p.contact_id)?.phone], ['instagram', 'Instagram', 1, (p) => contactOf(p.contact_id)?.instagram]] },
   links: { label: 'Social links',
     cols: [['gig', 'Gig', 1, (l) => title(contactGig(l))], ['date', 'Gig date', 1, (l) => contactGig(l).event_date], ['kind', 'What', 1, (l) => kindOf(l.kind)[1]], ['label', 'Label', 1, (l) => l.label], ['url', 'Link', 1, (l) => l.url], ['handle', 'Handle', 1, (l) => l.handle]] },
+  songs: { label: 'Songs in your sets',
+    cols: [['set', 'Set', 1, (t) => MU.setName(t.set_id)], ['title', 'Song', 1, (t) => t.title], ['artist', 'Artist', 1, (t) => t.artist_name], ['link', 'SoundCloud', 1, (t) => t.permalink_url], ['length', 'Seconds', 0, (t) => t.duration_ms ? Math.round(t.duration_ms / 1000) : ''],
+      ['show_date', 'Next show', 1, (t) => t.show_date], ['show_venue', 'Show venue', 1, (t) => t.show_venue], ['tickets', 'Show link', 0, (t) => t.show_url], ['passed', 'Passed', 0, (t) => t.passed ? 'yes' : ''], ['note', 'Note', 0, (t) => t.note], ['added', 'Added at', 0, (t) => ts(t.created_at)]] },
+  follows: { label: 'Artists you follow', cols: [['name', 'Artist', 1, (w) => w.name], ['since', 'Since', 1, (w) => ts(w.created_at)]] },
   notes: { label: 'Notes',
     cols: [['at', 'Sent', 1, (n) => ts(n.created_at)], ['type', 'Type', 1, (n) => n.type], ['page', 'Page', 1, (n) => n.page], ['note', 'Note', 1, (n) => n.note], ['status', 'Status', 1, (n) => n.status === 'done' ? 'done' : n.first_response_at ? 'answered' : 'open'],
       ['replies', 'Replies', 1, (n) => n.replies.map((r) => `${r.by_team ? r.who : 'You'} (${ts(r.at)}): ${r.body}`).join('\n')]] },
@@ -1606,8 +1635,9 @@ const X_SRC = {
   contact: (c) => { const g = gigParts(bookingsOf(c.id)); g.invoices = S.invoices.filter((i) => i.contact_id === c.id || g.invoices.includes(i)); delete g.people; delete g.links;
     return { title: 'Export this contact', file: 'contact-' + slug(c.display_name), what: `<b>${esc(c.display_name)}</b>, and your bookings and money with them.`, rows: { contacts: [c], ...g } }; },
   notes: () => ({ title: 'Export your notes', file: 'notes', what: `The <b>${plural(S.nShown.length, 'note')}</b> on screen, with every reply.`, rows: { notes: S.nShown } }),
+  set: ({ set, tracks }) => ({ title: 'Export this set', file: 'set-' + slug(set.name), what: `<b>${esc(set.name)}</b>, in your order.`, rows: { songs: tracks } }),
   all: () => ({ title: 'Download everything', file: 'everything', what: 'All of it, from the first booking on, whatever your filters say. Files you uploaded (receipts, contracts) stay on their bookings.',
-    rows: { ...gigParts(S.bookings), invoices: S.invoices, costs: S.costs, contacts: S.contacts, notes: S.notes, activity: () => loadActivityForExport({}) } }),
+    rows: { ...gigParts(S.bookings), invoices: S.invoices, costs: S.costs, contacts: S.contacts, notes: S.notes, songs: () => MU.everything(), follows: () => all('dj_watch', '*'), activity: () => loadActivityForExport({}) } }),
 };
 const slug = (s) => String(s || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'export';
 const xPrefs = () => { try { return JSON.parse(localStorage.getItem('dj-export') || '{}'); } catch { return {}; } };
@@ -3193,7 +3223,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) newe
 // The dashboard's Notes, from the artist's side: same types, same table. A note can be edited or deleted until the
 // team answers it; after that it is a conversation. Everything goes through dj_note_* - this page never touches the table.
 S.notes = []; S.nf = 'open';
-const N_PAGES = ['Home', 'Bookings', 'Calendar', 'Money & invoices', 'Contacts', 'Import', 'Settings', 'Public profile', 'General'];
+const N_PAGES = ['Home', 'Bookings', 'Calendar', 'Music', 'Money & invoices', 'Contacts', 'Import', 'Settings', 'Public profile', 'General'];
 $('n_page').innerHTML = N_PAGES.map((p) => `<option>${esc(p)}</option>`).join('');
 async function loadNotes() {
   const { data, error } = await sb.rpc('dj_my_notes');
@@ -3222,10 +3252,10 @@ function renderNotes() {
   if (fresh.length) { $('dotNotes').classList.add('hidden'); Promise.all(fresh.map((n) => sb.rpc('dj_notes_seen', { p_id: n.id }))); }
 }
 let nEdit = null;
-function openNote(n) {
+function openNote(n, start) {
   nEdit = n || null; msg('nMsg', ''); $('nTitle').textContent = n ? 'Edit note' : 'Log a note';
   const here = document.querySelector('#tabs .tab.on')?.firstChild?.textContent.trim();
-  $('n_type').value = n?.type || 'idea'; $('n_page').value = n ? n.page : N_PAGES.includes(here) ? here : 'General'; $('n_note').value = n?.note || '';
+  $('n_type').value = n?.type || (start != null ? 'bug' : 'idea'); $('n_page').value = n ? n.page : N_PAGES.includes(here) ? here : 'General'; $('n_note').value = n?.note || start || '';
   $('nModal').classList.remove('hidden'); setTimeout(() => $('n_note').focus(), 50);
 }
 $('logNote').onclick = $('nNew').onclick = () => openNote();
@@ -3253,6 +3283,11 @@ $('nSearch').addEventListener('input', renderNotes); $('nType').onchange = rende
 // The team's replies: checked every minute while the tab is on screen, and when it comes back.
 setInterval(() => { if (S.me && !document.hidden) loadNotes(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (S.me && !document.hidden) loadNotes(); });
+
+// ------------------------------------------------------------------ music (324): assets/dj-music.js
+const MU = mountMusic({ sb, all, esc, fmtD, fmtShort, todayISO, addDaysISO, plural, toast,
+  report: (text) => { openNote(null, text); $('n_note').placeholder = 'Which artist or show is missing or wrong? A link helps.'; },
+  exportSet: (set, tracks) => openExport('set', { set, tracks }) });
 
 boot();
 </script>
