@@ -2179,3 +2179,6 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 **Done - 320: comewith.org/dance-infusion, short report links, public report data narrowed to a whitelist, DI #3 report and email drafted (not published, not sent).** LEARNINGS §183.
 
 **Done - 321: public site refresh - /danceinfusion (hyphen forwards), one shared menu, new logo, hero with photo, link previews, DI #1 date and gallery.** LEARNINGS §184.
+
+**Done - 322: DI #1 sets repointed; follow links (IG, YouTube, SoundCloud) site-wide; Recent rooms and Watch list only nights with content.**
+**Backlog:** send the DI #3 report (needs photos and Keith's ruling on the 50% section); robots.txt and a sitemap; a photo for 32LVS.

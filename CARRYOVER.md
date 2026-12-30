@@ -10,6 +10,8 @@ Live, no migration. Functions: pull-ra-market v39, pull-ticketmaster v31, pull-d
 # Carryover - 2026-12-30 (3) Public site refresh, /danceinfusion (keith-comewith machine)
 
 On `master`, deployed. Migration **322** (316 is still only on the parked branch, next free number is **323**). LEARNINGS ends at **§184**.
+**Closed 2026-12-30.** Five financial views anon 401; anon and signed-in sweeps clean; post_apply no FAIL. Story: `reviews/session_2026-12-30.md`.
+Keith (2026-12-30): the impact report can wait. Public total $6,105 already includes the $1,965.
 
 ## This session shipped
 - **comewith.org/danceinfusion** (old hyphen address forwards); "Milestone: $10,000".
