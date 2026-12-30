@@ -1,3 +1,12 @@
+# Carryover - 2026-12-30 (4) Radio data audit (DESKTOP)
+
+Live, no migration. Functions: pull-ra-market v39, pull-ticketmaster v31, pull-dice v35, sc-enrich v31, sc-match v25, dj-station v35. LEARNINGS **§185**.
+- Checked live: RA 802 of 802 shows, DICE 508 of 508 (6 weeks), Ticketmaster OK, every linked artist to Feb 10 scanned except 3 bad profiles.
+- Not tested signed in: Refresh music & data, add song, Show info in the browser. Keith to click through.
+- Open, before customers use it: no scheduled refresh; DICE and RA are unofficial sources; one shared watchlist and station set (not per customer); about 40% of RA and 60%+ of DICE shows list no lineup.
+
+---
+
 # Carryover - 2026-12-30 (3) Public site refresh, /danceinfusion (keith-comewith machine)
 
 On `master`, deployed. Migration **321** (316 is still only on the parked branch, next free number is **322**). LEARNINGS ends at **§184**.

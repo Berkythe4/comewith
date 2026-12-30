@@ -3888,3 +3888,13 @@ The migration deletes on that match and stops if the count is not 251. `file_has
 **Cutting a function out with "up to the next comment" takes its neighbours too.** It removed two helpers from artist.html; `node --check` passed, and only opening the page caught it.
 
 **Pages that fill themselves in with JavaScript have no link preview.** An edge function that answers robots only fixes that without slowing anyone else's page down.
+
+## 185. A data tool loses things quietly in the steps after the download (2026-12-30)
+
+The DICE pull was fixed on 12-29 and still artists were missing. Each cause was a later step that failed without saying so:
+- **An artist row holds ONE date.** Loading `ra_artists` by `next_event_date >= today` drops anyone whose first show has passed. `raLoadArtists()` loads whoever is on an upcoming lineup. Every dashboard reader goes through it.
+- **RA's SoundCloud link is what the artist pasted.** Share codes (`soundcloud.com/xrlcKkJvlMas4yBtV3`) must be followed on `on.soundcloud.com`, and only a link to a PROFILE counts. Dead links are cleared on a confirmed 404 only (`pull-ra-market/sclink.ts`), because `sc-match` fills blanks and never replaces a link.
+- **`functions.invoke()` returns errors, it does not throw.** `catch` never saw a failed batch, so it ended in "Scan complete". Batched calls go through `raBatches()`, which retries and returns what was lost.
+- **`sc_artist_cache.ok = false` means the profile does not exist.** A rate limit is `unread`, never cached.
+- **A show without its detail page has an UNKNOWN lineup.** Never write `[]` over a saved one.
+- **Search folds accents** (`searchFold`, dashboard + dj.html), and "today" is New York's date.
