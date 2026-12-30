@@ -2182,3 +2182,10 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 
 **Done - 322: DI #1 sets repointed; follow links (IG, YouTube, SoundCloud) site-wide; Recent rooms and Watch list only nights with content.**
 **Backlog:** send the DI #3 report (needs photos and Keith's ruling on the 50% section); robots.txt and a sitemap; a photo for 32LVS.
+
+### 2026-12-30 (3) (desktop, radio search tool for DJs)
+**Done - radio data audit: later shows, share links, silent scan failures, accent search.** LEARNINGS §185.
+
+**Done - 323-324: nightly radio refresh with alerts; Music tab in the DJ tool (private sets, passes, follows), public-data notice, report missing, add a show or artist with approval.** LEARNINGS §186.
+**Next (week of 2027-01-04):** finish the first draft for Kristen.
+**Backlog:** read RA's and DICE's terms before charging or opening it wider; look for a new SoundCloud link when a saved one is dead; Resend SMTP before inviting more DJs; the flash drive / Rekordbox catalog tool.

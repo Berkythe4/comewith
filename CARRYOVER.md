@@ -1,6 +1,17 @@
 # Carryover - 2026-12-30 (5) Nightly radio refresh + the Music tab for DJs (DESKTOP)
 
-On `master`, deployed. Migrations **323, 324** (next free **325**; 316 is still parked). New function `radio-nightly`. LEARNINGS **§186**.
+On `master`, deployed. Migrations **323, 324** (next free **325**; 316 is still parked). New function `radio-nightly` (v2). LEARNINGS ends at **§186**.
+**Closed 2026-12-30.** Five financial views anon 401; anon and signed-in sweeps clean; post_apply no FAIL. Story: `reviews/session_2026-12-30.md`.
+
+## Next: finish the first draft for Kristen, the week of 2027-01-04 (Keith, 2026-12-30)
+The Music tab is ALREADY live for every DJ login, Kristen's included. "Publish" means Keith is happy with it and tells Kristen; nothing has been sent to them. What is left is Keith's to define; start with:
+1. The nightly run: read `radio_refresh_runs` for every morning since 12-31.
+2. Keith clicks through the Music tab as a DJ, on a phone too, and lists what to change.
+3. Keith tries Approve / Decline on a test show, and the Refresh, add song and Show info buttons.
+4. 16 saved SoundCloud links gave no usable profile in the first run (retried nightly, no new link is searched for).
+
+## This session shipped
+- First full refresh (started by hand) ended `ok`: RA 802, Ticketmaster 41, DICE 626, 190 of 190 artists read, no problems.
 - **Nightly refresh** 5-7 AM New York: RA, Ticketmaster, DICE (12 weeks in two halves), SoundCloud links, songs. A gap or failure rings Keith's bell; Come With Radio shows when each source last updated.
 - **Music tab in the DJ tool** (free to the collective's DJs): search, songs, private sets / passes / follows, history, export, public-data notice, "Report something missing" -> Notes, "Add a show or artist".
 - **What DJs add** waits on Come With Radio ("Added by DJs, to approve"). Tests: `test_dj_music.mjs`, `e2e_dj_music.mjs`, `radio-nightly/steps.test.ts`.
