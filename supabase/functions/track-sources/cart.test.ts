@@ -69,6 +69,12 @@ test("wrong songs are refused", () => {
   assert.equal(hit("Gangsta's Paradise (Cat Dealers & Simonetti Bootleg)[FREE DOWNLOAD]", "Cat Dealers", { name: "Gangsta's Paradise", mix_name: "Original Mix", artists: n("Cat Dealers") }), 0);
   assert.ok(hit("Kx5 - Escape (Spencer Brown Mix)", "Spencer Brown", { name: "Escape", mix_name: "Original Mix", artists: n("Kx5") }) < 0.85);
 });
+test("Ep12, first live run: two wrong songs refused, one missed song shown unticked", () => {
+  assert.equal(hit("Cat Dealers - Your Body", "Cat Dealers", { name: "CONTROL YOUR BODY", mix_name: "Extended", artists: n("Cat Dealers") }), 0);
+  assert.equal(hit("Shake n Bounce (feat. BASSBEAR!!)", "DJ Swisha", { name: "Pop n Shake", mix_name: "Original Mix", artists: n("Kanyon", "DJ Swisha") }), 0);
+  const s = hit("Harry Romero & Louie Vega 'El Ritmo - The Rhythm' [dj - Master]", "Louie Vega", { name: "El Ritmo", mix_name: "Extended Mix", artists: n("Louie Vega", "Harry Romero", "Vega & Romero") });
+  assert.ok(s >= 0.62 && s < 0.85, String(s));
+});
 test("the DJ version wins; an unasked radio edit or instrumental is flagged", () => {
   const c = (id: number, mix_name: string) => ({ id, name: "Old Friend", mix_name, artists: n("Elderbrook") });
   assert.equal(pickBeatport("Old Friend", "Elderbrook", [c(1, "Radio Edit"), c(2, "Original Mix"), c(3, "Extended Mix")]).best.id, 3);

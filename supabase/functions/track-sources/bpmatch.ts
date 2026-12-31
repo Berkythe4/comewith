@@ -44,8 +44,14 @@ export function beatportScore(title: string, artist: string, c: any): number {
 
   const want = core(title), have = core(cTitle);
   // Compared on the SONG only. With "(X Remix)" left in, any two remixes by X look alike.
-  const tScore = Math.max(sim(want, have), sim(withoutNames(want, all), have));
-  if (tScore < 0.55) return 0;
+  let tScore = Math.max(sim(want, have), sim(withoutNames(want, all), have));
+  // "El Ritmo - The Rhythm" is sold as "El Ritmo": one whole part of the title is the
+  // release. Worth showing, never sure enough to tick by itself.
+  const parts = String(title).replace(REMIX_GROUP, " ").split(/\s+[-\u2013\u2014]\s+|['"\u2018\u2019\u201c\u201d]/).map((x) => withoutNames(core(x), all));
+  if (have.length >= 5 && parts.includes(have)) tScore = Math.max(tScore, 0.75);
+  // Two of three words is a different song: "Your Body" / "Control Your Body",
+  // "Shake n Bounce" / "Pop n Shake" (Ep12, 2026-12-31).
+  if (tScore < 0.68) return 0;
 
   const inTitle = by.some((n) => { const re = nameRe(n); return !!re && re.test(norm(quiet(title))); });
   const aScore = inTitle ? 1 : Math.max(0, sim(artist, by.join(" ")), ...all.map((n) => sim(artist, n)));

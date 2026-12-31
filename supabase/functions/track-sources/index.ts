@@ -473,7 +473,10 @@ Deno.serve(async (req) => {
       }
       // Only ever FILL IN missing BPM/key — never overwrite what Rekordbox gave
       // you, since your own analysis of the file you own beats a store's metadata.
-      if (applyBpmKey && beatport) {
+      // `sure` = the same test as the cart's tick. A maybe is shown as a link only: its
+      // BPM, key, label and genre could belong to a different song.
+      const sure = !!beatport && beatport.score >= 0.85;
+      if (applyBpmKey && beatport && sure) {
         if (!t.bpm && beatport.bpm) { patch.bpm = beatport.bpm; bump("bpm"); }
         if (!t.song_key && beatport.song_key) { patch.song_key = beatport.song_key; bump("song_key"); }
         if (!t.camelot && beatport.camelot) { patch.camelot = beatport.camelot; bump("camelot"); }
@@ -481,7 +484,7 @@ Deno.serve(async (req) => {
       }
       // Release date + label: pure store metadata (not Rekordbox-owned), so just
       // FILL IN when we don't already have it — never overwrite.
-      if (beatport) {
+      if (beatport && sure) {
         if (!t.release_date && beatport.release_date) { patch.release_date = beatport.release_date; bump("release_date"); }
         if (!t.label && beatport.label) { patch.label = beatport.label; bump("label"); }
       }
@@ -493,7 +496,7 @@ Deno.serve(async (req) => {
       // Beatport's is a curated taxonomy, and it is what both the track cards
       // and the site's tracklist read. Guarded on a non-empty result so a
       // Beatport miss can never wipe a genre we already had.
-      if (beatport?.genres?.length) {
+      if (sure && beatport?.genres?.length) {
         const now = Array.isArray(t.genres) ? t.genres : [];
         const next = beatport.genres as string[];
         if (now.length !== next.length || now.some((g, i) => g !== next[i])) {
