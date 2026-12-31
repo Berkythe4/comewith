@@ -20311,7 +20311,7 @@ function renderMkTopArtists() {
 // the pop-out modal (Connect / Export) work too — the modal is not inside the panel.
 document.addEventListener('click', async (e) => {
   const t = e.target;
-  if (!t.closest('[data-ra-refresh],[data-ra-matchsc],[data-ra-refreshall],[data-ra-scan],[data-ra-rescan],[data-ra-scancancel],[data-ra-weeks],[data-ra-prodtoggle],[data-ra-noscoggle],[data-ra-nyctoggle],[data-ra-watchonly],[data-ra-addentity],[data-ra-addshow],[data-ra-addshow-for],[data-ra-watchtoggle],[data-ra-pullbit],[data-ra-watchadd],[data-ra-rename],[data-ra-play],[data-ra-songs],[data-ra-songsort],[data-ra-trackplay],[data-ra-addtrack],[data-ra-removetrack],[data-ra-plmove],[data-ra-playstation],[data-ra-copytracks],[data-ra-clearpl],[data-ra-export],[data-ra-exportmine],[data-ra-connect],[data-ra-publish],[data-ra-copytracklist],[data-ra-preview],[data-ra-sync],[data-ra-follow],[data-ra-unfollow],[data-ra-repost],[data-ra-unrepost],[data-ra-closeplayer],[data-ra-finalize],[data-ra-mixupload],[data-ra-mixlink],[data-ra-mixfind],[data-ra-genweek],[data-ra-mode],[data-ra-ccplan],[data-ra-ccedition],[data-ra-ccopen],[data-ra-ccdetails],[data-ra-ccschedule],[data-ra-ccmixfind],[data-ra-detmixfind],[data-ra-ccgenweek],[data-ra-cctaskadd],[data-ra-cctaskedit],[data-ra-ccnoteadd],[data-ra-ccclip],[data-ra-ccnotify],[data-ra-history],[data-ra-histfilter],[data-ra-hideplayed],[data-ra-unpub],[data-ra-repub],[data-ra-refreshshows],[data-ra-stationtoggle],[data-ra-clearsearch],[data-ra-clearfilters],[data-ra-rekordbox],[data-ra-addmanual],[data-ra-fsplaylist],[data-ra-edittrack],[data-ra-sources],[data-ra-bptoken],[data-ra-bpnet],[data-ra-bpcat],[data-ra-bpcattoken],[data-ra-bpplay],[data-ra-bpadd],[data-ra-energy],[data-ra-note],[data-ra-bpskip],[data-ra-copybuy],[data-ra-epdetails],[data-ra-showpick],[data-ra-schedule],[data-ra-unschedule]')) return;
+  if (!t.closest('[data-ra-refresh],[data-ra-matchsc],[data-ra-refreshall],[data-ra-scan],[data-ra-rescan],[data-ra-scancancel],[data-ra-weeks],[data-ra-prodtoggle],[data-ra-noscoggle],[data-ra-nyctoggle],[data-ra-watchonly],[data-ra-addentity],[data-ra-addshow],[data-ra-addshow-for],[data-ra-watchtoggle],[data-ra-pullbit],[data-ra-watchadd],[data-ra-rename],[data-ra-play],[data-ra-songs],[data-ra-songsort],[data-ra-trackplay],[data-ra-addtrack],[data-ra-removetrack],[data-ra-plmove],[data-ra-playstation],[data-ra-copytracks],[data-ra-clearpl],[data-ra-export],[data-ra-exportmine],[data-ra-connect],[data-ra-publish],[data-ra-copytracklist],[data-ra-preview],[data-ra-sync],[data-ra-follow],[data-ra-unfollow],[data-ra-repost],[data-ra-unrepost],[data-ra-closeplayer],[data-ra-finalize],[data-ra-mixupload],[data-ra-mixlink],[data-ra-mixfind],[data-ra-genweek],[data-ra-mode],[data-ra-ccplan],[data-ra-ccedition],[data-ra-ccopen],[data-ra-ccdetails],[data-ra-ccschedule],[data-ra-ccmixfind],[data-ra-detmixfind],[data-ra-ccgenweek],[data-ra-cctaskadd],[data-ra-cctaskedit],[data-ra-ccnoteadd],[data-ra-ccclip],[data-ra-ccnotify],[data-ra-history],[data-ra-histfilter],[data-ra-hideplayed],[data-ra-unpub],[data-ra-repub],[data-ra-refreshshows],[data-ra-stationtoggle],[data-ra-clearsearch],[data-ra-clearfilters],[data-ra-rekordbox],[data-ra-addmanual],[data-ra-fsplaylist],[data-ra-edittrack],[data-ra-sources],[data-ra-bptoken],[data-ra-bpnet],[data-ra-bpcat],[data-ra-bpcattoken],[data-ra-bpplay],[data-ra-bpadd],[data-ra-energy],[data-ra-note],[data-ra-bpskip],[data-ra-copybuy],[data-ra-bpcart],[data-ra-cartpick],[data-ra-epdetails],[data-ra-showpick],[data-ra-schedule],[data-ra-unschedule]')) return;
   if (t.closest('[data-ra-stationtoggle]')) { const y = scrollPos(); raState.stationOpen = !raState.stationOpen; renderRaMarket(); scrollToPos(y); return; }
   if (t.closest('[data-ra-clearsearch]')) { raState.search = ''; renderRaMarket(); const el = document.querySelector('#panel-ra-market [data-ra-search]'); if (el) el.focus(); return; }
   if (t.closest('[data-ra-clearfilters]')) { raState.search = ''; raState.genre = ''; raState.venue = ''; raState.sourceFilter = ''; renderRaMarket(); return; }
@@ -20415,6 +20415,8 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (t.closest('[data-ra-copybuy]')) { raCopyBuyList(); return; }
+  if (t.closest('[data-ra-bpcart]')) { raAddToCart(raCartTicks().map(c => c.value)); return; }
+  if (t.closest('[data-ra-cartpick]')) { raCartCount(); return; }
   if (t.closest('[data-ra-epdetails]')) { raOpenEpisodeDetails(); return; }
   if (t.closest('[data-ra-bpskip]')) { raCheckSources(null, true); return; }
   const et = t.closest('[data-ra-edittrack]'); if (et) { raOpenTrackEdit(et.dataset.raEdittrack); return; }
@@ -24007,15 +24009,60 @@ async function raSaveBeatportToken(token, btn) {
     if (!data || data.error) throw new Error((data && data.error) || 'Unknown problem saving the token');
     const mins = data.expires_in_s ? Math.max(1, Math.round(data.expires_in_s / 60)) : null;
     toast(`✓ Beatport connected${mins ? ` — good for ~${mins} more minute${mins === 1 ? '' : 's'}` : ''}`, 'ok');
-    raCheckSources(token, true);
+    const waiting = raState.bpCart;
+    if (waiting && waiting.pl === raState.playlist.id) raAddToCart(waiting.ids); else raCheckSources(token, true);
   } catch (e) {
     if (btn) { btn.disabled = false; btn.textContent = 'Run with this token'; }
     toast('Token problem: ' + (e.message || e), 'err');
   }
 }
+// ---- Fill the Beatport cart --------------------------------------------------
+// Only what is ticked, and nothing is bought here: checkout stays on beatport.com.
+const raCartTicks = () => [...document.querySelectorAll('#kpiModalBody [data-ra-cartpick]:checked')];
+function raCartCount() {
+  const b = document.querySelector('#kpiModalBody [data-ra-bpcart]'); if (!b) return;
+  const on = raCartTicks(), sum = on.reduce((s, c) => s + (Number(c.dataset.price) || 0), 0);
+  b.disabled = !on.length;
+  b.textContent = `🛒 Add ${on.length} to my Beatport cart${sum ? ` · $${sum.toFixed(2)}` : ''}`;
+}
+async function raAddToCart(ids) {
+  const pl = raState.playlist;
+  if (!ids.length) { toast('Tick at least one song', 'err'); return; }
+  const sub = `SHOW ${pl.station_no ?? '—'} · ${pl.name}`;
+  raState.bpCart = null;
+  openKpi('🛒 Beatport cart', sub, `<div class="kpi-hint" style="display:flex;align-items:center;gap:8px;"><span class="spinner"></span> Adding ${ids.length} song${ids.length === 1 ? '' : 's'} to your Beatport cart…</div>`, () => closeKpi(), 'Close');
+  try {
+    const { data, error } = await sb.functions.invoke('track-sources', { body: { playlist_id: pl.id, action: 'cart_add', track_ids: ids } });
+    if (error) throw new Error((await fnErrorDetail(error)) || error.message);
+    const items = (data && data.items) || [];
+    // A token that ran out: keep the ticks, so a fresh one carries on from here.
+    if (data && data.needs_token) raState.bpCart = { pl: pl.id, ids };
+    else if (!data || data.error) throw new Error((data && data.error) || 'Beatport did not answer');
+    const of = (...st) => items.filter(r => st.includes(r.status));
+    const block = (label, rows, color) => rows.length ? `<div style="margin-top:10px;"><strong style="color:${color};">${label} (${rows.length})</strong>
+      ${rows.map(r => `<div class="li-sub">${escapeHtml(r.artist || '')} · ${escapeHtml(r.title || '')}${r.detail ? ' · ' + escapeHtml(r.detail) : ''}</div>`).join('')}</div>` : '';
+    openKpi('🛒 Beatport cart', sub, `
+      ${data.needs_token ? raBeatportPasteBox('The Beatport token ran out. Paste a fresh one and the rest of your ticked songs are added.') : ''}
+      ${items.length ? `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <strong style="font-size:1.05rem;">${of('added').length} added${data.after_count != null ? ` · ${data.after_count} track${data.after_count === 1 ? '' : 's'} now in the cart` : ''}</strong>
+        <a class="hub-btn" href="https://www.beatport.com/cart" target="_blank" rel="noopener">Open my Beatport cart ↗</a></div>
+      <div class="kpi-hint" style="margin-top:6px;">Nothing has been bought. Check the file format (MP3, AIFF, WAV) on Beatport before you pay.</div>` : ''}
+      ${block('Added', of('added'), 'var(--green,#1f7a1f)')}
+      ${block('Already in the cart', of('in_cart'), 'inherit')}
+      ${block('You already own these, so not added', of('owned'), 'inherit')}
+      ${block('Not confirmed: look for these in the cart', of('unconfirmed'), 'var(--amber,#b58900)')}
+      ${block('Not added', of('failed'), 'var(--red,#b3261e)')}
+      ${block('Not tried yet', of('not_tried'), 'var(--amber,#b58900)')}`,
+      () => closeKpi(), 'Close');
+  } catch (e) {
+    openKpi('🛒 Beatport cart', sub, `<div class="kpi-hint">Could not fill the cart: ${escapeHtml(e.message || String(e))}</div>
+      <div class="kpi-hint">Look at <a href="https://www.beatport.com/cart" target="_blank" rel="noopener">your cart</a> before trying again. Songs already in it are never added twice.</div>`, () => closeKpi(), 'Close');
+  }
+}
 async function raCheckSources(accessToken, skipProbe) {
   const pl = raState.playlist; const n = (pl.tracks || []).length;
   if (!n) return;
+  raState.bpCart = null;
   // Ask FIRST whether Beatport is usable. Running a 30s scan only to be told at
   // the end "no token, here's a box" wastes your time and buries the one thing
   // you actually need to do.
@@ -24092,13 +24139,17 @@ async function raCheckSources(accessToken, skipProbe) {
     const money = res.reduce((s, r) => s + (Number(String(r.beatport?.price || '').replace(/[^\d.]/g, '')) || 0), 0);
     const rows = res.map((r, i) => {
       const bp = r.beatport, bc = r.bandcamp;
+      // Ticked by itself only when it is surely the same song AND the version a DJ would want.
+      const sure = bp && bp.score >= 0.85 && !bp.odd_mix;
+      const pick = `<span style="flex:0 0 22px;">${bp && bp.url ? `<input type="checkbox" data-ra-cartpick value="${escapeHtml(r.track_id)}" data-price="${Number(String(bp.price || '').replace(/[^\d.]/g, '')) || 0}" ${sure ? 'checked' : ''} aria-label="Add ${escapeHtml(r.title)} to the cart">` : ''}</span>`;
+      const found = bp && bp.url ? `<div class="li-sub"${sure ? '' : ' style="color:var(--amber,#b58900);"'}>${sure ? '' : '⚠ Check this one. '}Beatport has: ${escapeHtml(bp.artist || '')} – ${escapeHtml(bp.title || '')}</div>` : '';
       const bits = [];
-      if (bp) bits.push(`<a href="${escapeHtml(bp.url || '#')}" target="_blank" rel="noopener" style="color:var(--green,#1f7a1f);">Beatport${bp.price ? ' · ' + escapeHtml(bp.price) : ''} ↗</a>${bp.score < 0.85 ? ' <span title="Close match — check it\'s the right mix before buying">(close match)</span>' : ''}`);
+      if (bp) bits.push(`<a href="${escapeHtml(bp.url || '#')}" target="_blank" rel="noopener" style="color:var(--green,#1f7a1f);">Beatport${bp.price ? ' · ' + escapeHtml(bp.price) : ''} ↗</a>`);
       if (bc) bits.push(`<a href="${escapeHtml(bc.url || '#')}" target="_blank" rel="noopener" style="color:var(--green,#1f7a1f);">Bandcamp ↗</a>${bc.score < 0.85 ? ` <span title="Close match — Bandcamp is full of DJ rips and bootlegs, so check it's the official release before buying">(close match: ${escapeHtml(bc.title || '')})</span>` : ''}`);
       if (!bits.length) bits.push('<span style="color:var(--mid,#888);">not found in either store</span>');
       const meta = bp && (bp.bpm || bp.camelot) ? ` · <span class="li-sub">${[bp.bpm ? bp.bpm + ' BPM' : '', bp.camelot || '', bp.label || ''].filter(Boolean).join(' · ')}</span>` : '';
-      return `<div class="hub-li" style="padding:3px 0;"><div class="li-main"><span>${i + 1}. ${escapeHtml(r.title)}</span>
-        <div class="li-sub">${escapeHtml(r.artist || '')} · ${bits.join(' · ')}${meta}</div></div></div>`;
+      return `<div class="hub-li" style="padding:3px 0;">${pick}<div class="li-main"><span>${i + 1}. ${escapeHtml(r.title)}</span>
+        <div class="li-sub">${escapeHtml(r.artist || '')} · ${bits.join(' · ')}${meta}</div>${found}</div></div>`;
     }).join('');
     openKpi('🛒 Where to buy', `${onBp} on Beatport · ${onBc} on Bandcamp · ${res.length - res.filter(r => r.beatport || r.bandcamp).length} not found`, `
       ${!data.beatport_ok ? raBeatportPasteBox(data.beatport_expired
@@ -24107,9 +24158,11 @@ async function raCheckSources(accessToken, skipProbe) {
       ${data.bandcamp_ok === false ? `<div class="kpi-hint" style="border-left:3px solid var(--amber,#b58900);padding-left:8px;">⚠ Bandcamp didn't answer (they have no official API, so this happens). "Not found" below reflects Beatport only — it does <strong>not</strong> mean the song isn't on Bandcamp.</div>` : ''}
       ${raFilledSummary(filled, res.length)}
       <div class="kpi-hint">${money ? `Roughly <strong>$${money.toFixed(2)}</strong> to buy the ${onBp} Beatport tracks. ` : ''}Prices and links are saved on each track — the 🛒 icon in the tracklist opens the buy page.</div>
-      <div class="hub-list" style="max-height:360px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px 10px;">${rows}</div>
-      <div class="kpi-hint" style="margin-top:8px;">To actually fill a cart, run <code>/beatport-cart</code> — it adds the matches to your Beatport cart in one go.</div>`,
+      ${onBp ? `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;"><button type="button" class="hub-btn" data-ra-bpcart></button>
+        <span class="li-sub">Adds the ticked songs to the Beatport account the token came from. Nothing is bought. Songs marked ⚠ start unticked.</span></div>` : ''}
+      <div class="hub-list" style="max-height:360px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px 10px;">${rows}</div>`,
       () => closeKpi(), 'Close');
+    raCartCount();
     await raLoadPlaylist(); renderRaMarket();
   } catch (e) {
     openKpi('🛒 Where to buy', 'Check failed', `<div class="kpi-hint">${escapeHtml(e.message || String(e))}</div>

@@ -26,6 +26,9 @@
 // sources_checked_at) so reopening the panel doesn't re-hit either API.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { MIN_SCORE, norm, score, searchTerms } from "./match.ts";
+import { pickBeatport, storeQueries } from "./bpmatch.ts";
+import { addToCart, beatportTrackId } from "./cart.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -39,81 +42,6 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const BP_TOKEN_URL = "https://api.beatport.com/v4/auth/o/token/";
 const BP_SEARCH = "https://api.beatport.com/v4/catalog/search/";
-
-// ---- matching (mirrors the dashboard's Rekordbox matcher) --------------------
-// Combining-mark range via the constructor — a literal U+0300–U+036F class is
-// invisible in source and gets mangled by editors/encodings.
-const DIACRITICS = new RegExp("[\\u0300-\\u036f]", "g");
-const norm = (s: string) =>
-  String(s || "").toLowerCase().normalize("NFD").replace(DIACRITICS, "")
-    .replace(/&/g, " and ")
-    .replace(/\((?:original|extended|radio|club|dub|vocal|instrumental)\s*(?:mix|edit|version|cut)?\)/g, " ")
-    .replace(/\[[^\]]*\]/g, " ")
-    .replace(/\b(?:feat|ft|featuring)\b.*$/, " ")
-    .replace(/[^a-z0-9]+/g, " ").trim();
-
-function sim(a: string, b: string): number {
-  const x = norm(a), y = norm(b);
-  if (!x || !y) return 0;
-  if (x === y) return 1;
-  // Containment must be LENGTH-AWARE. A flat 0.92 meant "If U Need It" scored
-  // 0.92 against "Sammy Virji: If U Need It (Callto Speed Garage Dub)" purely
-  // because the words appear inside it — so a bootleg dub outscored the real
-  // release. The more extra material the container carries, the less it means.
-  if (x.includes(y) || y.includes(x)) {
-    const ratio = Math.min(x.length, y.length) / Math.max(x.length, y.length);
-    return 0.92 * ratio;
-  }
-  const A = new Set(x.split(" ")), B = new Set(y.split(" "));
-  let inter = 0;
-  for (const t of A) if (B.has(t)) inter++;
-  return (2 * inter) / (A.size + B.size);
-}
-// A remix is a DIFFERENT SONG: if either side names a remix/edit, both must agree
-// on the remixer, otherwise the original mix would happily match "(X Remix)".
-// "(Radio Edit)" / "(Extended Mix)" describe the ORIGINAL release, so strip those
-// standard qualifiers before looking for a remixer — otherwise every radio edit
-// gets treated as somebody's remix and never matches its own release.
-const STD_QUALIFIER = /\((?:original|extended|radio|club|vocal|instrumental|album|single)\s*(?:mix|edit|version|cut)?\)/gi;
-function remixTag(s: string): string {
-  const cleaned = String(s || "").replace(STD_QUALIFIER, " ");
-  const m = cleaned.match(/[([]([^)\]]*\b(?:remix|rmx|edit|bootleg|flip|refix|vip|rework)\b[^)\]]*)[)\]]/i);
-  return m ? norm(m[1]) : "";
-}
-// Bracket-only detection isn't enough: uploaders write "Sammy Virji. If U Need
-// It. Pat Lok Flip." with no brackets at all, which sailed past the guard and
-// matched the ORIGINAL — i.e. it would send you to buy the wrong track. So also
-// look for the giveaway word anywhere in the string. "edit"/"vip" stay
-// bracket-only because "Radio Edit" is a normal thing to call an original.
-const REMIX_ANY = /\b(?:remix|rmx|bootleg|flip|refix|mashup)\b/i;
-const isRemix = (s: string) => REMIX_ANY.test(String(s || "")) || remixTag(s) !== "";
-function score(title: string, artist: string, candTitle: string, candArtist: string): number {
-  // One is a remix and the other isn't → different songs, full stop.
-  if (isRemix(title) !== isRemix(candTitle)) return 0;
-  const rA = remixTag(title), rB = remixTag(candTitle);
-  if (rA && rB && sim(rA, rB) < 0.6) return 0;
-  return 0.68 * sim(title, candTitle) + 0.32 * sim(artist, candArtist);
-}
-const MIN_SCORE = 0.62;
-
-// SoundCloud upload titles are messy in ways that wreck a store search: promo
-// junk ("[Free Download]", "(Beatport link in bio)"), and the artist name
-// repeated INSIDE the title ("Deeper Purpose - Cigarettes" by Deeper Purpose).
-// Searching those verbatim is why a track that IS in the store comes back empty.
-function searchTerms(title: string, artist: string) {
-  let t = String(title || "")
-    .replace(/\[[^\]]*\]/g, " ")
-    .replace(/\([^)]*\b(?:free|download|out now|link in bio|premiere|forthcoming|buy now|support)\b[^)]*\)/gi, " ")
-    .replace(/\b(?:free\s*d\/?l|free\s*download|out\s*now|premiere)\b/gi, " ");
-  const cleanArtist = String(artist || "").replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, "").trim();
-  const a = norm(cleanArtist);
-  if (a) {
-    const parts = t.split(/\s+[-–—]\s+/);
-    if (parts.length >= 2 && norm(parts[0]) === a) t = parts.slice(1).join(" - ");
-  }
-  t = t.replace(/\s{2,}/g, " ").trim();
-  return { title: t || String(title || ""), artist: cleanArtist };
-}
 
 // ---- Beatport ---------------------------------------------------------------
 // Beatport access tokens live TEN MINUTES and the refresh token is not reachable
@@ -216,31 +144,18 @@ async function bpSearch(token: string, title: string, artist: string) {
     const j = await r.json();
     return (j.tracks || j.results || []) as any[];
   };
-  const rank = (cands: any[]) => {
-    let best: any = null, bestScore = 0;
-    for (const c of cands) {
-      const cTitle = [c.name, c.mix_name && !/^original( mix)?$/i.test(c.mix_name) ? `(${c.mix_name})` : ""].filter(Boolean).join(" ");
-      const cArtist = (c.artists || []).map((a: any) => a.name).join(" ");
-      const s = score(title, artist, cTitle, cArtist);
-      if (s > bestScore) { bestScore = s; best = { ...c, _title: cTitle, _artist: cArtist }; }
-    }
-    return { best, bestScore };
-  };
-
-  let cands: any[] = [];
-  try { cands = await attempt(`${artist} ${title}`.trim()); } catch (_) { /* fall through */ }
-  let { best, bestScore } = rank(cands);
-  // Retry on the TITLE ALONE when the combined query produced nothing good — not
-  // just when it produced nothing at all. Searching "Deeper Purpose Cigarettes"
-  // returns "Liquor & Cigarettes" and a track literally named "Deeper Purpose";
-  // both are junk, so the old `if (!cands.length)` guard never fired and the real
-  // release was never looked for. The artist still decides the winner.
-  if (bestScore < MIN_SCORE) {
-    try {
-      const alt = rank(await attempt(title));
-      if (alt.bestScore > bestScore) ({ best, bestScore } = alt);
-    } catch (_) { /* keep what we have */ }
+  // Several searches, best first, stopping at the first confident hit. A miss is only
+  // "not on Beatport" if Beatport ANSWERED: when every search failed (expired token,
+  // outage) throw, so the caller keeps the links it already has instead of blanking them.
+  let best: any = null, bestScore = 0, answered = 0, lastErr: unknown = null;
+  for (const q of storeQueries(title, artist)) {
+    let cands: any[];
+    try { cands = await attempt(q); answered++; } catch (e) { lastErr = e; continue; }
+    const hit = pickBeatport(title, artist, cands);
+    if (hit.best && hit.score > bestScore) { best = hit.best; bestScore = hit.score; }
+    if (bestScore >= 0.85) break;
   }
+  if (!answered) throw lastErr;
   if (!best || bestScore < MIN_SCORE) return null;
   const k = bpKey(best.key);
   // price.value is already in DOLLARS (1.49), not cents — dividing by 100 turned
@@ -259,6 +174,8 @@ async function bpSearch(token: string, title: string, artist: string) {
     genres: [best.genre?.name, best.sub_genre?.name].filter(Boolean),
     sample_url: best.sample_url || null,
     price, score: Number(bestScore.toFixed(2)),
+    // A radio edit / instrumental / dub nobody asked for: right song, maybe the wrong file.
+    odd_mix: !!best._oddMix,
   };
 }
 
@@ -466,6 +383,21 @@ Deno.serve(async (req) => {
       }), { headers: JH });
     }
 
+    // Put the ticked songs in the Beatport cart. The page sends OUR track ids; the
+    // Beatport id is read from the link saved on that track, never from the browser.
+    // Nothing is bought here: checkout stays on beatport.com.
+    if (b.action === "cart_add") {
+      const ids = (Array.isArray(b.track_ids) ? b.track_ids : []).map(String).slice(0, 100);
+      if (!ids.length) return new Response(JSON.stringify({ error: "No songs were ticked." }), { headers: JH });
+      const tk = await bpToken(admin);
+      if (!tk.token) return new Response(JSON.stringify({ needs_token: true, error: "Beatport needs a fresh token." }), { headers: JH });
+      const { data: rows, error } = await admin.from("sc_playlist_tracks")
+        .select("id, title, artist_name, beatport_url").eq("playlist_id", playlistId).in("id", ids).order("sort");
+      if (error) return err(500, "Could not read the songs.");
+      const songs = (rows || []).map((r: any) => ({ ref: r.id, title: r.title, artist: r.artist_name, item_id: beatportTrackId(r.beatport_url) }));
+      return new Response(JSON.stringify(await addToCart(fetch, tk.token, songs, UA)), { headers: JH });
+    }
+
     // Cheap "do we have a usable Beatport token right now?" check, so the
     // dashboard can ask for one BEFORE making you sit through a full scan.
     if (b.probe) {
@@ -510,7 +442,7 @@ Deno.serve(async (req) => {
       // network error), r=null with ok=true means we asked and it isn't there.
       const [bpOut, bcOut] = await Promise.all([
         tk.token
-          ? bpSearch(tk.token, q.title, q.artist).then((r) => ({ ok: true, r })).catch(() => ({ ok: false, r: null }))
+          ? bpSearch(tk.token, title, artist).then((r) => ({ ok: true, r })).catch(() => ({ ok: false, r: null }))
           : Promise.resolve({ ok: false, r: null }),
         bcSearch(q.title, q.artist).then((r) => ({ ok: true, r })).catch(() => ({ ok: false, r: null })),
       ]);

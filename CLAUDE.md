@@ -1063,7 +1063,7 @@ unique recipient, and never `.maybeSingle()` on a lookup another system can dupl
     match threshold** (not only on zero results): "Deeper Purpose Cigarettes"
     returns three confident-looking wrong hits, so a zero-results guard never
     fires and the real release is never searched for.
-  `/beatport-cart` remains the way to actually fill a cart.
+  **Where to buy -> "Add to my Beatport cart" fills the cart** (`track-sources` `cart_add`); it never checks out, and only sure matches start ticked. Matching = `bpmatch.ts`, tests `cart.test.ts`.
 - **Bandcamp has no official API.** `track-sources` uses the endpoint their own
   search box calls: `POST bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic`
   with `{search_text, search_filter:"t", full_page:false, fan_id:null}`. The older
