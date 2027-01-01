@@ -3908,3 +3908,13 @@ The DICE pull was fixed on 12-29 and still artists were missing. Each cause was 
 - **"Updated" is the oldest source, not the newest**, and a source with no rows at all is named. One stuck feed must not hide behind two fresh ones.
 - **Private means no policy for us either.** `dj_sets`, `dj_set_tracks`, `dj_watch` have an owner policy only; `e2e_dj_music.mjs` asks as the site owner and expects nothing. Whoever holds the service key can still reach the rows, so the page says that instead of claiming we can't.
 - **Two live e2e runs at once disturb each other** (shared bells, realtime). Three false failures in `e2e_dj_bookings` came from that. Run live suites one after the other.
+
+## 187. Almost the same title is a different song (2026-12-31)
+
+- **A near match must be refused, not shown with a warning.** "Your Body" matched "Control Your Body" and "Shake n Bounce" matched "Pop n Shake". Neither was bought, but both had already written the wrong BPM, key, label and genre onto our songs.
+- **Only a sure match may fill in song details.** Looking something up must not change the tracklist unless we would also buy that result.
+- **A remix is often listed under the remixer**, so the search tries them too. When several versions fit, the extended one wins.
+- **Store BPM can be wrong** (Beatport says 151 for Sonnentanz, Keith's library says 120). Rekordbox still owns BPM and key.
+- **Most bought WAVs and free downloads arrive with no tags.** Tag the files themselves (mutagen, on copies, audio hash compared before and after), then hand Rekordbox an XML playlist. Keith prefers that to scanning the library through the Crate Tool.
+- **Rekordbox XML stores full paths with the drive letter.** The flash drive is G: on the desktop and E: on the laptop, so it takes one file per computer.
+- **`check_signed_in_exposure.py` needs the literal `SBP_REF=yaytdosxfhcqatmhctzk` in front.** Without it the check asks the old staging project, gets a 404 and has checked nothing.

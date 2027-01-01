@@ -1,3 +1,26 @@
+# Carryover - 2026-12-31 Beatport cart button + Ep12 songs ready (DESKTOP)
+
+On `master`, deployed. No migration (next free is still **325**; 316 is still parked). `track-sources` v39 live. LEARNINGS ends at **§187**.
+**Closed 2026-12-31.** Five financial views anon 401; anon and signed-in sweeps clean; cart tests 8 of 8. Story: `reviews/session_2026-12-31.md`.
+
+## Next
+1. **Ep12 = SHOW 16, drops Thu 2027-01-07.** Keith imports `CWR_Ep12` into Rekordbox, analyzes, arranges, exports, then uses "Import Rekordbox order" on Ep12. **Do not press Sync from SoundCloud on it**: that playlist still has the old songs.
+2. Then the Kristen first draft, week of 2027-01-04 (the block below still stands).
+
+## This session shipped
+- **Where to buy -> "Add to my Beatport cart"** (`cart_add`). It never checks out; only sure matches start ticked. Stricter matching: near-miss titles are refused, and only sure matches fill BPM / key / genre.
+- **Ep12 is final at 26 songs** in prod: swaps, drops and Body Movin' (Fatboy Slim Remix) added by hand.
+- **On Keith's flash drive**, `Radio Station\Episode 12`: 24 tagged songs and two `CWR_Ep12` Rekordbox playlist files (desktop = G:, laptop = E:). Escape and Body Movin' point at files already on the drive.
+- **First automatic nightly refresh (12-31) ended `ok`** in 20 minutes: RA 813, Ticketmaster 40, DICE 501 + 125, 39 of 39 artists. DICE's first save timed out and the retry worked.
+
+## Open
+- The cart button's first real run put 10 right songs in Keith's cart (read back from Beatport). Its results screen has not been looked at by us.
+- The Rekordbox import of `CWR_Ep12` was checked for file paths only, not in Rekordbox.
+- **Bug, not fixed:** the dashboard's per-artist Beatport catalogue button (`artist_catalog`) looks like it always fails: `track-sources` answers "playlist_id required" before it reaches that action. Found by reading the code, not by pressing it.
+- Offered, not answered: a link to the Crate Catalog on the dashboard.
+
+---
+
 # Carryover - 2026-12-30 (5) Nightly radio refresh + the Music tab for DJs (DESKTOP)
 
 On `master`, deployed. Migrations **323, 324** (next free **325**; 316 is still parked). New function `radio-nightly` (v2). LEARNINGS ends at **§186**.

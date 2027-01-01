@@ -2189,3 +2189,7 @@ drop the deprecated `equipment_usage.loaded_at` / `loaded_by`; rotate project ke
 **Done - 323-324: nightly radio refresh with alerts; Music tab in the DJ tool (private sets, passes, follows), public-data notice, report missing, add a show or artist with approval.** LEARNINGS §186.
 **Next (week of 2027-01-04):** finish the first draft for Kristen.
 **Backlog:** read RA's and DICE's terms before charging or opening it wider; look for a new SoundCloud link when a saved one is dead; Resend SMTP before inviting more DJs; the flash drive / Rekordbox catalog tool.
+
+### 2026-12-31 (desktop, Ep12 songs)
+**Done - Beatport cart button in Where to buy, stricter song matching; Ep12 songs final, tagged and packed as a Rekordbox playlist.** LEARNINGS §187.
+**Backlog:** the per-artist Beatport catalogue button (`artist_catalog`) is stopped by the playlist_id check; file tagging + Rekordbox playlist as a step in the flash drive / Rekordbox catalog tool.

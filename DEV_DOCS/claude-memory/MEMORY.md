@@ -1,3 +1,4 @@
+- [Tag files, then Rekordbox](feedback_tag_files_then_rekordbox.md) — new episode songs: tag the files directly + a playlist XML per computer (G: desktop, E: laptop); no Crate Tool library steps
 - [Dance Infusion page](project_dance_infusion_page.md) — /danceinfusion + public site refresh live 2026-12-30 (320-321); MS $1,965 paid 12-01; DI #3 report + email are DRAFTS for the first week of January, waiting on photos and Keith
 - [Filming and editing](project_filming_editing.md) — 316 built + tested, PARKED on branch filming-editing-316 (2026-12-29) until SBP_PAT is renewed; steps in CARRYOVER
 - [DJ MVP](project_dj_mvp.md) — FOCUS: DJ TOOL live with first alpha user Kristen; Music tab + nightly radio refresh live 2026-12-30 (323-324), free to collective DJs, their accounts are private from us too; NEXT: finish first draft for Kristen week of 2027-01-04, then Resend SMTP → Rekordbox catalog

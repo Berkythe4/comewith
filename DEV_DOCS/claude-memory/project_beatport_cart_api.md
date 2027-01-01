@@ -38,3 +38,7 @@ containment score below threshold and rejects perfect matches. And guard **versi
 words** (reborn/rework/remaster/remix/edit/flip/bootleg/vip/dub): the wanted side's
 set must be a subset of the candidate's, or "Release Me REBORN" happily matches the
 plain "Release Me (Original Mix)". See [[project_sc_match]], [[project_radio_release_pipeline]].
+
+**On the site since 2026-12-31:** Where to buy -> "Add to my Beatport cart" (`track-sources` `cart_add`, matching in
+`bpmatch.ts`). Near-miss titles are refused; only sure matches start ticked or fill song details. `/beatport-cart N`
+goes by SHOW number, not episode number. See [[project_show_vs_episode_numbering]].
